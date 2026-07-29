@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="prototype-version" content="v1.0.0-rc.2" />
+    <title>灵感收件箱｜Vibe Scribe 静态原型 v1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./assets/styles.css" />
+    <link rel="stylesheet" href="./assets/extended.css" />
+  </head>
+  <body data-prototype-page="inbox">
+    <div class="app-shell">
+      <aside class="side-nav" aria-label="主导航">
+        <a class="brand" href="./index.html">
+          <span class="brand-kicker">VIBE</span>
+          <div class="brand-name">Scribe</div>
+        </a>
+        <div class="nav-section">内容工作台</div>
+        <nav class="nav-list primary-nav">
+          <a class="nav-link" href="./index.html"><span class="nav-dot"></span><span>今日</span></a>
+          <a class="nav-link active" href="./inbox.html" aria-current="page"
+            ><span class="nav-dot"></span><span>灵感收件箱</span></a
+          >
+          <a class="nav-link" href="./radar.html"><span class="nav-dot"></span><span>热点雷达</span></a>
+          <a class="nav-link" href="./editor.html"><span class="nav-dot"></span><span>草稿箱</span></a>
+          <a class="nav-link" href="#" data-coming="内容日历"
+            ><span class="nav-dot"></span><span>内容日历</span></a
+          >
+          <a class="nav-link" href="#" data-coming="数据复盘"
+            ><span class="nav-dot"></span><span>数据复盘</span></a
+          >
+        </nav>
+        <div class="nav-section">配置与系统</div>
+        <nav class="nav-list config-nav">
+          <a class="nav-link" href="#" data-coming="信源与知识"
+            ><span class="nav-dot"></span><span>信源与知识</span></a
+          >
+          <a class="nav-link" href="#" data-coming="内容策略"
+            ><span class="nav-dot"></span><span>内容策略</span></a
+          >
+          <a class="nav-link" href="./acceptance.html"
+            ><span class="nav-dot"></span><span>原型与验收</span></a
+          >
+        </nav>
+        <div class="nav-footer"><span class="avatar">我</span><span>个人工作区</span></div>
+      </aside>
+
+      <main class="app-main">
+        <header class="topbar">
+          <div class="context-switcher" data-requirement-id="REQ-GLOBAL-01">
+            <strong>AI 小白成长</strong><span class="slash">／</span><span class="muted">小红书</span>
+          </div>
+          <button
+            class="button button-dark"
+            type="button"
+            data-open-capture
+            data-testid="inbox-quick-capture"
+          >
+            ＋ 快速记录
+          </button>
+        </header>
+
+        <div class="page">
+          <section class="page-heading">
+            <div>
+              <span class="eyebrow">Capture first · decide later</span>
+              <h1>先把零碎想法放下来，不急着决定它是什么。</h1>
+              <p class="page-heading-copy">
+                AI 只提出候选归类；原始内容会一直保留，直到你确认、归档或转成下一步。
+              </p>
+            </div>
+            <div class="page-heading-actions">
+              <button class="button button-ghost" type="button" data-toast="导入入口支持链接、截图和评论摘录">
+                导入
+              </button>
+              <button class="button button-primary" type="button" data-open-capture>＋ 快速记录</button>
+            </div>
+          </section>
+
+          <nav
+            class="summary-tabs"
+            aria-label="灵感状态"
+            data-testid="inbox-tabs"
+            data-requirement-id="REQ-INBOX-02"
+          >
+            <button class="summary-tab active" type="button" data-inbox-filter="all">
+              全部 <strong>35</strong>
+            </button>
+            <button class="summary-tab" type="button" data-inbox-filter="pending">
+              待整理 <strong id="pending-count">8</strong>
+            </button>
+            <button class="summary-tab" type="button" data-inbox-filter="classified">
+              已归类 <strong>21</strong>
+            </button>
+            <button class="summary-tab" type="button" data-inbox-filter="draft">
+              已转草稿 <strong>6</strong>
+            </button>
+          </nav>
+
+          <div class="inbox-layout">
+            <section class="inbox-list" aria-label="灵感列表">
+              <article
+                class="card inbox-item"
+                data-inbox-status="pending"
+                data-testid="inbox-item-voice"
+                data-requirement-id="REQ-INBOX-03"
+              >
+                <div class="item-topline">
+                  <span class="source-symbol">声</span>
+                  <div>
+                    <h2>很多同事不知道会议纪要还能这样整理</h2>
+                    <div class="item-meta"><span>语音转写</span><span>刚刚</span><span>AI 小白成长</span></div>
+                  </div>
+                  <button class="item-menu archive-inbox" type="button" title="归档">•••</button>
+                </div>
+                <p class="inbox-preview">
+                  原始记录：“是不是可以专门做一期，讲讲会议记录怎么直接变成行动清单？”
+                </p>
+                <div class="ai-classification">
+                  <strong>AI 建议</strong>
+                  <p>归为<strong style="color: inherit">长期需求</strong>，并加入“会议效率”内容系列。</p>
+                </div>
+                <div class="inbox-actions">
+                  <button class="button button-dark confirm-classification" type="button">
+                    确认归类
+                  </button>
+                  <button
+                    class="button button-ghost convert-topic"
+                    type="button"
+                    data-target="./radar.html"
+                  >
+                    转为选题
+                  </button>
+                  <button class="button button-text archive-inbox" type="button">稍后</button>
+                </div>
+                <div class="classification-result">✓ 已归类为长期需求 · 原始记录仍然保留</div>
+              </article>
+
+              <article
+                class="card inbox-item"
+                data-inbox-status="pending"
+                data-testid="inbox-item-link"
+                data-requirement-id="REQ-INBOX-04"
+              >
+                <div class="item-topline">
+                  <span class="source-symbol">链</span>
+                  <div>
+                    <h2>Claude 文档整理能力更新</h2>
+                    <div class="item-meta"><span>链接 + 截图</span><span>18 分钟前</span><span>来自快速记录</span></div>
+                  </div>
+                  <button class="item-menu archive-inbox" type="button" title="归档">•••</button>
+                </div>
+                <p class="inbox-preview">
+                  官方页面链接与一张功能截图。当前只有单一来源，还不能作为可发布事实。
+                </p>
+                <div class="ai-classification">
+                  <strong>AI 建议</strong>
+                  <p>可能是<strong style="color: inherit">热点候选</strong>，需要先核验官方公告和更新日志。</p>
+                </div>
+                <div class="inbox-actions">
+                  <a class="button button-primary" href="./radar.html?from=inbox">开始核验</a>
+                  <button class="button button-ghost" type="button" data-toast="截图已作为临时素材保留">
+                    保存素材
+                  </button>
+                  <button class="button button-text archive-inbox" type="button">归档</button>
+                </div>
+                <div class="classification-result">✓ 已归类为热点候选 · 等待核验</div>
+              </article>
+
+              <article class="card inbox-item classified" data-inbox-status="classified">
+                <div class="item-topline">
+                  <span class="source-symbol">评</span>
+                  <div>
+                    <h2>“能不能讲一下提示词怎么保留格式？”</h2>
+                    <div class="item-meta"><span>评论摘录</span><span>昨天</span><span>已获用户确认</span></div>
+                  </div>
+                  <button class="item-menu archive-inbox" type="button" title="归档">•••</button>
+                </div>
+                <p class="inbox-preview">来自上一篇“AI 整理表格”笔记的评论区，已有 4 人提出相似问题。</p>
+                <div class="classification-result">✓ 已归类为用户问题 · 关联“表格效率”系列</div>
+              </article>
+
+              <article class="card inbox-item" data-inbox-status="draft">
+                <div class="item-topline">
+                  <span class="source-symbol">稿</span>
+                  <div>
+                    <h2>AI 会议纪要：从记录到行动项</h2>
+                    <div class="item-meta"><span>已转草稿</span><span>昨天</span><span>正文完成</span></div>
+                  </div>
+                  <a class="item-menu" href="./editor.html" title="继续草稿">→</a>
+                </div>
+                <p class="inbox-preview">下一步：生成图文卡片，预计还需 15 分钟。</p>
+              </article>
+
+              <div id="inbox-empty" class="empty-state">
+                <h2>这个分类暂时没有内容</h2>
+                <p>切换其他分类，或者先记录一个新灵感。</p>
+              </div>
+            </section>
+
+            <aside class="inbox-side">
+              <article class="card capture-guide">
+                <h2>先捕获，再整理</h2>
+                <p>一句话、链接、截图、评论或语音转写文本都可以。系统不会因为 AI 判断而移动原始内容。</p>
+                <button class="button button-primary" type="button" data-open-capture>＋ 记录灵感</button>
+              </article>
+              <article class="card inbox-principle">
+                <h3>AI 归类原则</h3>
+                <ol>
+                  <li>只提出候选，不静默执行。</li>
+                  <li>来源不足时先进入核验。</li>
+                  <li>相似灵感提示合并，不自动删除。</li>
+                  <li>每次转化保留原始记录和时间。</li>
+                </ol>
+              </article>
+              <article class="card rail-card">
+                <div class="rail-title"><strong>本周转化</strong><span class="mini-pill sage">健康</span></div>
+                <div class="week-number">6 <small>条进入选题或草稿</small></div>
+                <p class="rail-copy">会议效率和表格格式是重复出现最多的问题。</p>
+              </article>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="capture-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>快速记录</h2>
+        <p>原始内容会先进入待整理区。AI 可以建议归类，但必须由你确认。</p>
+        <textarea
+          id="capture-input"
+          class="capture-input"
+          placeholder="写下一句话、粘贴链接，或记录刚刚想到的问题……"
+          aria-label="灵感内容"
+        ></textarea>
+        <div class="modal-actions">
+          <button class="button button-ghost" type="button" data-close-capture>取消</button>
+          <button id="save-capture" class="button button-primary" type="button">保存到收件箱</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="prototype-toast" class="toast" role="status" aria-live="polite"></div>
+    <a class="deerflow-signature" href="https://deerflow.tech" target="_blank" rel="noreferrer"
+      >Created By Deerflow</a
+    >
+    <script src="./assets/app.js"></script>
+    <script src="./assets/extended.js"></script>
+  </body>
+</html>

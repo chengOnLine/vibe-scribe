@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="prototype-version" content="v1.0.0-rc.2" />
+    <title>热点雷达｜Vibe Scribe 静态原型 v1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./assets/styles.css" />
+    <link rel="stylesheet" href="./assets/extended.css" />
+  </head>
+  <body data-prototype-page="radar">
+    <div class="app-shell">
+      <aside class="side-nav" aria-label="主导航">
+        <a class="brand" href="./index.html">
+          <span class="brand-kicker">VIBE</span>
+          <div class="brand-name">Scribe</div>
+        </a>
+        <div class="nav-section">内容工作台</div>
+        <nav class="nav-list primary-nav">
+          <a class="nav-link" href="./index.html"><span class="nav-dot"></span><span>今日</span></a>
+          <a class="nav-link" href="./inbox.html"><span class="nav-dot"></span><span>灵感收件箱</span></a>
+          <a class="nav-link active" href="./radar.html" aria-current="page"
+            ><span class="nav-dot"></span><span>热点雷达</span></a
+          >
+          <a class="nav-link" href="./editor.html"><span class="nav-dot"></span><span>草稿箱</span></a>
+          <a class="nav-link" href="#" data-coming="内容日历"
+            ><span class="nav-dot"></span><span>内容日历</span></a
+          >
+          <a class="nav-link" href="#" data-coming="数据复盘"
+            ><span class="nav-dot"></span><span>数据复盘</span></a
+          >
+        </nav>
+        <div class="nav-section">配置与系统</div>
+        <nav class="nav-list config-nav">
+          <a class="nav-link" href="#" data-coming="信源与知识"
+            ><span class="nav-dot"></span><span>信源与知识</span></a
+          >
+          <a class="nav-link" href="#" data-coming="内容策略"
+            ><span class="nav-dot"></span><span>内容策略</span></a
+          >
+          <a class="nav-link" href="./acceptance.html"
+            ><span class="nav-dot"></span><span>原型与验收</span></a
+          >
+        </nav>
+        <div class="nav-footer"><span class="avatar">我</span><span>个人工作区</span></div>
+      </aside>
+
+      <main class="app-main">
+        <header class="topbar">
+          <div class="context-switcher" data-requirement-id="REQ-GLOBAL-01">
+            <strong>AI 小白成长</strong><span class="slash">／</span><span class="muted">小红书</span>
+          </div>
+          <div class="card-row">
+            <span class="save-state">最近更新 12 分钟前</span>
+            <button
+              class="button button-dark"
+              type="button"
+              data-open-scan
+              data-testid="scan-xhs"
+              data-requirement-id="REQ-RADAR-05"
+            >
+              扫描小红书
+            </button>
+          </div>
+        </header>
+
+        <div class="page">
+          <section class="page-heading">
+            <div>
+              <span class="eyebrow">Signal over noise</span>
+              <h1>不是所有热度，都值得你追。</h1>
+              <p class="page-heading-copy">
+                每天只保留少量与当前账号匹配、证据可追溯、仍有创作窗口的机会。
+              </p>
+            </div>
+            <div class="page-heading-actions">
+              <a class="button button-ghost" href="./inbox.html">查看灵感收件箱</a>
+            </div>
+          </section>
+
+          <section
+            class="radar-toolbar"
+            data-testid="radar-search"
+            data-requirement-id="REQ-RADAR-01"
+          >
+            <label class="search-box">
+              <span aria-hidden="true">⌕</span>
+              <input id="radar-search" type="search" placeholder="搜索热点、关键词或工具名称" />
+            </label>
+            <span class="mini-pill sage">3 个今日建议</span>
+          </section>
+
+          <section class="radar-filters" aria-label="热点筛选">
+            <div class="filter-row" data-filter-group="stage">
+              <span class="filter-label">阶段</span>
+              <button class="filter-chip active" type="button" data-filter-value="all">全部</button>
+              <button class="filter-chip" type="button" data-filter-value="new">刚出现</button>
+              <button class="filter-chip" type="button" data-filter-value="rising">快速上升</button>
+              <button class="filter-chip" type="button" data-filter-value="peak">高峰</button>
+              <button class="filter-chip" type="button" data-filter-value="evergreen">长期需求</button>
+            </div>
+            <div class="filter-row" data-filter-group="source">
+              <span class="filter-label">来源</span>
+              <button class="filter-chip active" type="button" data-filter-value="all">全部</button>
+              <button class="filter-chip" type="button" data-filter-value="official">官方</button>
+              <button class="filter-chip" type="button" data-filter-value="community">社区</button>
+              <button class="filter-chip" type="button" data-filter-value="xiaohongshu">小红书</button>
+              <button class="filter-chip" type="button" data-filter-value="custom">自定义</button>
+            </div>
+          </section>
+
+          <section
+            id="radar-list"
+            class="radar-list"
+            data-testid="radar-list"
+            data-requirement-id="REQ-RADAR-02"
+          >
+            <article
+              class="card radar-card featured"
+              data-stage="rising"
+              data-source="official xiaohongshu"
+              data-search="claude 文档 整理 会议 纪要 行动清单"
+            >
+              <div class="radar-score"><div><strong>86</strong><span>值得创作</span></div></div>
+              <div class="radar-card-copy">
+                <div class="lead-meta">
+                  <span class="status-pill sage">快速上升</span>
+                  <span class="muted" style="font-size: 11px">预计窗口 2 天</span>
+                </div>
+                <h2>Claude 新增文档整理能力</h2>
+                <p>官方公告与更新日志已交叉核验；小红书相关内容仍以功能介绍为主。</p>
+                <div class="radar-angle">
+                  <strong>推荐角度</strong>普通职场人如何把混乱会议记录变成可执行行动清单
+                </div>
+                <div class="radar-footer">
+                  <span>账号匹配 94</span><span>竞争中等</span><span>3 个可信来源</span><span>18 条平台样本</span>
+                </div>
+              </div>
+              <div class="radar-actions">
+                <button
+                  class="button button-ghost open-radar-detail"
+                  type="button"
+                  data-title="Claude 新增文档整理能力"
+                  data-testid="open-radar-detail"
+                  data-requirement-id="REQ-RADAR-03"
+                >
+                  查看详情
+                </button>
+                <a
+                  class="button button-primary"
+                  href="./editor.html"
+                  data-requirement-id="REQ-RADAR-06"
+                  >开始创作</a
+                >
+                <button class="button button-text dismiss-radar" type="button" data-requirement-id="REQ-RADAR-04">不感兴趣</button>
+              </div>
+            </article>
+
+            <article
+              class="card radar-card"
+              data-stage="new"
+              data-source="community official"
+              data-search="notion ai 表格 自动填充 数据"
+            >
+              <div class="radar-score"><div><strong>78</strong><span>值得创作</span></div></div>
+              <div class="radar-card-copy">
+                <div class="lead-meta">
+                  <span class="status-pill neutral">刚出现</span>
+                  <span class="muted" style="font-size: 11px">观察 6 小时</span>
+                </div>
+                <h2>Notion AI 表格自动填充更新</h2>
+                <p>开发者社区讨论正在增加，但中文用户需求信号仍然不足。</p>
+                <div class="radar-angle">
+                  <strong>推荐角度</strong>把重复整理表格的三个步骤交给 AI
+                </div>
+                <div class="radar-footer">
+                  <span>账号匹配 88</span><span>竞争偏低</span><span>2 个可信来源</span>
+                </div>
+              </div>
+              <div class="radar-actions">
+                <button class="button button-ghost open-radar-detail" type="button" data-title="Notion AI 表格自动填充更新">
+                  查看详情
+                </button>
+                <button class="button button-ghost save-later" type="button">稍后再写</button>
+                <button class="button button-text dismiss-radar" type="button" data-requirement-id="REQ-RADAR-04">不感兴趣</button>
+              </div>
+            </article>
+
+            <article
+              class="card radar-card"
+              data-stage="evergreen"
+              data-source="xiaohongshu custom"
+              data-search="提示词 保留 格式 word excel 长期需求"
+            >
+              <div class="radar-score"><div><strong>74</strong><span>值得创作</span></div></div>
+              <div class="radar-card-copy">
+                <div class="lead-meta">
+                  <span class="status-pill amber">长期需求</span>
+                  <span class="muted" style="font-size: 11px">无紧急窗口</span>
+                </div>
+                <h2>提示词如何稳定保留 Word 与表格格式</h2>
+                <p>来自评论和灵感收件箱的重复问题，适合排入长期内容计划。</p>
+                <div class="radar-angle">
+                  <strong>推荐角度</strong>不讲万能提示词，只拆解三个最常见格式问题
+                </div>
+                <div class="radar-footer">
+                  <span>账号匹配 91</span><span>用户价值高</span><span>5 条真实问题</span>
+                </div>
+              </div>
+              <div class="radar-actions">
+                <button
+                  class="button button-ghost open-radar-detail"
+                  type="button"
+                  data-title="提示词如何稳定保留 Word 与表格格式"
+                >
+                  查看详情
+                </button>
+                <button class="button button-ghost save-later" type="button">加入日历</button>
+                <button class="button button-text dismiss-radar" type="button" data-requirement-id="REQ-RADAR-04">不感兴趣</button>
+              </div>
+            </article>
+
+            <div id="radar-empty" class="empty-state">
+              <h2>没有符合当前条件的机会</h2>
+              <p>调整筛选条件，或回到灵感收件箱查看长期问题。</p>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div id="radar-drawer-scrim" class="drawer-scrim" aria-hidden="true" data-close-radar-detail></div>
+    <aside
+      id="radar-detail-drawer"
+      class="drawer"
+      aria-hidden="true"
+      aria-label="热点详情"
+      data-testid="radar-detail-drawer"
+    >
+      <button class="button button-text" type="button" data-close-radar-detail>← 返回雷达</button>
+      <h2 id="radar-detail-title">Claude 新增文档整理能力</h2>
+      <p id="radar-detail-summary" class="muted">当前判断：正在快速上升，仍有约 2 天创作窗口。</p>
+
+      <h3>生命周期</h3>
+      <div id="radar-detail-lifecycle" class="lifecycle" aria-label="当前处于快速上升阶段">
+        <span class="done"></span><span class="current"></span><span></span><span></span><span></span>
+      </div>
+      <div class="lifecycle-labels">
+        <span>刚出现</span><span>上升</span><span>高峰</span><span>降温</span><span>长期</span>
+      </div>
+
+      <h3>事件时间线</h3>
+      <div class="timeline">
+        <div class="timeline-item"><strong id="detail-event-1">官方公告发布</strong><span id="detail-time-1">今天 09:10 · 一手来源</span></div>
+        <div class="timeline-item"><strong id="detail-event-2">更新日志补充能力边界</strong><span id="detail-time-2">今天 09:42 · 已交叉核验</span></div>
+        <div class="timeline-item"><strong id="detail-event-3">小红书相关讨论开始增长</strong><span id="detail-time-3">今天 11:20 · 18 条公开样本</span></div>
+      </div>
+
+      <h3>内容缺口</h3>
+      <p id="radar-detail-gap" class="muted">
+        多数内容只罗列功能，没有解释“负责人、截止时间、风险”如何从会议记录中提取。该判断基于 18
+        条公开样本，不能代表全平台。
+      </p>
+
+      <h3>风险与证据</h3>
+      <ul id="radar-detail-sources" class="source-list">
+        <li>官方产品公告<small>一手来源 · 已核验</small></li>
+        <li>官方更新日志<small>一手来源 · 已核验</small></li>
+        <li>小红书公开内容样本<small>只用于需求信号，不作为产品事实</small></li>
+      </ul>
+      <div class="ai-classification" style="margin-left: 0">
+        <strong>风险</strong>
+        <p id="radar-detail-risk">尚未提供个人真实体验；创作时必须采访确认或改为客观教程。</p>
+      </div>
+      <a class="button button-primary" href="./editor.html" style="width: 100%; margin-top: 22px">
+        使用推荐角度创作 →
+      </a>
+    </aside>
+
+    <div id="scan-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>扫描小红书公开信号</h2>
+        <p>
+          使用你本地已登录的会话，只读取当前可见的关键词和少量对标账号结果。不上传密码，不绕过验证码；遇到验证或页面异常会立即停止。
+        </p>
+        <div class="scan-status">
+          <span class="mini-pill neutral">10 个关键词</span>
+          <span class="mini-pill neutral">6 个对标账号</span>
+        </div>
+        <div id="scan-progress" class="scan-progress" style="margin-top: 22px"><span></span></div>
+        <p id="scan-copy" style="margin-top: 12px">准备就绪。你可以随时停止扫描。</p>
+        <div class="modal-actions">
+          <button class="button button-ghost" type="button" data-close-scan>取消</button>
+          <button id="start-scan" class="button button-primary" type="button">开始扫描</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="prototype-toast" class="toast" role="status" aria-live="polite"></div>
+    <a class="deerflow-signature" href="https://deerflow.tech" target="_blank" rel="noreferrer"
+      >Created By Deerflow</a
+    >
+    <script src="./assets/app.js"></script>
+    <script src="./assets/extended.js"></script>
+  </body>
+</html>
