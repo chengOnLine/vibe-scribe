@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="prototype-version" content="v1.0.0-rc.1" />
+    <title>今日｜Vibe Scribe 静态原型 v1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./assets/styles.css" />
+  </head>
+  <body data-prototype-page="today">
+    <div class="app-shell">
+      <aside class="side-nav" aria-label="主导航">
+        <a class="brand" href="./index.html" aria-label="返回今日首页">
+          <span class="brand-kicker">VIBE</span>
+          <div class="brand-name">Scribe</div>
+        </a>
+
+        <div class="nav-section">内容工作台</div>
+        <nav class="nav-list primary-nav">
+          <a class="nav-link active" href="./index.html" aria-current="page">
+            <span class="nav-dot"></span><span>今日</span>
+          </a>
+          <a class="nav-link" href="#" data-coming="灵感收件箱">
+            <span class="nav-dot"></span><span>灵感收件箱</span>
+          </a>
+          <a class="nav-link" href="#" data-coming="热点雷达">
+            <span class="nav-dot"></span><span>热点雷达</span>
+          </a>
+          <a class="nav-link" href="./editor.html">
+            <span class="nav-dot"></span><span>草稿箱</span>
+          </a>
+          <a class="nav-link" href="#" data-coming="内容日历">
+            <span class="nav-dot"></span><span>内容日历</span>
+          </a>
+          <a class="nav-link" href="#" data-coming="数据复盘">
+            <span class="nav-dot"></span><span>数据复盘</span>
+          </a>
+        </nav>
+
+        <div class="nav-section">配置与系统</div>
+        <nav class="nav-list config-nav">
+          <a class="nav-link" href="#" data-coming="信源与知识">
+            <span class="nav-dot"></span><span>信源与知识</span>
+          </a>
+          <a class="nav-link" href="#" data-coming="内容策略">
+            <span class="nav-dot"></span><span>内容策略</span>
+          </a>
+          <a class="nav-link" href="./acceptance.html">
+            <span class="nav-dot"></span><span>原型与验收</span>
+          </a>
+        </nav>
+
+        <div class="nav-footer">
+          <span class="avatar">我</span>
+          <span>个人工作区</span>
+        </div>
+      </aside>
+
+      <main class="app-main">
+        <header class="topbar">
+          <div class="context-switcher" data-requirement-id="REQ-GLOBAL-01">
+            <strong>AI 小白成长</strong>
+            <span class="slash">／</span>
+            <span class="muted">小红书</span>
+          </div>
+          <button
+            class="button button-dark"
+            type="button"
+            data-open-capture
+            data-testid="quick-capture-top"
+            data-requirement-id="REQ-INBOX-01"
+          >
+            ＋ 快速记录
+          </button>
+        </header>
+
+        <div class="page">
+          <section class="page-heading">
+            <div>
+              <h1>早上好，今天只做最重要的一件事。</h1>
+              <div class="progress-line" aria-label="冷启动计划进度">
+                <span>冷启动第 06 天</span>
+                <span class="progress-track"><span class="progress-value"></span></span>
+                <span>本周 3 / 5 篇</span>
+              </div>
+            </div>
+          </section>
+
+          <div class="today-grid">
+            <div class="main-stack">
+              <article
+                class="card lead-card"
+                data-testid="today-lead"
+                data-requirement-id="REQ-TODAY-01"
+              >
+                <div class="lead-meta">
+                  <span class="eyebrow">Today's lead · 今天最值得写</span>
+                  <span class="status-pill sage">快速上升</span>
+                </div>
+
+                <h2 class="lead-title">Claude 新增文档整理能力</h2>
+                <p class="lead-subtitle">
+                  普通职场人，如何把混乱会议记录整理成可执行清单
+                </p>
+
+                <div class="score-orbit" aria-label="值得创作指数 86 分">
+                  <div class="score-number">
+                    <strong>86</strong>
+                    <span>值得创作</span>
+                  </div>
+                </div>
+
+                <div class="pill-row" aria-label="推荐摘要">
+                  <span class="mini-pill neutral">账号匹配 94</span>
+                  <span class="mini-pill amber">预计窗口 2 天</span>
+                  <span class="mini-pill sage">3 个可信来源</span>
+                </div>
+
+                <p class="editor-note">
+                  <strong>编辑建议</strong>
+                  <span>避开功能介绍，聚焦“会后没人跟进”的真实痛点。</span>
+                </p>
+
+                <div class="lead-actions">
+                  <button
+                    class="button button-text"
+                    type="button"
+                    data-open-drawer
+                    data-testid="why-recommended"
+                    data-requirement-id="REQ-TODAY-02"
+                  >
+                    为什么推荐 ↗
+                  </button>
+                  <a
+                    class="button button-primary"
+                    href="./editor.html"
+                    data-testid="start-creation"
+                    data-requirement-id="REQ-TODAY-03"
+                  >
+                    带我创作 →
+                  </a>
+                </div>
+              </article>
+
+              <article
+                class="card continue-card"
+                data-testid="continue-draft"
+                data-requirement-id="REQ-DRAFT-01"
+              >
+                <div>
+                  <span class="eyebrow muted">继续上次草稿</span>
+                  <h2>AI 会议纪要：从记录到行动项</h2>
+                  <p>正文完成 · 下一步生成图文卡片 · 预计 15 分钟</p>
+                </div>
+                <a class="button button-dark" href="./editor.html">继续</a>
+              </article>
+
+              <section
+                class="time-section"
+                data-testid="fragmented-tasks"
+                data-requirement-id="REQ-TODAY-04"
+              >
+                <h2 class="section-title">你现在有多少时间？</h2>
+                <div class="time-options">
+                  <button class="time-option" type="button" data-minutes="5">
+                    <strong>5 分钟</strong>
+                    <span>确认一个创作角度</span>
+                  </button>
+                  <button class="time-option active" type="button" data-minutes="15">
+                    <strong>15 分钟</strong>
+                    <span>完成当前图文卡片</span>
+                  </button>
+                  <button class="time-option" type="button" data-minutes="30">
+                    <strong>30 分钟</strong>
+                    <span>完成一篇笔记并导出</span>
+                  </button>
+                </div>
+                <article class="card continue-card" style="margin-top: 12px">
+                  <div>
+                    <span class="eyebrow muted">系统安排的下一步</span>
+                    <h2 id="time-task-title">完成当前图文卡片</h2>
+                    <p id="time-task-description">
+                      继续“AI 会议纪要”草稿，完成卡片排版与检查。
+                    </p>
+                  </div>
+                  <a class="button button-ghost" href="./editor.html">开始</a>
+                </article>
+              </section>
+            </div>
+
+            <aside class="assistant-rail" aria-label="今日助理">
+              <article class="card rail-card quick-capture">
+                <h2>随手记下一个灵感</h2>
+                <p>一句话、链接、截图或语音转写文本</p>
+                <button class="button button-primary" type="button" data-open-capture>
+                  ＋ 记录
+                </button>
+              </article>
+
+              <article class="card rail-card">
+                <div class="rail-title">
+                  <strong>本周节奏</strong>
+                  <span class="muted">冷启动</span>
+                </div>
+                <div class="week-number">3 / 5 <small>篇已完成</small></div>
+                <div class="week-bars" aria-label="本周完成三篇，共计划五篇">
+                  <span class="done"></span><span class="done"></span><span class="done"></span>
+                  <span></span><span></span>
+                </div>
+                <p class="rail-copy">保持当前节奏，不需要为了补数量降低内容质量。</p>
+              </article>
+
+              <article class="card rail-card">
+                <div class="rail-title">
+                  <strong>编辑观察</strong>
+                  <span class="mini-pill sage">可复用</span>
+                </div>
+                <div class="rail-observation">“会议效率”方向</div>
+                <p class="rail-emphasis">收藏率连续两篇高于账号均值，建议形成内容系列。</p>
+                <button class="button button-text" type="button" data-coming="内容系列">
+                  查看依据 →
+                </button>
+              </article>
+
+              <article class="card rail-card">
+                <div class="rail-title">
+                  <strong>灵感待整理</strong>
+                  <span class="eyebrow">8 条</span>
+                </div>
+                <p class="rail-emphasis">其中 2 条可能正在升温，需要今天确认。</p>
+                <button class="button button-text" type="button" data-coming="灵感收件箱">
+                  去收件箱 →
+                </button>
+              </article>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <div id="drawer-scrim" class="drawer-scrim" aria-hidden="true" data-close-drawer></div>
+    <aside
+      id="recommendation-drawer"
+      class="drawer"
+      aria-hidden="true"
+      aria-label="为什么推荐"
+      data-testid="recommendation-drawer"
+    >
+      <button class="button button-text" type="button" data-close-drawer>← 返回今日</button>
+      <h2>为什么推荐这个选题？</h2>
+      <p class="muted">
+        它正在上升、与你的“会议效率”内容支柱匹配，并且现有内容很少解释如何从摘要走到执行。
+      </p>
+
+      <h3>值得创作指数</h3>
+      <div class="score-list">
+        <div class="score-item">
+          <span>热度与增长</span><span class="score-bar"><span style="width: 88%"></span></span
+          ><strong>22</strong>
+        </div>
+        <div class="score-item">
+          <span>账号匹配</span><span class="score-bar"><span style="width: 94%"></span></span
+          ><strong>24</strong>
+        </div>
+        <div class="score-item">
+          <span>用户价值</span><span class="score-bar"><span style="width: 90%"></span></span
+          ><strong>18</strong>
+        </div>
+        <div class="score-item">
+          <span>竞争机会</span><span class="score-bar"><span style="width: 70%"></span></span
+          ><strong>7</strong>
+        </div>
+        <div class="score-item">
+          <span>时效窗口</span><span class="score-bar"><span style="width: 80%"></span></span
+          ><strong>8</strong>
+        </div>
+        <div class="score-item">
+          <span>证据可信</span><span class="score-bar"><span style="width: 70%"></span></span
+          ><strong>7</strong>
+        </div>
+      </div>
+
+      <h3>内容缺口</h3>
+      <p class="muted">
+        样本中的多数内容停留在功能罗列；评论更关心“会议结束后如何跟进负责人和截止时间”。
+      </p>
+
+      <h3>可信来源</h3>
+      <ul class="source-list">
+        <li>官方产品公告<small>一手来源 · 24 分钟前核验</small></li>
+        <li>官方更新日志<small>一手来源 · 与公告内容一致</small></li>
+        <li>小红书相关公开内容样本<small>需求信号 · 18 条 · 仅用于平台适配判断</small></li>
+      </ul>
+
+      <a class="button button-primary" href="./editor.html" style="width: 100%; margin-top: 24px">
+        使用这个角度创作 →
+      </a>
+    </aside>
+
+    <div id="capture-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>快速记录</h2>
+        <p>先保存原始想法。AI 可以建议归类，但只有你确认后才会进入热点、素材或草稿。</p>
+        <textarea
+          id="capture-input"
+          class="capture-input"
+          placeholder="写下一句话、粘贴链接，或记录刚刚想到的问题……"
+          aria-label="灵感内容"
+        ></textarea>
+        <div class="modal-actions">
+          <button class="button button-ghost" type="button" data-close-capture>取消</button>
+          <button id="save-capture" class="button button-primary" type="button">保存到收件箱</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="prototype-toast" class="toast" role="status" aria-live="polite"></div>
+    <a
+      class="deerflow-signature"
+      href="https://deerflow.tech"
+      target="_blank"
+      rel="noreferrer"
+      >Created By Deerflow</a
+    >
+    <script src="./assets/app.js"></script>
+  </body>
+</html>

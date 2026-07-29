@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="prototype-version" content="v1.0.0-rc.1" />
+    <title>AI 创作工作台｜Vibe Scribe 静态原型 v1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./assets/styles.css" />
+  </head>
+  <body data-prototype-page="editor">
+    <div class="editor-shell">
+      <nav class="editor-mini-nav" aria-label="快捷导航">
+        <a class="mini-brand" href="./index.html">VS</a>
+        <a class="mini-nav-link" href="./index.html" title="今日">今</a>
+        <a class="mini-nav-link" href="#" data-coming="热点雷达" title="热点雷达">雷</a>
+        <a class="mini-nav-link active" href="./editor.html" title="草稿">稿</a>
+        <a class="mini-nav-link" href="#" data-coming="内容日历" title="日历">历</a>
+      </nav>
+
+      <header class="editor-topbar">
+        <a class="editor-document-name" href="./index.html">← AI 会议纪要：从记录到行动项</a>
+        <div class="card-row">
+          <span class="mini-pill neutral">小红书</span>
+          <span class="save-state" data-testid="autosave-state">✓ 已自动保存</span>
+          <a class="button button-text" href="./acceptance.html">原型 v1.0</a>
+        </div>
+      </header>
+
+      <nav class="stepper" aria-label="创作步骤" data-requirement-id="REQ-CREATE-01">
+        <button class="step done" type="button" data-step="1" data-label="角度">
+          <span class="step-index">✓</span><span>角度</span>
+        </button>
+        <button class="step done" type="button" data-step="2" data-label="采访">
+          <span class="step-index">✓</span><span>采访</span>
+        </button>
+        <button class="step done" type="button" data-step="3" data-label="大纲">
+          <span class="step-index">✓</span><span>大纲</span>
+        </button>
+        <button class="step active" type="button" data-step="4" data-label="正文">
+          <span class="step-index">4</span><span>正文</span>
+        </button>
+        <button class="step" type="button" data-step="5" data-label="图文">
+          <span class="step-index">5</span><span>图文</span>
+        </button>
+        <button class="step" type="button" data-step="6" data-label="检查">
+          <span class="step-index">6</span><span>检查</span>
+        </button>
+        <button class="step" type="button" data-step="7" data-label="导出">
+          <span class="step-index">7</span><span>导出</span>
+        </button>
+      </nav>
+
+      <nav class="mobile-pane-tabs" aria-label="移动端面板切换">
+        <button class="mobile-pane-tab" type="button" data-pane="evidence-pane">证据</button>
+        <button class="mobile-pane-tab active" type="button" data-pane="document-pane">正文</button>
+        <button class="mobile-pane-tab" type="button" data-pane="advice-pane">AI 建议</button>
+      </nav>
+
+      <aside
+        id="evidence-pane"
+        class="editor-pane evidence-pane"
+        aria-label="证据与经历"
+        data-testid="evidence-pane"
+        data-requirement-id="REQ-EVIDENCE-01"
+      >
+        <h2 class="pane-title">证据与经历</h2>
+        <div class="evidence-summary">
+          <span class="mini-pill sage">3 可信</span>
+          <span class="mini-pill amber">1 待补</span>
+        </div>
+
+        <article class="evidence-card">
+          <h3>官方产品公告</h3>
+          <p>功能名称、发布时间与官方描述。</p>
+          <div class="evidence-status">已核验 · 一手来源</div>
+        </article>
+
+        <article class="evidence-card">
+          <h3>官方更新日志</h3>
+          <p>具体能力范围，与产品公告一致。</p>
+          <div class="evidence-status">已核验 · 一手来源</div>
+        </article>
+
+        <article class="evidence-card">
+          <h3>真实使用经历</h3>
+          <p>“会后行动项经常遗漏”的经历尚未确认。</p>
+          <div id="experience-status" class="evidence-status amber">待用户确认</div>
+        </article>
+
+        <button class="button button-text" type="button" data-toast="来源添加入口将在证据库原型中展开">
+          ＋ 添加来源或经历
+        </button>
+
+        <article class="memory-card" data-requirement-id="REQ-MEMORY-02">
+          <span class="eyebrow muted">本次使用的记忆</span>
+          <strong>避免夸张效率词</strong>
+          <small>来源：你确认的表达偏好</small>
+        </article>
+      </aside>
+
+      <main
+        id="document-pane"
+        class="editor-pane document-pane mobile-active"
+        data-testid="document-pane"
+        data-requirement-id="REQ-CREATE-02"
+      >
+        <div class="document-label">正文草稿 · 版本 06</div>
+        <h1 class="editor-title">会后没人跟进？我用 AI 把会议记录变成了行动清单</h1>
+
+        <article class="article-body">
+          <p id="opening-paragraph">
+            很多会议的问题，不是没人记录，而是记录完就结束了。真正影响执行的，是谁来做、什么时候完成、需要什么结果。
+          </p>
+
+          <div class="editable-block">
+            <p id="editable-paragraph">
+              这次我把原始会议记录交给 Claude，让它按“任务、负责人、截止时间、风险”四个字段重新整理。输出不是摘要，而是一张可以直接跟进的行动表。
+            </p>
+          </div>
+
+          <div
+            class="selection-toolbar"
+            aria-label="局部编辑操作"
+            data-testid="rewrite-toolbar"
+            data-requirement-id="REQ-CREATE-03"
+          >
+            <button class="rewrite-action" type="button" data-mode="rewrite">局部改写</button>
+            <button class="rewrite-action" type="button" data-mode="shorten">缩短</button>
+            <button class="rewrite-action" type="button" data-mode="casual">更口语</button>
+            <button class="rewrite-action" type="button" data-mode="lock">锁定事实</button>
+          </div>
+
+          <h2 class="section-title">三个检查动作</h2>
+          <ol class="article-list">
+            <li><span class="number">01</span><strong>先整理责任</strong><span>把每个任务落到具体负责人。</span></li>
+            <li><span class="number">02</span><strong>再补截止时间</strong><span>模糊时间改成可追踪节点。</span></li>
+            <li><span class="number">03</span><strong>最后标记风险</strong><span>提前暴露依赖和阻塞。</span></li>
+          </ol>
+        </article>
+      </main>
+
+      <aside
+        id="advice-pane"
+        class="editor-pane advice-pane"
+        aria-label="AI 编辑建议"
+        data-testid="advice-pane"
+        data-requirement-id="REQ-CREATE-04"
+      >
+        <h2 class="pane-title">AI 编辑建议</h2>
+        <p class="pane-subtitle">当前聚焦：正文真实性</p>
+
+        <article id="truth-warning" class="advice-card warning">
+          <span class="mini-pill amber">需要确认</span>
+          <h3 style="margin-top: 13px">你是否真的用过这套流程？</h3>
+          <p>未确认前，系统不会保留“我用过”这类第一人称体验。</p>
+          <div class="card-actions">
+            <button id="answer-experience" class="apply-advice" type="button">回答一个问题</button>
+          </div>
+        </article>
+
+        <article id="expression-advice" class="advice-card">
+          <span class="mini-pill sage">表达建议</span>
+          <h3 style="margin-top: 13px">开头略显笼统</h3>
+          <p>可以直接落到“谁、何时、完成什么”这三个会后问题。</p>
+          <div class="card-actions">
+            <button id="apply-advice" class="apply-advice" type="button">应用</button>
+            <button id="ignore-advice" class="ignore-advice" type="button">忽略</button>
+          </div>
+        </article>
+
+        <article
+          id="memory-prompt"
+          class="advice-card memory-prompt"
+          data-requirement-id="REQ-MEMORY-01"
+        >
+          <span class="eyebrow muted">记住这个偏好吗？</span>
+          <h3 style="margin-top: 13px">以后避免“狠狠提升效率”</h3>
+          <p>只有确认后才写入创作者记忆。</p>
+          <div class="card-actions">
+            <button id="confirm-memory" class="apply-advice" type="button">记住</button>
+            <button id="once-memory" class="ignore-advice" type="button">仅本次</button>
+          </div>
+        </article>
+      </aside>
+
+      <footer class="editor-footer">
+        <small>✓ 已保存 · 预计还需 12 分钟</small>
+        <div class="card-row">
+          <button class="button button-text" type="button" data-toast="已返回大纲（静态原型示意）">
+            返回大纲
+          </button>
+          <button
+            class="button button-primary"
+            type="button"
+            data-toast="图文卡片生成任务已开始，可离开当前页面"
+            data-testid="next-step"
+            data-requirement-id="REQ-CREATE-05"
+          >
+            生成图文卡片 →
+          </button>
+        </div>
+      </footer>
+    </div>
+
+    <div id="experience-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>确认真实经历</h2>
+        <p>这一步用于避免 AI 虚构“亲测”。你的回答可以只用于当前内容，也可以稍后保存为创作者记忆。</p>
+        <div class="contract-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 0">
+          <button
+            class="contract-card"
+            type="button"
+            data-experience-choice="used"
+            style="cursor: pointer; text-align: left"
+          >
+            <strong>我确实用过</strong>
+            <p>保留第一人称，并继续补充具体过程。</p>
+          </button>
+          <button
+            class="contract-card"
+            type="button"
+            data-experience-choice="not-used"
+            style="cursor: pointer; text-align: left"
+          >
+            <strong>还没有用过</strong>
+            <p>改为客观教程，不虚构体验。</p>
+          </button>
+        </div>
+        <div class="modal-actions">
+          <button class="button button-ghost" type="button" data-close-experience>稍后回答</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="prototype-toast" class="toast" role="status" aria-live="polite"></div>
+    <a
+      class="deerflow-signature"
+      href="https://deerflow.tech"
+      target="_blank"
+      rel="noreferrer"
+      >Created By Deerflow</a
+    >
+    <script src="./assets/app.js"></script>
+  </body>
+</html>

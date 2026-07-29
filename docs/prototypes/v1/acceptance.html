@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="prototype-version" content="v1.0.0-rc.1" />
+    <title>原型与验收说明｜Vibe Scribe 静态原型 v1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./assets/styles.css" />
+  </head>
+  <body data-prototype-page="acceptance">
+    <main class="acceptance-page">
+      <div class="prototype-banner">
+        <div>
+          <strong>Vibe Scribe 静态原型</strong>
+          <span>／开发与验收基线</span>
+        </div>
+        <span>候选版本 v1.0.0-rc.1 · 待确认</span>
+      </div>
+
+      <a class="button button-text" href="./index.html">← 返回今日首页</a>
+      <h1>原型即交互契约</h1>
+      <p class="acceptance-intro">
+        本目录中的静态 HTML 是第一版界面、信息层级、文案、跳转和关键状态的验收基线。业务规则、数据边界和异常降级以需求规格为准。历史 PNG
+        仅用于视觉探索，不参与开发验收。
+      </p>
+
+      <section class="contract-grid" aria-label="原型基线规则">
+        <article class="contract-card">
+          <strong>HTML 管交互</strong>
+          <p>页面结构、按钮位置、跳转关系、操作反馈和响应式优先级应与原型一致。</p>
+        </article>
+        <article class="contract-card">
+          <strong>规格管规则</strong>
+          <p>评分算法、证据要求、隐私边界、异常降级和数据保存遵循需求规格。</p>
+        </article>
+        <article class="contract-card">
+          <strong>变更先改原型</strong>
+          <p>开发若需改变已确认交互，先更新原型版本和需求编号，再进入实现。</p>
+        </article>
+      </section>
+
+      <section class="acceptance-section">
+        <div class="review-meta">
+          <h2>本批页面</h2>
+          <div class="card-row">
+            <a class="button button-ghost" href="./index.html">今日首页</a>
+            <a class="button button-ghost" href="./editor.html">AI 创作工作台</a>
+          </div>
+        </div>
+        <table class="requirement-table">
+          <thead>
+            <tr>
+              <th>需求编号</th>
+              <th>验收对象</th>
+              <th>通过条件</th>
+              <th>原型位置</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="req-id">REQ-GLOBAL-01</td>
+              <td>策略与平台上下文</td>
+              <td>页面顶部始终能识别当前策略和平台。</td>
+              <td><a href="./index.html">今日顶部栏</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-INBOX-01</td>
+              <td>快速记录</td>
+              <td>可打开记录框；空内容不能保存；成功后反馈已进入收件箱。</td>
+              <td><a href="./index.html">快速记录按钮</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-TODAY-01</td>
+              <td>首选选题</td>
+              <td>首页只突出一个首选，展示生命周期、匹配、时效与可信来源摘要。</td>
+              <td><a href="./index.html">今天最值得写</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-TODAY-02</td>
+              <td>推荐解释</td>
+              <td>打开抽屉后能查看评分拆解、内容缺口和来源，不只显示总分。</td>
+              <td><a href="./index.html">为什么推荐</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-TODAY-03</td>
+              <td>开始创作</td>
+              <td>唯一主按钮进入 AI 创作工作台。</td>
+              <td><a href="./index.html">带我创作</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-TODAY-04</td>
+              <td>碎片任务</td>
+              <td>选择 5、15、30 分钟后，推荐任务与说明同步变化。</td>
+              <td><a href="./index.html">时间选项</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-DRAFT-01</td>
+              <td>断点续作入口</td>
+              <td>显示上次停留阶段、下一步和预计剩余时间，并能返回创作工作台。</td>
+              <td><a href="./index.html">继续上次草稿</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CREATE-01</td>
+              <td>七步创作流程</td>
+              <td>步骤持续可见；当前、已完成与未开始状态清晰区分。</td>
+              <td><a href="./editor.html">顶部步骤条</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CREATE-02</td>
+              <td>文档式正文编辑</td>
+              <td>正文是主工作区，AI 作为编辑建议存在，不以聊天窗口替代文档。</td>
+              <td><a href="./editor.html">中央正文区</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-EVIDENCE-01</td>
+              <td>证据与经历</td>
+              <td>可信、待补和用户真实经历分开展示；来源状态可识别。</td>
+              <td><a href="./editor.html">左侧证据栏</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CREATE-03</td>
+              <td>局部编辑与事实锁定</td>
+              <td>可局部改写、缩短、更口语或锁定事实，并得到即时反馈。</td>
+              <td><a href="./editor.html">选区工具条</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CREATE-04</td>
+              <td>AI 编辑建议</td>
+              <td>建议说明原因，允许逐条应用或忽略，不自动覆盖正文。</td>
+              <td><a href="./editor.html">右侧建议栏</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-MEMORY-01</td>
+              <td>确认式记忆</td>
+              <td>偏好只有点击“记住”才写入；“仅本次”不沉淀。</td>
+              <td><a href="./editor.html">记忆提示卡</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-MEMORY-02</td>
+              <td>记忆使用透明度</td>
+              <td>用户能看见本次生成使用了哪条记忆及其来源。</td>
+              <td><a href="./editor.html">左侧记忆卡</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CREATE-05</td>
+              <td>下一步与后台任务</td>
+              <td>底部只有一个主要下一步；触发后提示任务可后台继续。</td>
+              <td><a href="./editor.html">固定底栏</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="acceptance-section">
+        <h2>本批需检查的状态</h2>
+        <p class="acceptance-intro">
+          静态原型展示交互反馈，正式开发还需把以下状态连接到真实数据。每个状态都必须保持草稿安全，并给出用户能理解的下一步。
+        </p>
+        <div class="state-demo" aria-label="验收状态">
+          <button class="state-button active" type="button">正常</button>
+          <button class="state-button" type="button">无热点</button>
+          <button class="state-button" type="button">来源不足</button>
+          <button class="state-button" type="button">模型生成中</button>
+          <button class="state-button" type="button">模型失败</button>
+          <button class="state-button" type="button">断网待同步</button>
+          <button class="state-button" type="button">热点已过期</button>
+        </div>
+      </section>
+
+      <section class="acceptance-section">
+        <h2>响应式验收</h2>
+        <table class="requirement-table">
+          <tbody>
+            <tr>
+              <td class="req-id">≥ 1120 px</td>
+              <td>今日首页双栏；创作工作台显示证据、正文和 AI 建议三栏。</td>
+            </tr>
+            <tr>
+              <td class="req-id">861–1119 px</td>
+              <td>首页保持主区与窄助理栏；创作工作台隐藏建议栏，正文优先。</td>
+            </tr>
+            <tr>
+              <td class="req-id">≤ 860 px</td>
+              <td>首页单列并使用底部导航；创作工作台通过“证据／正文／AI 建议”标签切换。</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <div id="prototype-toast" class="toast" role="status" aria-live="polite"></div>
+    <a
+      class="deerflow-signature"
+      href="https://deerflow.tech"
+      target="_blank"
+      rel="noreferrer"
+      >Created By Deerflow</a
+    >
+    <script src="./assets/app.js"></script>
+  </body>
+</html>
