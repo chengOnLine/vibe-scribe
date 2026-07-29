@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="prototype-version" content="v1.0.0-rc.3" />
+    <title>草稿箱｜Vibe Scribe 静态原型 v1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./assets/styles.css" />
+    <link rel="stylesheet" href="./assets/extended.css" />
+    <link rel="stylesheet" href="./assets/delivery.css" />
+  </head>
+  <body data-prototype-page="drafts">
+    <div class="app-shell">
+      <aside class="side-nav" aria-label="主导航">
+        <a class="brand" href="./index.html">
+          <span class="brand-kicker">VIBE</span>
+          <div class="brand-name">Scribe</div>
+        </a>
+        <div class="nav-section">内容工作台</div>
+        <nav class="nav-list primary-nav">
+          <a class="nav-link" href="./index.html"><span class="nav-dot"></span><span>今日</span></a>
+          <a class="nav-link" href="./inbox.html"><span class="nav-dot"></span><span>灵感收件箱</span></a>
+          <a class="nav-link" href="./radar.html"><span class="nav-dot"></span><span>热点雷达</span></a>
+          <a class="nav-link active" href="./drafts.html" aria-current="page"
+            ><span class="nav-dot"></span><span>草稿箱</span></a
+          >
+          <a class="nav-link" href="#" data-coming="内容日历"
+            ><span class="nav-dot"></span><span>内容日历</span></a
+          >
+          <a class="nav-link" href="#" data-coming="数据复盘"
+            ><span class="nav-dot"></span><span>数据复盘</span></a
+          >
+        </nav>
+        <div class="nav-section">配置与系统</div>
+        <nav class="nav-list config-nav">
+          <a class="nav-link" href="#" data-coming="信源与知识"
+            ><span class="nav-dot"></span><span>信源与知识</span></a
+          >
+          <a class="nav-link" href="#" data-coming="内容策略"
+            ><span class="nav-dot"></span><span>内容策略</span></a
+          >
+          <a class="nav-link" href="./acceptance.html"
+            ><span class="nav-dot"></span><span>原型与验收</span></a
+          >
+        </nav>
+        <div class="nav-footer"><span class="avatar">我</span><span>个人工作区</span></div>
+      </aside>
+
+      <main class="app-main">
+        <header class="topbar">
+          <div class="context-switcher" data-requirement-id="REQ-GLOBAL-01">
+            <strong>AI 小白成长</strong><span class="slash">／</span><span class="muted">小红书</span>
+          </div>
+          <a class="button button-dark" href="./radar.html">＋ 新建草稿</a>
+        </header>
+
+        <div class="page">
+          <section class="page-heading">
+            <div>
+              <span class="eyebrow">Resume with context</span>
+              <h1>所有没做完的内容，都应该有一个清楚的下一步。</h1>
+              <p class="page-heading-copy">
+                草稿保留证据、采访、大纲、正文、素材、卡片和检查状态；回来时不需要重新回忆。
+              </p>
+            </div>
+          </section>
+
+          <nav
+            class="summary-tabs"
+            aria-label="草稿状态"
+            data-testid="draft-tabs"
+            data-requirement-id="REQ-DRAFT-02"
+          >
+            <button class="summary-tab active" type="button" data-draft-filter="all">
+              全部 <strong>4</strong>
+            </button>
+            <button class="summary-tab" type="button" data-draft-filter="recent">最近编辑</button>
+            <button class="summary-tab" type="button" data-draft-filter="continue">
+              待继续 <strong>2</strong>
+            </button>
+            <button class="summary-tab" type="button" data-draft-filter="check">待检查</button>
+            <button class="summary-tab" type="button" data-draft-filter="paused">已搁置</button>
+            <button class="summary-tab" type="button" data-draft-filter="recycle">回收站</button>
+          </nav>
+
+          <section class="draft-toolbar">
+            <label class="search-box">
+              <span aria-hidden="true">⌕</span>
+              <input id="draft-search" type="search" placeholder="搜索标题、主题或下一步" />
+            </label>
+            <span class="mini-pill sage">所有更改已保存</span>
+          </section>
+
+          <div id="archive-notice" class="archive-notice">草稿已进入回收站，可在“回收站”筛选中恢复。</div>
+
+          <section
+            id="draft-grid"
+            class="draft-grid"
+            data-testid="draft-grid"
+            data-requirement-id="REQ-DRAFT-03"
+          >
+            <article
+              class="card draft-card"
+              data-draft-status="continue recent"
+              data-search="ai 会议纪要 行动项 图文卡片"
+              data-testid="draft-main"
+            >
+              <div>
+                <div class="draft-head">
+                  <div class="draft-platform"><span class="mini-pill neutral">小红书</span><span>AI 小白成长</span></div>
+                  <button class="item-menu archive-draft" type="button" aria-label="移入回收站">•••</button>
+                </div>
+                <h2>AI 会议纪要：从记录到行动项</h2>
+                <p class="draft-summary">正文已经完成，真实体验已确认，图文卡片尚未生成。</p>
+                <div class="draft-stage" aria-label="当前处于图文阶段">
+                  <span class="done"></span><span class="done"></span><span class="done"></span
+                  ><span class="done"></span><span class="current"></span><span></span><span></span>
+                </div>
+                <div class="draft-stage-labels"><span>角度</span><span>正文</span><span>图文</span><span>导出</span></div>
+                <div class="draft-next"><strong>下一步</strong>生成 6 张图文卡片，预计 15 分钟。</div>
+              </div>
+              <div class="draft-footer">
+                <small>昨天 22:16 编辑 · 检查点 6 个</small>
+                <div class="draft-actions">
+                  <a class="button button-ghost" href="./editor.html">编辑正文</a>
+                  <a class="button button-primary" href="./cards.html">继续图文</a>
+                </div>
+              </div>
+            </article>
+
+            <article
+              class="card draft-card"
+              data-draft-status="check recent"
+              data-search="claude 文档整理 图文 检查 导出"
+            >
+              <div>
+                <div class="draft-head">
+                  <div class="draft-platform"><span class="mini-pill neutral">小红书</span><span>AI 小白成长</span></div>
+                  <button class="item-menu archive-draft" type="button" aria-label="移入回收站">•••</button>
+                </div>
+                <h2>Claude 文档整理：三个容易忽略的步骤</h2>
+                <p class="draft-summary">正文和 7 张卡片均已生成，等待事实、版权和平台格式检查。</p>
+                <div class="draft-stage" aria-label="当前处于检查阶段">
+                  <span class="done"></span><span class="done"></span><span class="done"></span
+                  ><span class="done"></span><span class="done"></span><span class="current"></span><span></span>
+                </div>
+                <div class="draft-stage-labels"><span>角度</span><span>正文</span><span>图文</span><span>导出</span></div>
+                <div class="draft-next"><strong>下一步</strong>处理 1 个截图隐私提示，然后导出发布包。</div>
+              </div>
+              <div class="draft-footer">
+                <small>今天 09:40 编辑 · 预计 5 分钟</small>
+                <div class="draft-actions">
+                  <a class="button button-primary" href="./cards.html?mode=check">去检查</a>
+                </div>
+              </div>
+            </article>
+
+            <article
+              class="card draft-card stale"
+              data-draft-status="continue"
+              data-search="notion ai 表格 自动填充 热点过期"
+              data-requirement-id="REQ-DRAFT-06"
+            >
+              <div>
+                <div class="draft-head">
+                  <div class="draft-platform"><span class="mini-pill amber">热点已过期</span><span>搁置 9 天</span></div>
+                  <button class="item-menu archive-draft" type="button" aria-label="移入回收站">•••</button>
+                </div>
+                <h2>Notion AI 表格自动填充更新</h2>
+                <p class="draft-summary">原热点已开始降温，官方能力范围也有一处更新，继续前需要重新决定。</p>
+                <div class="draft-stage" aria-label="当前处于大纲阶段">
+                  <span class="done"></span><span class="done"></span><span class="current"></span
+                  ><span></span><span></span><span></span><span></span>
+                </div>
+                <div class="draft-stage-labels"><span>角度</span><span>正文</span><span>图文</span><span>导出</span></div>
+                <div class="draft-next"><strong>下一步</strong>重新核验时效，或转成长期教程。</div>
+              </div>
+              <div class="draft-footer">
+                <small>9 天前编辑 · 预计 20 分钟</small>
+                <div class="draft-actions">
+                  <button class="button button-primary open-stale-draft" type="button">决定怎么继续</button>
+                </div>
+              </div>
+            </article>
+
+            <article
+              class="card draft-card"
+              data-draft-status="paused"
+              data-search="excel 提示词 格式 教程 搁置"
+            >
+              <div>
+                <div class="draft-head">
+                  <div class="draft-platform"><span class="mini-pill neutral">已搁置</span><span>长期需求</span></div>
+                  <button class="item-menu archive-draft" type="button" aria-label="移入回收站">•••</button>
+                </div>
+                <h2>Excel 提示词如何稳定保留格式</h2>
+                <p class="draft-summary">已保存证据包和三个创作角度，尚未开始采访和正文。</p>
+                <div class="draft-stage" aria-label="当前处于采访阶段">
+                  <span class="done"></span><span class="current"></span><span></span><span></span
+                  ><span></span><span></span><span></span>
+                </div>
+                <div class="draft-stage-labels"><span>角度</span><span>正文</span><span>图文</span><span>导出</span></div>
+                <div class="draft-next"><strong>下一步</strong>回答 3 个真实使用问题，预计 8 分钟。</div>
+              </div>
+              <div class="draft-footer">
+                <small>3 天前编辑 · 自动保存正常</small>
+                <div class="draft-actions">
+                  <a class="button button-ghost" href="./editor.html">恢复创作</a>
+                </div>
+              </div>
+            </article>
+
+            <div id="draft-empty" class="empty-state" style="grid-column: 1 / -1">
+              <h2>这个分类暂时没有草稿</h2>
+              <p>切换其他状态，或者从热点雷达新建一个草稿。</p>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div id="stale-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <h2>这个热点已经变了</h2>
+        <p>继续前需要重新核验：热度已下降，官方功能范围发生一处变化。原草稿和检查点不会丢失。</p>
+        <div class="choice-list">
+          <button class="choice-card stale-choice" type="button" data-choice="evergreen">
+            <strong>转为长期教程（推荐）</strong>
+            <span>移除过时的热点开头，保留仍然有效的操作方法。</span>
+          </button>
+          <button class="choice-card stale-choice" type="button" data-choice="update">
+            <strong>更新热点段落</strong>
+            <span>重新核验来源，再继续原来的选题角度。</span>
+          </button>
+          <button class="choice-card stale-choice" type="button" data-choice="original">
+            <strong>继续原稿</strong>
+            <span>保留现状，但发布检查会继续提示时效风险。</span>
+          </button>
+          <button class="choice-card stale-choice" type="button" data-choice="abandon">
+            <strong>放弃选题</strong>
+            <span>草稿进入回收站，不立即删除。</span>
+          </button>
+        </div>
+        <div class="modal-actions">
+          <button class="button button-ghost" type="button" data-close-stale>取消</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="prototype-toast" class="toast" role="status" aria-live="polite"></div>
+    <a class="deerflow-signature" href="https://deerflow.tech" target="_blank" rel="noreferrer"
+      >Created By Deerflow</a
+    >
+    <script src="./assets/app.js"></script>
+    <script src="./assets/extended.js"></script>
+    <script src="./assets/delivery.js"></script>
+  </body>
+</html>

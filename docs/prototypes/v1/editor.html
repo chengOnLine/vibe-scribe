@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="prototype-version" content="v1.0.0-rc.2" />
+    <meta name="prototype-version" content="v1.0.0-rc.3" />
     <title>AI 创作工作台｜Vibe Scribe 静态原型 v1</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./assets/styles.css" />
@@ -14,7 +14,7 @@
         <a class="mini-brand" href="./index.html">VS</a>
         <a class="mini-nav-link" href="./index.html" title="今日">今</a>
         <a class="mini-nav-link" href="./radar.html" title="热点雷达">雷</a>
-        <a class="mini-nav-link active" href="./editor.html" title="草稿">稿</a>
+        <a class="mini-nav-link active" href="./drafts.html" title="草稿箱">稿</a>
         <a class="mini-nav-link" href="#" data-coming="内容日历" title="日历">历</a>
       </nav>
 
@@ -190,15 +190,14 @@
           <button class="button button-text" type="button" data-toast="已返回大纲（静态原型示意）">
             返回大纲
           </button>
-          <button
+          <a
             class="button button-primary"
-            type="button"
-            data-toast="图文卡片生成任务已开始，可离开当前页面"
+            href="./cards.html"
             data-testid="next-step"
             data-requirement-id="REQ-CREATE-05"
           >
             生成图文卡片 →
-          </button>
+          </a>
         </div>
       </footer>
     </div>

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="prototype-version" content="v1.0.0-rc.2" />
+    <meta name="prototype-version" content="v1.0.0-rc.3" />
     <title>原型与验收说明｜Vibe Scribe 静态原型 v1</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./assets/styles.css" />
@@ -15,7 +15,7 @@
           <strong>Vibe Scribe 静态原型</strong>
           <span>／开发与验收基线</span>
         </div>
-        <span>候选版本 v1.0.0-rc.2 · 待确认</span>
+        <span>候选版本 v1.0.0-rc.3 · 待确认</span>
       </div>
 
       <a class="button button-text" href="./index.html">← 返回今日首页</a>
@@ -47,7 +47,9 @@
             <a class="button button-ghost" href="./index.html">今日首页</a>
             <a class="button button-ghost" href="./inbox.html">灵感收件箱</a>
             <a class="button button-ghost" href="./radar.html">热点雷达</a>
+            <a class="button button-ghost" href="./drafts.html">草稿箱</a>
             <a class="button button-ghost" href="./editor.html">AI 创作工作台</a>
+            <a class="button button-ghost" href="./cards.html">图文卡片编辑器</a>
           </div>
         </div>
         <table class="requirement-table">
@@ -153,8 +155,68 @@
             <tr>
               <td class="req-id">REQ-DRAFT-01</td>
               <td>断点续作入口</td>
-              <td>显示上次停留阶段、下一步和预计剩余时间，并能返回创作工作台。</td>
+              <td>显示上次停留阶段、下一步和预计剩余时间，并能直接进入对应创作环节。</td>
               <td><a href="./index.html">继续上次草稿</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-DRAFT-02</td>
+              <td>草稿状态筛选</td>
+              <td>可按最近编辑、待继续、待检查、已搁置和回收站筛选，搜索与状态可组合。</td>
+              <td><a href="./drafts.html">状态标签与搜索</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-DRAFT-03</td>
+              <td>恢复上下文</td>
+              <td>每份草稿显示当前阶段、已保留内容、明确下一步和预计时间。</td>
+              <td><a href="./drafts.html">草稿卡片</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-DRAFT-06</td>
+              <td>过期草稿决策</td>
+              <td>热点过期时不静默续写，可转长期教程、更新、保留原稿或放入回收站。</td>
+              <td><a href="./drafts.html">过期草稿弹窗</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CARD-01</td>
+              <td>图文编辑结构</td>
+              <td>页面列表、中央 3:4 画布和属性区共同呈现，当前页状态清晰。</td>
+              <td><a href="./cards.html">图文卡片编辑器</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CARD-02</td>
+              <td>中文直接编辑</td>
+              <td>卡片标题和正文可直接编辑，不要求用户通过提示词修改文案。</td>
+              <td><a href="./cards.html">卡片画布</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CARD-03</td>
+              <td>真实截图混排</td>
+              <td>真实截图可加入当前页并保留素材来源提示，不自动进入长期素材库。</td>
+              <td><a href="./cards.html">添加真实截图</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CARD-04</td>
+              <td>截图隐私处理</td>
+              <td>检测到的姓名信息可打码，发布检查同步显示隐私状态。</td>
+              <td><a href="./cards.html">敏感信息打码</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CARD-05</td>
+              <td>主题与安全区</td>
+              <td>可切换视觉主题并显示平台安全区，画布即时反馈。</td>
+              <td><a href="./cards.html">视觉主题属性</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-CARD-06</td>
+              <td>图片模型降级</td>
+              <td>图片模型不可用时仍可用纯模板卡片继续编辑和导出。</td>
+              <td><a href="./cards.html">生成状态</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-EXPORT-01</td>
+              <td>检查并导出</td>
+              <td>发布前检查尺寸、文字、事实、隐私和平台文案；仅下载发布包，不自动发布。</td>
+              <td><a href="./cards.html">发布前检查</a></td>
             </tr>
             <tr>
               <td class="req-id">REQ-CREATE-01</td>
@@ -201,7 +263,7 @@
             <tr>
               <td class="req-id">REQ-CREATE-05</td>
               <td>下一步与后台任务</td>
-              <td>底部只有一个主要下一步；触发后提示任务可后台继续。</td>
+              <td>底部只有一个主要下一步；正文确认后进入图文卡片编辑器。</td>
               <td><a href="./editor.html">固定底栏</a></td>
             </tr>
           </tbody>
@@ -230,15 +292,15 @@
           <tbody>
             <tr>
               <td class="req-id">≥ 1120 px</td>
-              <td>今日首页双栏；收件箱显示列表与辅助栏；雷达显示三列机会卡；创作工作台显示证据、正文和 AI 建议三栏。</td>
+              <td>今日首页双栏；收件箱显示列表与辅助栏；雷达显示三列机会卡；草稿箱显示双列；创作工作台显示三栏；图文编辑器显示页面、画布和属性三栏。</td>
             </tr>
             <tr>
               <td class="req-id">861–1119 px</td>
-              <td>首页保持主区与窄助理栏；创作工作台隐藏建议栏，正文优先。</td>
+              <td>首页保持主区与窄助理栏；草稿箱保持双列；创作工作台隐藏建议栏；图文编辑器隐藏属性栏，画布优先。</td>
             </tr>
             <tr>
               <td class="req-id">≤ 860 px</td>
-              <td>首页、收件箱和雷达改为单列并使用底部导航；创作工作台通过“证据／正文／AI 建议”标签切换。</td>
+              <td>首页、收件箱、雷达和草稿箱改为单列；创作工作台通过标签切换；图文编辑器将页面缩略图横向排列并保持画布可编辑。</td>
             </tr>
           </tbody>
         </table>
