@@ -747,6 +747,8 @@
 .sync-failure .failure-mark { display: grid; width: 36px; height: 36px; place-items: center; color: #fffaf1; background: var(--coral); border-radius: 50%; font-family: var(--serif); font-size: 21px; }
 .sync-failure h3 { margin: 0 0 6px; font-family: var(--serif); font-size: 19px; }
 .sync-failure p { margin-bottom: 12px; }
+.sync-failure .sync-retry-status { margin: 10px 0 0; color: #8c4d3d; font-weight: 700; }
+#save-snapshot:disabled { cursor: not-allowed; opacity: 0.48; }
 
 @media (max-width: 1119px) {
   .review-hero { grid-template-columns: 1fr; gap: 24px; }

@@ -39,6 +39,10 @@
       $("#calendar-range").textContent = view === "month" ? "7 月 27 日—8 月 25 日" : "7 月 27 日—8 月 2 日";
     });
   });
+  $$("#month-view .month-grid article").forEach((day, index) => {
+    const date = new Date(Date.UTC(2026, 6, 27 + index));
+    day.dataset.monthDate = date.toISOString().slice(0, 10);
+  });
 
   const timeTasks = {
     5: ["核验一个来源", "预计结果：补齐一条可信证据。"],
@@ -111,20 +115,30 @@
     const selectedId = $("#schedule-content").value;
     const date = $("#schedule-date").value;
     const idea = $(`[data-idea-id="${selectedId}"]`);
-    const day = $(`[data-date="${date}"]`);
-    if (!idea || !day) {
+    const weekDay = $(`[data-date="${date}"]`);
+    const monthDay = $(`[data-month-date="${date}"]`);
+    if (!idea || !monthDay) {
       showToast("该日期暂不在当前 30 天范围内");
       return;
     }
 
     const title = $("strong", idea)?.textContent || "选题池内容";
     const meta = $("span", idea)?.textContent || "待拆解";
-    idea.className = "calendar-content-card";
-    idea.dataset.status = "scheduled";
-    idea.innerHTML = `<div class="content-card-meta"><span class="content-kind">已排期</span><span>小红书</span></div><h3>${title}</h3><p>${meta} · 下一步拆解结构</p>`;
-    day.append(idea);
+    const monthItem = document.createElement("b");
+    monthItem.className = "month-scheduled-item";
+    monthItem.textContent = title;
+    monthDay.append(monthItem);
+
+    if (weekDay) {
+      idea.className = "calendar-content-card";
+      idea.dataset.status = "scheduled";
+      idea.innerHTML = `<div class="content-card-meta"><span class="content-kind">已排期</span><span>小红书</span></div><h3>${title}</h3><p>${meta} · 下一步拆解结构</p>`;
+      weekDay.append(idea);
+    } else {
+      idea.remove();
+    }
     setModal(scheduleModal, false);
-    showToast(`已安排到 ${date}，可随时调整或取消`);
+    showToast(`已安排到 ${date}，可在月视图查看`);
   });
 
   const publishModal = $("#publish-modal");
@@ -148,6 +162,7 @@
       if (event.target === modal) setModal(modal, false);
     });
   });
+
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeAllModals();
@@ -188,18 +203,22 @@
     activeEntryMethod = method;
     $$('[data-entry-method]').forEach((button) => button.classList.toggle("active", button.dataset.entryMethod === method));
     $$('[data-entry-panel]').forEach((panel) => { panel.hidden = panel.dataset.entryPanel !== method; });
+    $("#save-snapshot").disabled = method === "sync";
     $("#data-entry-error").hidden = true;
   };
 
   $$('[data-entry-method]').forEach((button) => button.addEventListener("click", () => setEntryMethod(button.dataset.entryMethod)));
   $$('[data-fallback]').forEach((button) => button.addEventListener("click", () => setEntryMethod(button.dataset.fallback)));
   $("[data-open-data-entry]")?.addEventListener("click", () => setModal($("#data-entry-modal"), true));
+  $("[data-retry-sync]")?.addEventListener("click", () => {
+    $("#sync-retry-status").textContent = "重试失败：登录会话仍已过期。请改用截图或手工填写。";
+  });
 
   const snapshots = {
-    "24h": { range: "发布后 24 小时", views: 3268, likes: 186, saves: 241, comments: 32 },
-    "72h": { range: "发布后 72 小时", views: 7240, likes: 388, saves: 502, comments: 63 },
-    "7d": { range: "最近 7 天 · 5 篇内容", views: 12680, likes: 642, saves: 811, comments: 109 },
-    "30d": { range: "最近 30 天 · 18 篇内容", views: 39820, likes: 2084, saves: 2318, comments: 341 },
+    "24h": { range: "发布后 24 小时", views: 3268, likes: 186, saves: 241, comments: 32, delta: ["首日分发", "较前一快照 +31", "高于 30 天中位数", "1 项可转为选题"] },
+    "72h": { range: "发布后 72 小时", views: 7240, likes: 388, saves: 502, comments: 63, delta: ["较 24h +3,972", "较 24h +202", "较 24h +261", "较 24h +31"] },
+    "7d": { range: "最近 7 天 · 5 篇内容", views: 12680, likes: 642, saves: 811, comments: 109, delta: ["较 72h +5,440", "较 72h +254", "较 72h +309", "较 72h +46"] },
+    "30d": { range: "最近 30 天 · 18 篇内容", views: 39820, likes: 2084, saves: 2318, comments: 341, delta: ["较 7d +27,140", "较 7d +1,442", "较 7d +1,507", "较 7d +232"] },
   };
 
   const formatNumber = (value) => new Intl.NumberFormat("zh-CN").format(value);
@@ -208,9 +227,11 @@
     $("#metric-likes").textContent = formatNumber(metrics.likes);
     $("#metric-saves").textContent = formatNumber(metrics.saves);
     $("#metric-comments").textContent = formatNumber(metrics.comments);
+    $$(".metric-grid small").forEach((item, index) => { item.textContent = metrics.delta[index]; });
   };
 
   const readMetrics = () => {
+    if (activeEntryMethod === "sync") return null;
     const attribute = activeEntryMethod === "manual" ? "data-manual-metric" : "data-metric";
     const values = {};
     for (const key of ["views", "likes", "saves", "comments"]) {
@@ -225,7 +246,7 @@
   const persistSnapshot = (choice = "new") => {
     if (!pendingMetrics) return;
     snapshots["24h"] = { ...snapshots["24h"], ...pendingMetrics };
-    renderMetrics(pendingMetrics);
+    renderMetrics(snapshots["24h"]);
     $("#snapshot-range").textContent = snapshots["24h"].range;
     $("#review-data-source").textContent = activeEntryMethod === "manual" ? "手工录入后确认" : "截图识别后确认";
     $$('[data-snapshot]').forEach((button) => button.classList.toggle("active", button.dataset.snapshot === "24h"));
@@ -300,6 +321,16 @@
     setModal($("#comment-inbox-modal"), false);
     showToast("已创建收件箱候选，仍需后续判断需求范围");
   });
+
+  const revealReviewHashTarget = () => {
+    const methodByHash = { "#screenshot-entry": "screenshot", "#sync-entry": "sync" };
+    const method = methodByHash[location.hash];
+    if (!method) return;
+    setEntryMethod(method);
+    setModal($("#data-entry-modal"), true);
+  };
+  revealReviewHashTarget();
+  window.addEventListener("hashchange", revealReviewHashTarget);
 
   $$('[data-close-modal]').forEach((button) => button.addEventListener("click", () => setModal(button.closest(".modal"), false)));
   $$('[data-modal-overlay]').forEach((modal) => modal.addEventListener("click", (event) => {
