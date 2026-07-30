@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="prototype-version" content="v1.0.0-rc.4" />
+    <meta name="prototype-version" content="v1.0.0-rc.5" />
     <title>原型与验收说明｜Vibe Scribe 静态原型 v1</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./assets/styles.css" />
@@ -15,7 +15,7 @@
           <strong>Vibe Scribe 静态原型</strong>
           <span>／开发与验收基线</span>
         </div>
-        <span>候选版本 v1.0.0-rc.4 · 待确认</span>
+        <span>候选版本 v1.0.0-rc.5 · 待确认</span>
       </div>
 
       <a class="button button-text" href="./index.html">← 返回今日首页</a>
@@ -52,6 +52,7 @@
             <a class="button button-ghost" href="./cards.html">图文卡片编辑器</a>
             <a class="button button-ghost" href="./calendar.html">内容日历</a>
             <a class="button button-ghost" href="./review.html">数据复盘</a>
+            <a class="button button-ghost" href="./config.html#sources">配置中心</a>
           </div>
         </div>
         <table class="requirement-table">
@@ -346,6 +347,30 @@
               <td>用户确认后才影响推荐；评论问题可确认转入收件箱。</td>
               <td><a href="./review.html#review-advice">建议确认与撤销</a></td>
             </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="acceptance-section" id="configuration-acceptance">
+        <h2>配置中心验收矩阵</h2>
+        <p class="acceptance-intro">
+          配置中心采用专业后台结构，九个模块可直接进入。下列 51 条新增需求以
+          <a href="./config.html#sources">配置中心静态原型</a>
+          为交互基线；技术字段默认折叠，任何外部连接均先测试再启用。
+        </p>
+        <table class="requirement-table">
+          <thead><tr><th>模块</th><th>需求编号</th><th>核心验收范围</th><th>原型位置</th></tr></thead>
+          <tbody>
+            <tr><td>信源中心</td><td class="req-id">REQ-SOURCE-01 · REQ-SOURCE-02 · REQ-SOURCE-03 · REQ-SOURCE-04 · REQ-SOURCE-05</td><td>添加、预览、测试、启用、能力边界、健康监控、失败降级与引用保护。</td><td><a href="./config.html#sources">信源中心</a></td></tr>
+            <tr><td>知识与证据库</td><td class="req-id">REQ-KNOWLEDGE-01 · REQ-KNOWLEDGE-02 · REQ-KNOWLEDGE-03 · REQ-KNOWLEDGE-04 · REQ-KNOWLEDGE-05</td><td>来源与核验、冲突保留、引用追踪、过期复核及必要审计关系。</td><td><a href="./config.html#knowledge">知识与证据库</a></td></tr>
+            <tr><td>素材库</td><td class="req-id">REQ-MATERIAL-01 · REQ-MATERIAL-02 · REQ-MATERIAL-03 · REQ-MATERIAL-04 · REQ-MATERIAL-05</td><td>临时与长期素材、上传搜索、基础编辑、授权来源及引用删除保护。</td><td><a href="./config.html#materials">素材库</a></td></tr>
+            <tr><td>内容策略</td><td class="req-id">REQ-STRATEGY-01 · REQ-STRATEGY-02 · REQ-STRATEGY-03 · REQ-STRATEGY-04 · REQ-STRATEGY-05</td><td>创建复制切换、策略字段、跨模块引用、历史隔离与 AI 建议确认。</td><td><a href="./config.html#strategy">内容策略</a></td></tr>
+            <tr><td>创作者记忆</td><td class="req-id">REQ-MEMORY-03 · REQ-MEMORY-04 · REQ-MEMORY-05 · REQ-MEMORY-06 · REQ-MEMORY-07</td><td>确认式写入、来源与范围、停用恢复、生成透明度及策略隔离。</td><td><a href="./config.html#memory">创作者记忆</a></td></tr>
+            <tr><td>平台与账号</td><td class="req-id">REQ-CHANNEL-01 · REQ-CHANNEL-02 · REQ-CHANNEL-03 · REQ-CHANNEL-04 · REQ-CHANNEL-05</td><td>规格与指标、授权测试、失效降级、小红书完整态与未接入平台区分。</td><td><a href="./config.html#channels">平台与账号</a></td></tr>
+            <tr><td>模型设置</td><td class="req-id">REQ-MODEL-01 · REQ-MODEL-02 · REQ-MODEL-03 · REQ-MODEL-04 · REQ-MODEL-05</td><td>OpenAI-compatible 与 Anthropic、多能力测试、路由预算降级、草稿安全与凭据脱敏。</td><td><a href="./config.html#models">模型设置</a></td></tr>
+            <tr><td>运行中心</td><td class="req-id">REQ-RUNTIME-01 · REQ-RUNTIME-02 · REQ-RUNTIME-03 · REQ-RUNTIME-04 · REQ-RUNTIME-05</td><td>状态与影响、折叠技术信息、安全重试、禁止高风险重放及日志管理。</td><td><a href="./config.html#runtime">运行中心</a></td></tr>
+            <tr><td>安全与数据</td><td class="req-id">REQ-SECURITY-01 · REQ-SECURITY-02 · REQ-SECURITY-03 · REQ-SECURITY-04 · REQ-SECURITY-05</td><td>凭据脱敏、导出范围、保留策略、永久删除确认及删除边界。</td><td><a href="./config.html#security">安全与数据</a></td></tr>
+            <tr><td>跨模块规则</td><td class="req-id">REQ-CONFIG-GLOBAL-01 · REQ-CONFIG-GLOBAL-02 · REQ-CONFIG-GLOBAL-03 · REQ-CONFIG-GLOBAL-04 · REQ-CONFIG-GLOBAL-05 · REQ-CONFIG-GLOBAL-06</td><td>直接导航、统一状态、版本恢复、引用保护、技术详情折叠和批量预览报告。</td><td><a href="./config.html#sources">配置中心全局交互</a></td></tr>
           </tbody>
         </table>
       </section>
