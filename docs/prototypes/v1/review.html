@@ -39,7 +39,7 @@
         </header>
 
         <div class="page operations-page review-page">
-          <section class="review-hero" data-requirement-id="REQ-REVIEW-01">
+          <section id="review-overview" class="review-hero" data-requirement-id="REQ-REVIEW-01">
             <div>
               <span class="eyebrow">5 篇已发布内容 · 非实时数据</span>
               <h1>清单型内容更容易被收藏，<em>但样本还不足以证明原因。</em></h1>
@@ -61,10 +61,10 @@
           <section class="review-workbench">
             <div class="review-main-column">
               <div class="review-toolbar">
-                <nav class="summary-tabs" aria-label="数据快照" data-requirement-id="REQ-REVIEW-02">
+                <nav id="snapshot-tabs" class="summary-tabs" aria-label="数据快照" data-requirement-id="REQ-REVIEW-02">
                   <button class="active" type="button" data-snapshot="24h">24h</button><button type="button" data-snapshot="72h">72h</button><button type="button" data-snapshot="7d">7d</button><button type="button" data-snapshot="30d">30d</button>
                 </nav>
-                <nav class="summary-tabs analysis-tabs" aria-label="分析层级" data-requirement-id="REQ-REVIEW-03">
+                <nav id="analysis-tabs" class="summary-tabs analysis-tabs" aria-label="分析层级" data-requirement-id="REQ-REVIEW-03">
                   <button class="active" type="button" data-analysis-level="content">单篇</button><button type="button" data-analysis-level="topic">主题</button><button type="button" data-analysis-level="strategy">策略</button>
                 </nav>
               </div>
@@ -83,7 +83,7 @@
               </section>
             </div>
 
-            <aside class="review-insight" data-requirement-id="REQ-REVIEW-06">
+            <aside id="review-insight" class="review-insight" data-requirement-id="REQ-REVIEW-06">
               <article id="review-advice" data-requirement-id="REQ-REVIEW-07">
                 <span class="eyebrow sage">AI 复盘建议 · 相关性假设</span>
                 <h2>下一轮只测试一个变量</h2>
@@ -107,11 +107,11 @@
         <span class="eyebrow">数据快照 · 发布后 24h</span><h2 id="data-entry-title">先核对，再保存</h2>
         <p>识别和同步结果在你确认前不会写入正式快照，也不会自动发布任何内容。</p>
         <nav class="entry-methods" aria-label="数据录入方式"><button class="active" type="button" data-entry-method="screenshot">截图识别（推荐）</button><button type="button" data-entry-method="sync">半自动同步</button><button type="button" data-entry-method="manual">手工录入</button></nav>
-        <section class="entry-panel" data-entry-panel="screenshot" data-requirement-id="REQ-REVIEW-04">
+        <section id="screenshot-entry" class="entry-panel" data-entry-panel="screenshot" data-requirement-id="REQ-REVIEW-04">
           <div class="screenshot-recognition"><div class="screenshot-preview"><span>小红书</span><strong>笔记数据截图</strong><small>原图演示 · 已关联识别结果</small></div><div class="metric-fields"><label>阅读<input data-metric="views" inputmode="numeric" value="3268" /></label><label>点赞<input data-metric="likes" inputmode="numeric" value="186" /></label><label>收藏<input data-metric="saves" inputmode="numeric" value="241" /></label><label>评论<input data-metric="comments" inputmode="numeric" value="32" aria-describedby="confidence-note" /></label></div></div>
           <p id="confidence-note" class="field-warning">“评论”识别置信度较低，请核对原图后确认。</p>
         </section>
-        <section class="entry-panel sync-failure" data-entry-panel="sync" data-requirement-id="REQ-REVIEW-05" hidden>
+        <section id="sync-entry" class="entry-panel sync-failure" data-entry-panel="sync" data-requirement-id="REQ-REVIEW-05" hidden>
           <span class="failure-mark">!</span><div><h3>上次同步失败</h3><p>本地登录会话已过期 · 最后成功：7 月 27 日 20:18。可以重试，或降级到始终可用的录入方式。</p><div><button class="button button-ghost" type="button" data-fallback="screenshot">改用截图</button><button class="button button-ghost" type="button" data-fallback="manual">改用手工填写</button></div></div>
         </section>
         <section class="entry-panel" data-entry-panel="manual" hidden>

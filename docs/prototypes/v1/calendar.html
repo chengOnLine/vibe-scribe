@@ -55,7 +55,7 @@
                 <strong id="calendar-range">7 月 27 日—8 月 2 日</strong>
                 <button type="button" aria-label="下一周">→</button>
               </div>
-              <nav class="view-switch" aria-label="日历视图" data-requirement-id="REQ-CALENDAR-01">
+              <nav id="calendar-view-switch" class="view-switch" aria-label="日历视图" data-requirement-id="REQ-CALENDAR-01">
                 <button class="active" type="button" data-calendar-view="week" aria-pressed="true">周</button>
                 <button type="button" data-calendar-view="month" aria-pressed="false">月</button>
               </nav>
@@ -112,20 +112,20 @@
             </div>
 
             <aside class="calendar-assistant">
-              <section class="rhythm-card" data-requirement-id="REQ-CALENDAR-04">
+              <section id="calendar-rhythm" class="rhythm-card" data-requirement-id="REQ-CALENDAR-04">
                 <span class="eyebrow">本周节奏</span>
                 <h2>2 篇热点，2 篇长期内容</h2>
                 <div class="mix-bar" aria-label="教程 50%，清单 25%，成长记录 25%"><span></span><span></span><span></span></div>
                 <dl class="mix-legend"><div><dt>教程</dt><dd>50%</dd></div><div><dt>清单</dt><dd>25%</dd></div><div><dt>成长记录</dt><dd>25%</dd></div></dl>
               </section>
 
-              <section class="assistant-block" data-requirement-id="REQ-CALENDAR-03">
+              <section id="hotspot-window" class="assistant-block" data-requirement-id="REQ-CALENDAR-03">
                 <span class="eyebrow coral">即将过期</span>
                 <h3>会议纪要更新</h3><p>最佳窗口只剩 2 天。改期前先看风险。</p>
                 <button class="button button-ghost full-button" type="button" data-reschedule-urgent>处理窗口 →</button>
               </section>
 
-              <section class="assistant-block fragment-block" data-requirement-id="REQ-CALENDAR-05">
+              <section id="fragment-tasks" class="assistant-block fragment-block" data-requirement-id="REQ-CALENDAR-05">
                 <span class="eyebrow">我现在有</span>
                 <div class="time-budget" role="group" aria-label="可用时间">
                   <button class="active" type="button" data-time-budget="5">5 分钟</button>

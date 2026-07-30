@@ -15,8 +15,11 @@ function verifyStaticContract() {
   if (!fs.existsSync(calendarPath)) throw new Error("missing page: calendar.html");
   if (!fs.existsSync(reviewPath)) throw new Error("missing page: review.html");
 
-  for (const file of fs.readdirSync(root).filter((name) => name.endsWith(".html"))) {
+  const htmlFiles = fs.readdirSync(root).filter((name) => name.endsWith(".html"));
+  const htmlByFile = new Map();
+  for (const file of htmlFiles) {
     const html = fs.readFileSync(path.join(root, file), "utf8");
+    htmlByFile.set(file, html);
     if (!html.includes('content="v1.0.0-rc.4"')) throw new Error(`wrong version: ${file}`);
   }
 
@@ -36,8 +39,63 @@ function verifyStaticContract() {
   for (const id of ["REQ-REVIEW-01", "REQ-REVIEW-02", "REQ-REVIEW-03", "REQ-REVIEW-04", "REQ-REVIEW-05", "REQ-REVIEW-06", "REQ-REVIEW-07"]) {
     if (!review.includes(`data-requirement-id="${id}"`)) throw new Error(`review marker missing: ${id}`);
   }
-}
 
+  const contractErrors = [];
+  for (const [file, html] of htmlByFile) {
+    for (const match of html.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
+      const target = match[1];
+      if (/^(?:[a-z]+:)?\/\//i.test(target) || /^(?:data|mailto|tel|javascript):/i.test(target)) continue;
+      const pathname = decodeURIComponent(target.split(/[?#]/, 1)[0]);
+      const resolvedTarget = pathname ? path.resolve(root, path.dirname(file), pathname) : path.join(root, file);
+      if (!fs.existsSync(resolvedTarget)) contractErrors.push(`missing local target: ${file} -> ${target}`);
+    }
+  }
+
+  const allHtml = [...htmlByFile.values()].join("\n");
+  const requirementMarkers = new Set(
+    [...allHtml.matchAll(/data-requirement-id="([^"]+)"/g)].map((match) => match[1]),
+  );
+  const acceptance = htmlByFile.get("acceptance.html");
+  for (const marker of requirementMarkers) {
+    if (!acceptance.includes(`<td class="req-id">${marker}</td>`)) {
+      contractErrors.push(`unmapped requirement: ${marker}`);
+    }
+  }
+
+  const sidebarFiles = [...htmlByFile]
+    .filter(([, html]) => html.includes('<aside class="side-nav"'))
+    .map(([file]) => file);
+  for (const file of sidebarFiles) {
+    const html = htmlByFile.get(file);
+    for (const [targetPage, pageName] of [
+      ["calendar.html", "内容日历"],
+      ["review.html", "数据复盘"],
+    ]) {
+      const links = [...html.matchAll(new RegExp(`<a\\b[^>]*href="\\.\\/${targetPage}"[^>]*>`, "g"))];
+      if (links.length !== 1) {
+        contractErrors.push(`sidebar navigation missing or duplicated: ${file} -> ${targetPage}`);
+        continue;
+      }
+      const tag = links[0][0];
+      if (tag.includes("data-coming")) contractErrors.push(`sidebar navigation still coming soon: ${file} -> ${targetPage}`);
+      const isCurrent = file === targetPage;
+      const isActive = /\bclass="[^"]*\bactive\b/.test(tag);
+      const hasAriaCurrent = /\baria-current="page"/.test(tag);
+      if (isActive !== isCurrent || hasAriaCurrent !== isCurrent) {
+        contractErrors.push(`sidebar active state wrong: ${file} -> ${pageName}`);
+      }
+    }
+  }
+
+  const editor = htmlByFile.get("editor.html");
+  if (!/<a\b[^>]*href="\.\/calendar\.html"[^>]*title="日历"[^>]*>历<\/a>/.test(editor)) {
+    contractErrors.push("editor calendar shortcut missing");
+  }
+
+  if (contractErrors.length) {
+    throw new Error(`static contract violations:\n- ${contractErrors.join("\n- ")}`);
+  }
+}
 async function verifyCalendarInteractions() {
   const executablePath = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
   const browser = await chromium.launch({ headless: true, executablePath });
