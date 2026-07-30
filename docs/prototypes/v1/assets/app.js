@@ -46,6 +46,78 @@
     button.addEventListener("click", () => toggleDrawer(false));
   });
 
+  const todayCandidates = [
+    {
+      origin: "热点驱动 · 热点雷达", stage: "快速上升", title: "Claude 新增文档整理能力",
+      subtitle: "普通职场人，如何把混乱会议记录整理成可执行清单", score: 86, match: 94,
+      window: "预计窗口 2 天", sources: "3 个可信来源",
+      advice: "避开功能介绍，聚焦‘会后没人跟进’的真实痛点。",
+      summary: "它正在上升、与你的‘会议效率’内容支柱匹配，并且现有内容很少解释如何从摘要走到执行。",
+      breakdown: [["热度与增长", 88, 22], ["账号匹配", 94, 24], ["用户价值", 90, 18], ["竞争机会", 70, 7], ["时效窗口", 80, 8], ["证据可信", 70, 7]],
+      sourceItems: [["官方产品公告", "一手来源 · 24 分钟前核验"], ["官方更新日志", "一手来源 · 与公告内容一致"], ["小红书相关公开内容样本", "需求信号 · 18 条 · 仅用于平台适配判断"]],
+    },
+    {
+      origin: "个人灵感 · 灵感收件箱", stage: "适合今天完成", title: "我用 AI 整理一周零碎工作的方法",
+      subtitle: "从语音、截图和临时想法出发，建立一个真正能坚持的整理流程", score: 82, match: 97,
+      window: "常青 · 本周可发", sources: "个人经历 + 2 份资料",
+      advice: "先补充你真实使用过的步骤，再让 AI 帮你整理成清单。",
+      summary: "该选题来自你的灵感收件箱，账号匹配很高且不依赖短期热点，适合在碎片时间内逐步完成。",
+      breakdown: [["个人真实性", 90, 18], ["账号匹配", 97, 25], ["用户价值", 88, 18], ["可创作性", 86, 13], ["证据完整", 64, 8]],
+      sourceItems: [["个人灵感原始记录", "用户确认 · 保留原始语境"], ["个人经历待补充", "创作前需由用户确认真实步骤"], ["两份方法资料", "辅助证据 · 不替代个人体验"]],
+    },
+    {
+      origin: "常青选题 · 内容策略", stage: "长期需求", title: "AI 办公工具到底该怎么选",
+      subtitle: "小白先看任务类型，不要从模型参数和工具数量开始", score: 79, match: 91,
+      window: "常青 · 无紧迫窗口", sources: "策略库 + 历史复盘",
+      advice: "用‘写作、整理、搜索、自动化’四类任务帮助读者做选择。",
+      summary: "当前没有更高可信的新热点时，系统用内容策略和历史复盘推荐常青选题，并明确标识它不是热点。",
+      breakdown: [["长期需求", 82, 16], ["账号匹配", 91, 23], ["用户价值", 86, 17], ["可创作性", 82, 12], ["历史表现", 78, 11]],
+      sourceItems: [["当前内容策略", "AI 办公效率 · 小白受众"], ["历史内容复盘", "同类教程表现中上"], ["常青问题库", "长期需求 · 非实时热点"]],
+    },
+  ];
+  let todayCandidateIndex = 0;
+
+  function renderTodayCandidate(candidate) {
+    const setText = (selector, value) => {
+      const element = $(selector);
+      if (element) element.textContent = value;
+    };
+    setText("#lead-origin", candidate.origin);
+    setText("#lead-stage", candidate.stage);
+    setText("#lead-title", candidate.title);
+    setText("#lead-subtitle", candidate.subtitle);
+    setText("#lead-score", String(candidate.score));
+    setText("#lead-match", `账号匹配 ${candidate.match}`);
+    setText("#lead-window", candidate.window);
+    setText("#lead-sources", candidate.sources);
+    setText("#lead-advice", candidate.advice);
+    setText("#drawer-title", `为什么推荐“${candidate.title}”？`);
+    setText("#drawer-summary", candidate.summary);
+    const scoreList = $("#drawer-score-list");
+    if (scoreList) {
+      scoreList.innerHTML = candidate.breakdown
+        .map(([label, width, points]) => `<div class="score-item"><span>${label}</span><span class="score-bar"><span style="width: ${width}%"></span></span><strong>${points}</strong></div>`)
+        .join("");
+    }
+    const sourceList = $("#drawer-sources");
+    if (sourceList) {
+      sourceList.innerHTML = candidate.sourceItems
+        .map(([label, detail]) => `<li>${label}<small>${detail}</small></li>`)
+        .join("");
+    }
+    const orbit = $("#lead-score-orbit");
+    if (orbit) {
+      orbit.style.setProperty("--score", `${candidate.score}%`);
+      orbit.setAttribute("aria-label", `值得创作指数 ${candidate.score} 分`);
+    }
+  }
+
+  $("#switch-lead")?.addEventListener("click", () => {
+    todayCandidateIndex = (todayCandidateIndex + 1) % todayCandidates.length;
+    renderTodayCandidate(todayCandidates[todayCandidateIndex]);
+    showToast(`已切换：${todayCandidates[todayCandidateIndex].origin}`);
+  });
+
   const captureModal = $("#capture-modal");
   $$("[data-open-capture]").forEach((button) => {
     button.addEventListener("click", () => {

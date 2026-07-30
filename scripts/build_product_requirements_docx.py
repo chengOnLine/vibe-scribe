@@ -19,7 +19,7 @@ from docx.shared import Inches, Pt, RGBColor
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "docs" / "deliverables"
 ASSET_DIR = ROOT / ".tmp" / "product_requirements_docx"
-OUTPUT = OUTPUT_DIR / "灵感创伴-Vibe-Scribe-产品需求规格说明书-v1.0.0-rc.5.docx"
+OUTPUT = OUTPUT_DIR / "灵感创伴-Vibe-Scribe-产品需求规格说明书-v1.0.0-rc.6.docx"
 ACCEPTANCE_HTML = ROOT / "docs" / "prototypes" / "v1" / "acceptance.html"
 
 FONT_CN = "Microsoft YaHei"
@@ -522,7 +522,7 @@ def set_document_properties(doc: Document):
     props.subject = "热点雷达与 AI 辅助内容创作系统完整产品需求"
     props.author = "Vibe Scribe Product"
     props.keywords = "PRD, SRS, 热点雷达, AI创作, 小红书, 内容运营"
-    props.comments = "基于 v1.0.0-rc.5 静态原型与已确认规格生成"
+    props.comments = "基于 v1.0.0-rc.6 静态原型与已确认规格生成"
 
 
 def add_running_header_footer(doc: Document):
@@ -556,7 +556,7 @@ def add_cover(doc: Document):
         "面向个人内容创作者的 AI 内容运营教练：发现值得写的机会，建立可信证据，陪伴用户完成创作，并用真实发布数据优化下一轮推荐。",
     )
     metadata = [
-        ["文档版本", "v1.0.0-rc.5"],
+        ["文档版本", "v1.0.0-rc.6"],
         ["状态", "候选基线 / 待最终确认"],
         ["适用范围", "第一版产品、静态原型、开发与验收"],
         ["首发场景", "小红书 · AI 办公 / 职场效率"],
@@ -589,7 +589,7 @@ def add_contents(doc: Document):
         "8. AI、模型、多平台与运行机制",
         "9. 安全、隐私、错误降级与非功能要求",
         "10. 原型、验收与变更规则",
-        "附录 A. 98 条需求验收索引",
+        "附录 A. 101 条需求验收索引",
         "附录 B. 术语表",
     ]
     for text in items:
@@ -605,8 +605,8 @@ def build_document() -> Path:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     make_diagrams()
     requirements = parse_requirements()
-    if len(requirements) != 98:
-        raise RuntimeError(f"expected 98 requirement IDs, got {len(requirements)}")
+    if len(requirements) != 101:
+        raise RuntimeError(f"expected 101 requirement IDs, got {len(requirements)}")
 
     doc = Document()
     section = doc.sections[0]
@@ -716,11 +716,37 @@ def build_document() -> Path:
     add_paragraph(doc, "今日首页是低决策成本入口。首屏只突出一个最值得创作的选题，并给出值得创作指数、生命周期、时间窗口、账号匹配、来源摘要和推荐解释。")
     add_bullets(doc, [
         "提供唯一主操作“带我创作”，进入 AI 创作工作台。",
+        "提供“换一个”和“查看全部候选”；切换同步刷新整组推荐数据，不删除原候选或已有草稿。",
         "允许按 5、15、30 分钟选择碎片任务，并同步展示预计成果。",
         "显示上次草稿停留阶段、下一步和预计剩余时间。",
         "顶部始终显示当前策略和平台上下文。",
     ], bullet_num_id)
-    add_requirement_tags(doc, ["REQ-TODAY-01", "REQ-TODAY-02", "REQ-TODAY-03", "REQ-TODAY-04", "REQ-GLOBAL-01"])
+    doc.add_heading("5.1.1 候选来源与切换规则", level=3)
+    add_table(doc, ["候选类型", "来源对象", "首页标识与规则"], [
+        ["热点驱动", "热点雷达中已完成基础核验的候选", "展示生命周期和时间窗口；来源不足时不得标记为可靠热点。"],
+        ["个人灵感", "灵感收件箱中由用户确认的记录", "强调个人经历与待补证据，不伪造平台热度。"],
+        ["常青选题", "内容策略与历史复盘", "明确标识长期需求或无紧迫窗口。"],
+        ["日历任务", "内容日历中的待完成主题", "展示计划时间和剩余工作，不重新包装成热点。"],
+    ], [1700, 3000, 4660], font_size=8.7)
+    add_bullets(doc, [
+        "“换一个”按当前账号、平台与策略上下文切换候选，并同步更新来源类型、指数、生命周期、窗口、账号匹配、来源摘要和推荐解释。",
+        "“查看全部候选”进入由热点雷达页面承载的统一候选池，可比较热点、个人灵感、常青策略与日历任务；当前首选只代表系统排序第一。",
+        "切换只改变当前展示和用户选择，不删除候选；已经创建的草稿保持独立存在。",
+        "当天没有可靠热点时，系统明确推荐个人灵感、常青选题或日历任务，不得由 AI 伪造热点。",
+    ], bullet_num_id)
+    doc.add_heading("5.1.2 推荐数据来源", level=3)
+    add_table(doc, ["字段", "主要数据来源", "生成方式与边界"], [
+        ["选题", "热点雷达、灵感收件箱、内容策略、内容日历", "系统筛选候选；AI 将候选加工成适合当前账号的创作角度。"],
+        ["值得创作指数", "热度、增速、账号匹配、可创作性、时效、证据、历史表现", "规则和统计程序计算；必须展示因子，AI 不直接编造总分。"],
+        ["生命周期", "首次出现时间、更新频率、传播增速、近期趋势", "判断刚出现、上升、高峰、回落或长期需求。"],
+        ["时间窗口", "生命周期、平台节奏、预计制作耗时", "计算建议发布时限；常青选题明确无紧迫窗口。"],
+        ["账号匹配", "内容策略、受众、人设、内容支柱、禁写主题、历史复盘", "先执行硬性规则，再进行语义匹配；切换账号后重新计算。"],
+        ["来源摘要", "原始信源、采集记录、知识与证据库", "AI 仅基于可追溯记录摘要，并标注样本和证据边界。"],
+        ["推荐解释", "评分因子、账号策略、内容缺口", "AI 将计算与判断转为易懂说明，不改变底层事实。"],
+    ], [1600, 3300, 4460], font_size=8.25)
+    add_callout(doc, "评分模型", "第一版 100 分：热点强度 20%、热度增速 15%、账号匹配 25%、可创作性 15%、时效机会 10%、证据完整度 10%、历史表现预测 5%。非热点选题不伪造热度与增速，对应权重转入账号匹配、用户价值和历史表现，并明确来源类型。")
+    add_callout(doc, "AI 与规则分工", "规则与统计负责采集时间、来源数量、趋势、生命周期、硬性匹配和计分；AI 负责语义匹配、选题加工、来源摘要和推荐解释。事实、因子与计算过程必须可追溯。", fill=LIGHT_BLUE)
+    add_requirement_tags(doc, ["REQ-TODAY-01", "REQ-TODAY-02", "REQ-TODAY-03", "REQ-TODAY-04", "REQ-TODAY-05", "REQ-TODAY-06", "REQ-TODAY-07", "REQ-GLOBAL-01"])
 
     doc.add_heading("5.2 灵感收件箱", level=2)
     add_callout(doc, "关键定义", "收件箱状态描述的是记录在业务流程中的处理程度，不是文件夹位置。原始记录始终是独立对象；转成草稿后不会被移动或删除。")
@@ -953,11 +979,11 @@ def build_document() -> Path:
     add_paragraph(doc, "两者冲突时不得由开发者自行选择。应先回到需求评审，更新规格或原型并记录版本，再继续开发。")
     doc.add_heading("10.2 当前原型基线", level=2)
     add_table(doc, ["项目", "内容"], [
-        ["版本", "v1.0.0-rc.5"],
+        ["版本", "v1.0.0-rc.6"],
         ["入口", "docs/prototypes/v1/index.html"],
         ["验收说明", "docs/prototypes/v1/acceptance.html"],
         ["配置中心", "docs/prototypes/v1/config.html"],
-        ["基线提交", "1378e97 · docs: add configuration center prototype rc5"],
+        ["基线提交", "rc.5 基线 + 今日推荐来源与切换增量"],
     ], [2200, 7160])
     doc.add_heading("10.3 变更流程", level=2)
     add_steps(doc, [
@@ -970,7 +996,7 @@ def build_document() -> Path:
 
     doc.add_page_break()
     doc.add_heading("附录 A. 需求验收索引", level=1)
-    add_paragraph(doc, f"本附录从 rc.5 验收说明页提取 {len(requirements)} 个唯一需求编号。每个编号对应可观察的验收对象、通过条件和原型位置。")
+    add_paragraph(doc, f"本附录从 rc.6 验收说明页提取 {len(requirements)} 个唯一需求编号。每个编号对应可观察的验收对象、通过条件和原型位置。")
     req_rows = [[req_id, obj, criteria, location] for req_id, obj, criteria, location in requirements]
     req_table = add_table(doc, ["需求编号", "验收对象", "通过条件", "原型位置"], req_rows, [1600, 1900, 4560, 1300], font_size=7.7)
     for row in req_table.rows[1:]:
@@ -990,7 +1016,7 @@ def build_document() -> Path:
         ["运行任务", "采集、解析、模型调用、生成、同步、识别、导出或清理的一次后台执行。"],
     ]
     add_table(doc, ["术语", "定义"], glossary, [2200, 7160])
-    add_callout(doc, "文档结论", "本说明书与 v1.0.0-rc.5 静态 HTML 原型共同构成灵感创伴第一版的开发和验收基线。")
+    add_callout(doc, "文档结论", "本说明书与 v1.0.0-rc.6 静态 HTML 原型共同构成灵感创伴第一版的开发和验收基线。")
 
     doc.save(OUTPUT)
     return OUTPUT

@@ -71,11 +71,12 @@
     });
   });
 
-  const radarFilters = { stage: "all", source: "all", search: "" };
+  const radarFilters = { origin: "all", stage: "all", source: "all", search: "" };
 
   function updateRadarList() {
     const cards = $$(".radar-card");
     cards.forEach((card) => {
+      const originMatch = radarFilters.origin === "all" || card.dataset.origin === radarFilters.origin;
       const stageMatch = radarFilters.stage === "all" || card.dataset.stage === radarFilters.stage;
       const sourceMatch =
         radarFilters.source === "all" ||
@@ -84,7 +85,7 @@
         !radarFilters.search ||
         (card.dataset.search || "").toLowerCase().includes(radarFilters.search);
       const dismissed = card.dataset.dismissed === "true";
-      card.classList.toggle("hidden", !(stageMatch && sourceMatch && searchMatch) || dismissed);
+      card.classList.toggle("hidden", !(originMatch && stageMatch && sourceMatch && searchMatch) || dismissed);
     });
     const hasVisible = cards.some((card) => !card.classList.contains("hidden"));
     $("#radar-empty")?.classList.toggle("visible", !hasVisible);

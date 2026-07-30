@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="prototype-version" content="v1.0.0-rc.5" />
+    <meta name="prototype-version" content="v1.0.0-rc.6" />
     <title>热点雷达｜Vibe Scribe 静态原型 v1</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./assets/styles.css" />
@@ -64,7 +64,7 @@
               <span class="eyebrow">Signal over noise</span>
               <h1>不是所有热度，都值得你追。</h1>
               <p class="page-heading-copy">
-                每天只保留少量与当前账号匹配、证据可追溯、仍有创作窗口的机会。
+                这里汇总热点雷达、个人灵感、常青策略与日历任务；每天只保留少量与当前账号匹配、证据可追溯的机会。
               </p>
             </div>
             <div class="page-heading-actions">
@@ -79,12 +79,20 @@
           >
             <label class="search-box">
               <span aria-hidden="true">⌕</span>
-              <input id="radar-search" type="search" placeholder="搜索热点、关键词或工具名称" />
+              <input id="radar-search" type="search" placeholder="搜索全部候选、关键词或工具名称" />
             </label>
             <span class="mini-pill sage">3 个今日建议</span>
           </section>
 
-          <section class="radar-filters" aria-label="热点筛选">
+          <section class="radar-filters" aria-label="候选筛选">
+            <div class="filter-row" data-filter-group="origin">
+              <span class="filter-label">候选来源</span>
+              <button class="filter-chip active" type="button" data-filter-value="all">全部</button>
+              <button class="filter-chip" type="button" data-filter-value="radar">热点雷达</button>
+              <button class="filter-chip" type="button" data-filter-value="inbox">个人灵感</button>
+              <button class="filter-chip" type="button" data-filter-value="strategy">常青策略</button>
+              <button class="filter-chip" type="button" data-filter-value="calendar">日历任务</button>
+            </div>
             <div class="filter-row" data-filter-group="stage">
               <span class="filter-label">阶段</span>
               <button class="filter-chip active" type="button" data-filter-value="all">全部</button>
@@ -211,6 +219,25 @@
                 </button>
                 <button class="button button-ghost save-later" type="button">加入日历</button>
                 <button class="button button-text dismiss-radar" type="button" data-requirement-id="REQ-RADAR-04">不感兴趣</button>
+              </div>
+            </article>
+
+            <article class="card radar-card" data-stage="evergreen" data-origin="strategy" data-source="custom" data-search="ai 办公 工具 选择 小白 常青 策略">
+              <div class="radar-score"><div><strong>79</strong><span>值得创作</span></div></div>
+              <div class="radar-card-copy">
+                <div class="lead-meta">
+                  <span class="status-pill neutral">常青策略</span>
+                  <span class="muted" style="font-size: 11px">无紧迫窗口</span>
+                </div>
+                <h2>AI 办公工具到底该怎么选</h2>
+                <p>来自当前内容策略与历史复盘，不伪装成实时热点。</p>
+                <div class="radar-angle"><strong>推荐角度</strong>小白先看任务类型，不要从模型参数和工具数量开始</div>
+                <div class="radar-footer"><span>账号匹配 91</span><span>长期需求</span><span>策略库 + 历史复盘</span></div>
+              </div>
+              <div class="radar-actions">
+                <button class="button button-ghost save-later" type="button">加入日历</button>
+                <a class="button button-primary" href="./editor.html">开始创作</a>
+                <button class="button button-text dismiss-radar" type="button">不感兴趣</button>
               </div>
             </article>
 

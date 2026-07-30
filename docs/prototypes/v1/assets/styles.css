@@ -374,6 +374,14 @@ a {
   gap: 12px;
 }
 
+.lead-statuses,
+.lead-secondary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .eyebrow {
   color: var(--coral);
 }
@@ -429,7 +437,7 @@ a {
   width: 104px;
   height: 104px;
   place-items: center;
-  background: conic-gradient(var(--coral) 0 86%, var(--paper-deep) 86%);
+  background: conic-gradient(var(--coral) 0 var(--score, 86%), var(--paper-deep) var(--score, 86%));
   border-radius: 50%;
 }
 
@@ -492,6 +500,53 @@ a {
   justify-content: space-between;
   gap: 16px;
   margin-top: 22px;
+}
+
+.provenance-panel {
+  margin-top: 26px;
+  padding: 18px;
+  background: var(--paper-deep);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+.provenance-panel h3 {
+  margin-top: 0;
+}
+
+.provenance-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.provenance-list div {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.provenance-list dt {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.provenance-list dd {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.provenance-rule {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  color: #6f512d;
+  background: var(--amber-soft);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.65;
 }
 
 .continue-card {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="prototype-version" content="v1.0.0-rc.5" />
+    <meta name="prototype-version" content="v1.0.0-rc.6" />
     <title>今日｜Vibe Scribe 静态原型 v1</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./assets/styles.css" />
@@ -99,42 +99,64 @@
               >
                 <div class="lead-meta">
                   <span class="eyebrow">Today's lead · 今天最值得写</span>
-                  <span class="status-pill sage">快速上升</span>
+                  <div class="lead-statuses">
+                    <span id="lead-origin" class="status-pill neutral">热点驱动 · 热点雷达</span>
+                    <span id="lead-stage" class="status-pill sage">快速上升</span>
+                  </div>
                 </div>
 
-                <h2 class="lead-title">Claude 新增文档整理能力</h2>
-                <p class="lead-subtitle">
+                <h2 id="lead-title" class="lead-title">Claude 新增文档整理能力</h2>
+                <p id="lead-subtitle" class="lead-subtitle">
                   普通职场人，如何把混乱会议记录整理成可执行清单
                 </p>
 
-                <div class="score-orbit" aria-label="值得创作指数 86 分">
+                <div id="lead-score-orbit" class="score-orbit" style="--score: 86%" aria-label="值得创作指数 86 分">
                   <div class="score-number">
-                    <strong>86</strong>
+                    <strong id="lead-score">86</strong>
                     <span>值得创作</span>
                   </div>
                 </div>
 
                 <div class="pill-row" aria-label="推荐摘要">
-                  <span class="mini-pill neutral">账号匹配 94</span>
-                  <span class="mini-pill amber">预计窗口 2 天</span>
-                  <span class="mini-pill sage">3 个可信来源</span>
+                  <span id="lead-match" class="mini-pill neutral">账号匹配 94</span>
+                  <span id="lead-window" class="mini-pill amber">预计窗口 2 天</span>
+                  <span id="lead-sources" class="mini-pill sage">3 个可信来源</span>
                 </div>
 
                 <p class="editor-note">
                   <strong>编辑建议</strong>
-                  <span>避开功能介绍，聚焦“会后没人跟进”的真实痛点。</span>
+                  <span id="lead-advice">避开功能介绍，聚焦“会后没人跟进”的真实痛点。</span>
                 </p>
 
                 <div class="lead-actions">
-                  <button
-                    class="button button-text"
-                    type="button"
-                    data-open-drawer
-                    data-testid="why-recommended"
-                    data-requirement-id="REQ-TODAY-02"
-                  >
-                    为什么推荐 ↗
-                  </button>
+                  <div class="lead-secondary-actions">
+                    <button
+                      class="button button-text"
+                      type="button"
+                      data-open-drawer
+                      data-testid="why-recommended"
+                      data-requirement-id="REQ-TODAY-02"
+                    >
+                      为什么推荐 ↗
+                    </button>
+                    <button
+                      id="switch-lead"
+                      class="button button-ghost"
+                      type="button"
+                      data-testid="switch-lead"
+                      data-requirement-id="REQ-TODAY-05"
+                    >
+                      换一个
+                    </button>
+                    <a
+                      class="button button-ghost"
+                      href="./radar.html"
+                      data-testid="all-candidates"
+                      data-requirement-id="REQ-TODAY-06"
+                    >
+                      查看全部候选
+                    </a>
+                  </div>
                   <a
                     class="button button-primary"
                     href="./editor.html"
@@ -251,13 +273,13 @@
       data-testid="recommendation-drawer"
     >
       <button class="button button-text" type="button" data-close-drawer>← 返回今日</button>
-      <h2>为什么推荐这个选题？</h2>
-      <p class="muted">
+      <h2 id="drawer-title">为什么推荐这个选题？</h2>
+      <p id="drawer-summary" class="muted">
         它正在上升、与你的“会议效率”内容支柱匹配，并且现有内容很少解释如何从摘要走到执行。
       </p>
 
       <h3>值得创作指数</h3>
-      <div class="score-list">
+      <div id="drawer-score-list" class="score-list">
         <div class="score-item">
           <span>热度与增长</span><span class="score-bar"><span style="width: 88%"></span></span
           ><strong>22</strong>
@@ -290,11 +312,26 @@
       </p>
 
       <h3>可信来源</h3>
-      <ul class="source-list">
+      <ul id="drawer-sources" class="source-list">
         <li>官方产品公告<small>一手来源 · 24 分钟前核验</small></li>
         <li>官方更新日志<small>一手来源 · 与公告内容一致</small></li>
         <li>小红书相关公开内容样本<small>需求信号 · 18 条 · 仅用于平台适配判断</small></li>
       </ul>
+
+      <section class="provenance-panel" data-testid="recommendation-provenance" data-requirement-id="REQ-TODAY-07">
+        <h3>这些数据从哪里来？</h3>
+        <dl class="provenance-list">
+          <div><dt>选题</dt><dd>热点雷达候选、灵感收件箱、内容日历或内容策略</dd></div>
+          <div><dt>指数</dt><dd>热度、增速、账号匹配、可创作性、时效、证据与历史表现</dd></div>
+          <div><dt>生命周期与窗口</dt><dd>首次出现时间、传播变化、平台节奏与预计制作耗时</dd></div>
+          <div><dt>账号匹配</dt><dd>当前策略、受众、人设、内容支柱和历史复盘数据</dd></div>
+          <div><dt>来源摘要</dt><dd>原始信源、采集记录以及知识与证据库</dd></div>
+          <div><dt>推荐解释</dt><dd>AI 将上述可追溯因子转成易懂说明，不直接编造分数</dd></div>
+        </dl>
+        <p class="provenance-rule">
+          规则与统计负责采集、趋势和计分；AI 负责语义匹配、选题加工与解释。没有可靠候选时，系统明确推荐常青选题，不伪造热点。
+        </p>
+      </section>
 
       <a class="button button-primary" href="./editor.html" style="width: 100%; margin-top: 24px">
         使用这个角度创作 →

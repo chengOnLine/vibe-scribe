@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="prototype-version" content="v1.0.0-rc.5" />
+    <meta name="prototype-version" content="v1.0.0-rc.6" />
     <title>原型与验收说明｜Vibe Scribe 静态原型 v1</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./assets/styles.css" />
@@ -15,7 +15,7 @@
           <strong>Vibe Scribe 静态原型</strong>
           <span>／开发与验收基线</span>
         </div>
-        <span>候选版本 v1.0.0-rc.5 · 待确认</span>
+        <span>候选版本 v1.0.0-rc.6 · 待确认</span>
       </div>
 
       <a class="button button-text" href="./index.html">← 返回今日首页</a>
@@ -98,7 +98,7 @@
             <tr>
               <td class="req-id">REQ-RADAR-01</td>
               <td>搜索与筛选</td>
-              <td>关键词、生命周期和来源筛选可组合，列表与空状态同步变化。</td>
+              <td>关键词、候选来源、生命周期和信源筛选可组合，列表与空状态同步变化。</td>
               <td><a href="./radar.html">雷达工具栏</a></td>
             </tr>
             <tr>
@@ -154,6 +154,24 @@
               <td>碎片任务</td>
               <td>选择 5、15、30 分钟后，推荐任务与说明同步变化。</td>
               <td><a href="./index.html">时间选项</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-TODAY-05</td>
+              <td>切换首选选题</td>
+              <td>“换一个”按候选顺序切换选题，并同步更新来源类型、指数、阶段、窗口、账号匹配、来源摘要与推荐解释。</td>
+              <td><a href="./index.html">换一个</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-TODAY-06</td>
+              <td>查看全部候选</td>
+              <td>用户可以进入统一候选池比较热点雷达、个人灵感、常青策略和日历任务；切换展示不会删除或修改原候选。</td>
+              <td><a href="./index.html">查看全部候选</a></td>
+            </tr>
+            <tr>
+              <td class="req-id">REQ-TODAY-07</td>
+              <td>推荐数据溯源</td>
+              <td>推荐抽屉明确说明选题、指数、生命周期、时间窗口、账号匹配、来源摘要和推荐解释的数据来源，并区分规则计算与 AI 解释。</td>
+              <td><a href="./index.html">这些数据从哪里来</a></td>
             </tr>
             <tr>
               <td class="req-id">REQ-DRAFT-01</td>
