@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="prototype-version" content="v1.0.0-rc.6" />
+    <meta name="prototype-version" content="v1.0.2" />
     <title>AI 创作工作台｜Vibe Scribe 静态原型 v1</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="./assets/styles.css" />
@@ -23,7 +23,7 @@
         <div class="card-row">
           <span class="mini-pill neutral">小红书</span>
           <span class="save-state" data-testid="autosave-state">✓ 已自动保存</span>
-          <a class="button button-text" href="./acceptance.html">原型 v1.0</a>
+          <a class="button button-text" href="./acceptance.html">原型 v1.0.2</a>
         </div>
       </header>
 
@@ -99,45 +99,221 @@
         </article>
       </aside>
 
-      <main
+            <main
         id="document-pane"
         class="editor-pane document-pane mobile-active"
         data-testid="document-pane"
         data-requirement-id="REQ-CREATE-02"
       >
-        <div class="document-label">正文草稿 · 版本 06</div>
-        <h1 class="editor-title">会后没人跟进？我用 AI 把会议记录变成了行动清单</h1>
+        <div class="document-label">
+          <span id="stage-label">阶段 1 / 7 · 角度</span>
+        </div>
+        <div class="stage-summary-strip">
+          <span id="stage-summary-current" class="mini-pill neutral">当前：角度</span>
+          <span id="stage-summary-confirmed" class="mini-pill sage">已确认 0 / 7</span>
+          <span id="stage-summary-save" class="mini-pill amber">已自动保存到草稿</span>
+        </div>
 
-        <article class="article-body">
-          <p id="opening-paragraph">
-            很多会议的问题，不是没人记录，而是记录完就结束了。真正影响执行的，是谁来做、什么时候完成、需要什么结果。
-          </p>
+        <section class="stage-panel active" data-stage="angle">
+          <div class="stage-header">
+            <div>
+              <span class="eyebrow">Step 1 · 角度</span>
+              <h1 class="editor-title">确认这篇内容从哪里切入</h1>
+              <p class="stage-copy">可无限次重新生成，但在确认前不会进入采访。</p>
+            </div>
+            <div class="stage-chip-group">
+              <span class="mini-pill neutral">未确认</span>
+              <span class="mini-pill amber">退出会自动保存</span>
+            </div>
+          </div>
+          <div class="angle-grid" data-stage-group="angle">
+            <button class="angle-card active" type="button" data-angle-card data-angle-index="0">
+              <strong>会后行动项整理</strong>
+              <p>从会议记录出发，把“谁负责、什么时候做完、风险是什么”写清楚。</p>
+              <span>匹配 94 · 预估 12 分钟</span>
+            </button>
+            <button class="angle-card" type="button" data-angle-card data-angle-index="1">
+              <strong>碎片会议的收口方法</strong>
+              <p>面向时间零碎的职场人，重点讲如何把零散信息收口成行动。</p>
+              <span>匹配 91 · 预估 10 分钟</span>
+            </button>
+            <button class="angle-card" type="button" data-angle-card data-angle-index="2">
+              <strong>AI 会议纪要的真实边界</strong>
+              <p>不讲工具演示，只讲哪些内容能交给 AI，哪些必须人工确认。</p>
+              <span>匹配 88 · 预估 14 分钟</span>
+            </button>
+          </div>
+          <label class="field-stack">
+            <span>主角度备注</span>
+            <textarea id="angle-note" rows="3" data-autosave-field="angleNote">先写成教程，再回到真实经历。</textarea>
+          </label>
+          <div class="stage-actions">
+            <button class="button button-ghost" type="button" data-stage-regenerate="angle">重新生成角度</button>
+            <button class="button button-primary" type="button" data-stage-confirm="angle">确认角度并进入采访</button>
+          </div>
+        </section>
 
-          <div class="editable-block">
-            <p id="editable-paragraph">
-              这次我把原始会议记录交给 Claude，让它按“任务、负责人、截止时间、风险”四个字段重新整理。输出不是摘要，而是一张可以直接跟进的行动表。
+        <section class="stage-panel" data-stage="interview" hidden>
+          <div class="stage-header">
+            <div>
+              <span class="eyebrow">Step 2 · 采访</span>
+              <h1 class="editor-title">补足真实经历、事实和边界</h1>
+              <p class="stage-copy">回答可以跳过，但跳过项会保留为待补证据。</p>
+            </div>
+          </div>
+          <div class="question-stack">
+            <label class="question-card">
+              <strong>你最近一次被会议记录困住，是卡在什么地方？</strong>
+              <textarea rows="3" data-autosave-field="interviewQ1">会后总是忘了负责人和截止时间。</textarea>
+            </label>
+            <label class="question-card">
+              <strong>这次内容里，哪些事实是你能明确确认的？</strong>
+              <textarea rows="3" data-autosave-field="interviewQ2">我确实用过 AI 整理会议记录，但具体字段还在整理。</textarea>
+            </label>
+            <label class="question-card">
+              <strong>有没有不能写进正文的边界？</strong>
+              <textarea rows="3" data-autosave-field="interviewQ3">不要写成“万能提升效率”，也不要夸大亲测结果。</textarea>
+            </label>
+          </div>
+          <div class="stage-actions">
+            <button class="button button-ghost" type="button" data-stage-skip="interview">保留待补证据</button>
+            <button class="button button-primary" type="button" data-stage-confirm="interview">确认回答并进入大纲</button>
+          </div>
+        </section>
+
+        <section class="stage-panel" data-stage="outline" hidden>
+          <div class="stage-header">
+            <div>
+              <span class="eyebrow">Step 3 · 大纲</span>
+              <h1 class="editor-title">把结构和证据分布先定住</h1>
+              <p class="stage-copy">支持改顺序、增删要点和重新生成。</p>
+            </div>
+          </div>
+          <div class="outline-list">
+            <label class="outline-item"><span>01</span><input type="text" data-autosave-field="outline1" value="????????????" /></label>
+            <label class="outline-item"><span>02</span><input type="text" data-autosave-field="outline2" value="?? AI ????????" /></label>
+            <label class="outline-item"><span>03</span><input type="text" data-autosave-field="outline3" value="???? 3 ?????" /></label>
+            <label class="outline-item"><span>04</span><input type="text" data-autosave-field="outline4" value="???????????" /></label>
+          </div>
+          <div class="stage-actions">
+            <button class="button button-ghost" type="button" data-stage-regenerate="outline">重新生成大纲</button>
+            <button class="button button-primary" type="button" data-stage-confirm="outline">确认大纲并进入正文</button>
+          </div>
+        </section>
+
+        <section class="stage-panel" data-stage="body" hidden>
+          <div class="stage-header">
+            <div>
+              <span class="eyebrow">Step 4 · 正文</span>
+              <h1 class="editor-title">会后没人跟进？我用 AI 把会议记录变成了行动清单</h1>
+              <p class="stage-copy">正文是主工作区，AI 作为编辑建议存在，不以聊天窗口替代文档。</p>
+            </div>
+          </div>
+
+          <article class="article-body">
+            <p id="opening-paragraph">
+              很多会议的问题，不是没人记录，而是记录完就结束了。真正影响执行的，是谁来做、什么时候完成、需要什么结果。
             </p>
-          </div>
 
-          <div
-            class="selection-toolbar"
-            aria-label="局部编辑操作"
-            data-testid="rewrite-toolbar"
-            data-requirement-id="REQ-CREATE-03"
-          >
-            <button class="rewrite-action" type="button" data-mode="rewrite">局部改写</button>
-            <button class="rewrite-action" type="button" data-mode="shorten">缩短</button>
-            <button class="rewrite-action" type="button" data-mode="casual">更口语</button>
-            <button class="rewrite-action" type="button" data-mode="lock">锁定事实</button>
-          </div>
+            <div class="editable-block">
+              <p id="editable-paragraph" contenteditable="true" data-autosave-field="bodyLead">
+                这次我把原始会议记录交给 Claude，让它按“任务、负责人、截止时间、风险”四个字段重新整理。输出不是摘要，而是一张可以直接跟进的行动表。
+              </p>
+            </div>
 
-          <h2 class="section-title">三个检查动作</h2>
-          <ol class="article-list">
-            <li><span class="number">01</span><strong>先整理责任</strong><span>把每个任务落到具体负责人。</span></li>
-            <li><span class="number">02</span><strong>再补截止时间</strong><span>模糊时间改成可追踪节点。</span></li>
-            <li><span class="number">03</span><strong>最后标记风险</strong><span>提前暴露依赖和阻塞。</span></li>
-          </ol>
-        </article>
+            <div
+              class="selection-toolbar"
+              aria-label="局部编辑操作"
+              data-testid="rewrite-toolbar"
+              data-requirement-id="REQ-CREATE-03"
+            >
+              <button class="rewrite-action" type="button" data-mode="rewrite">局部改写</button>
+              <button class="rewrite-action" type="button" data-mode="shorten">缩短</button>
+              <button class="rewrite-action" type="button" data-mode="casual">更口语</button>
+              <button class="rewrite-action" type="button" data-mode="lock">锁定事实</button>
+            </div>
+
+            <h2 class="section-title">三个检查动作</h2>
+            <ol class="article-list">
+              <li><span class="number">01</span><strong>先整理责任</strong><span>把每个任务落到具体负责人。</span></li>
+              <li><span class="number">02</span><strong>再补截止时间</strong><span>模糊时间改成可追踪节点。</span></li>
+              <li><span class="number">03</span><strong>最后标记风险</strong><span>提前暴露依赖和阻塞。</span></li>
+            </ol>
+          </article>
+
+          <div class="stage-actions">
+            <button class="button button-ghost" type="button" data-stage-back="outline">返回大纲</button>
+            <button class="button button-primary" type="button" data-stage-confirm="body">确认正文并进入图文</button>
+          </div>
+        </section>
+
+        <section class="stage-panel" data-stage="visual" hidden>
+          <div class="stage-header">
+            <div>
+              <span class="eyebrow">Step 5 · 图文</span>
+              <h1 class="editor-title">把正文变成可发布的图文卡片</h1>
+              <p class="stage-copy">可继续到卡片编辑器，也可以先确认当前卡片方向。</p>
+            </div>
+          </div>
+          <div class="visual-grid">
+            <article class="visual-card active">
+              <strong>标题卡</strong>
+              <p>会后没人跟进？我用 AI 把会议记录变成了行动清单</p>
+            </article>
+            <article class="visual-card">
+              <strong>过程卡</strong>
+              <p>任务、负责人、截止时间、风险四字段整理法</p>
+            </article>
+            <article class="visual-card">
+              <strong>结论卡</strong>
+              <p>3 个检查动作，把会议纪要变成可执行清单</p>
+            </article>
+          </div>
+          <div class="stage-actions">
+            <a class="button button-ghost" href="./cards.html">继续卡片编辑</a>
+            <button class="button button-primary" type="button" data-stage-confirm="visual">确认图文并进入检查</button>
+          </div>
+        </section>
+
+        <section class="stage-panel" data-stage="check" hidden>
+          <div class="stage-header">
+            <div>
+              <span class="eyebrow">Step 6 · 检查</span>
+              <h1 class="editor-title">确认事实、隐私、授权和平台格式</h1>
+              <p class="stage-copy">存在阻断项时，不允许进入导出。</p>
+            </div>
+          </div>
+          <div class="checklist">
+            <label class="check-item"><input type="checkbox" checked data-autosave-field="check1" />事实已核验</label>
+            <label class="check-item"><input type="checkbox" checked data-autosave-field="check2" />来源可信可追溯</label>
+            <label class="check-item"><input type="checkbox" data-autosave-field="check3" />截图已处理隐私</label>
+            <label class="check-item"><input type="checkbox" checked data-autosave-field="check4" />平台格式符合小红书规格</label>
+            <label class="check-item"><input type="checkbox" data-autosave-field="check5" />表达风险已复核</label>
+          </div>
+          <div class="stage-actions">
+            <button class="button button-ghost" type="button" data-stage-back="body">返回正文</button>
+            <button class="button button-primary" type="button" data-stage-confirm="check">通过检查并进入导出</button>
+          </div>
+        </section>
+
+        <section class="stage-panel" data-stage="export" hidden>
+          <div class="stage-header">
+            <div>
+              <span class="eyebrow">Step 7 · 导出</span>
+              <h1 class="editor-title">生成手动发布包</h1>
+              <p class="stage-copy">这里只生成发布包，不执行自动发布。</p>
+            </div>
+          </div>
+          <div class="export-preview">
+            <div><span>标题</span><strong>会后没人跟进？我用 AI 把会议记录变成了行动清单</strong></div>
+            <div><span>正文</span><strong>1 篇正文 · 3 个检查动作 · 6 张卡片</strong></div>
+            <div><span>发布说明</span><strong>复制到小红书草稿后再手动发布</strong></div>
+          </div>
+          <div class="stage-actions">
+            <button class="button button-ghost" type="button" data-copy-export>复制发布包</button>
+            <button class="button button-primary" type="button" data-stage-confirm="export">生成发布包</button>
+          </div>
+        </section>
       </main>
 
       <aside
