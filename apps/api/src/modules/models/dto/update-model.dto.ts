@@ -1,5 +1,5 @@
 import { IsIn, IsOptional, IsString } from 'class-validator'
-import { CommonConfigStatus, ModelProtocol } from '@vibe-scribe/shared'
+import { CommonConfigStatus, ModelProtocol, ModelPurpose } from '@vibe-scribe/shared'
 
 export class UpdateModelDto {
   @IsOptional()
@@ -28,8 +28,8 @@ export class UpdateModelDto {
   status?: CommonConfigStatus
 
   @IsOptional()
-  @IsString()
-  purpose?: string
+  @IsIn(Object.values(ModelPurpose))
+  purpose?: ModelPurpose
 
   @IsOptional()
   @IsString()

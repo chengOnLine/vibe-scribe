@@ -160,6 +160,27 @@ export const ModelProtocol = {
 } as const
 export type ModelProtocol = (typeof ModelProtocol)[keyof typeof ModelProtocol]
 
+/** 模型用途：驱动 AI 任务的路由选择 */
+export const ModelPurpose = {
+  General: 'general',
+  GenerateDraft: 'generate_draft',
+  Rewrite: 'rewrite',
+  Summarize: 'summarize',
+  RecommendOpportunities: 'recommend_opportunities',
+  CheckQuality: 'check_quality',
+} as const
+export type ModelPurpose = (typeof ModelPurpose)[keyof typeof ModelPurpose]
+
+/** 模型用途中文标签 */
+export const MODEL_PURPOSE_LABELS: Record<ModelPurpose, string> = {
+  [ModelPurpose.General]: '通用（全部任务）',
+  [ModelPurpose.GenerateDraft]: '初稿生成',
+  [ModelPurpose.Rewrite]: '改写 / 对话修改',
+  [ModelPurpose.Summarize]: '素材摘要 / 提取',
+  [ModelPurpose.RecommendOpportunities]: '创作角度推荐',
+  [ModelPurpose.CheckQuality]: '内容质量检查',
+}
+
 /** 时间范围筛选 */
 export const TimeRange = {
   Today: 'today',

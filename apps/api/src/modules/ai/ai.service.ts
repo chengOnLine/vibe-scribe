@@ -3,7 +3,11 @@ import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
 import { isTestPlaceholderKey } from '../../security/key-utils'
-import { GenerationAction, GenerationTargetType } from '@vibe-scribe/shared'
+import {
+  GenerationAction,
+  GenerationTargetType,
+  ModelPurpose,
+} from '@vibe-scribe/shared'
 
 export interface GenerateArticleContext {
   articleId: string
@@ -43,7 +47,18 @@ export class AIService {
   async generateArticle(ctx: GenerateArticleContext): Promise<GenerateArticleResult> {
     const model = ctx.modelId
       ? await this.prisma.modelConfig.findUnique({ where: { id: ctx.modelId } })
-      : await this.prisma.modelConfig.findFirst({ where: { status: 'active' } })
+      : // 未指定模型时，按用途路由：优先初稿生成/通用，其次任意启用模型
+        ((await this.prisma.modelConfig.findFirst({
+          where: {
+            status: 'active',
+            purpose: {
+              in: [ModelPurpose.GenerateDraft, ModelPurpose.General],
+            },
+          },
+        })) ??
+          (await this.prisma.modelConfig.findFirst({
+            where: { status: 'active' },
+          })))
 
     if (model && this.isRealKey(model.apiKeyEncrypted)) {
       try {

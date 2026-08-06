@@ -22,6 +22,17 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import { modelApi } from '@/services/config.api'
 import { useConfigModule } from '@/composables/useConfigModule'
 import type { ModelConfig } from '@vibe-scribe/shared'
+import { MODEL_PURPOSE_LABELS } from '@vibe-scribe/shared'
+
+const purposeOptions = Object.entries(MODEL_PURPOSE_LABELS).map(([value, label]) => ({
+  label,
+  value,
+}))
+
+function purposeLabel(purpose?: string | null): string {
+  if (!purpose) return '通用（全部任务）'
+  return (MODEL_PURPOSE_LABELS as Record<string, string>)[purpose] ?? purpose
+}
 
 const message = useMessage()
 const mod = useConfigModule<ModelConfig, ModelForm>({
@@ -164,7 +175,7 @@ onMounted(() => mod.fetchList())
             <span>模型 ID：{{ item.modelId }}</span>
             <span class="mono">Base URL：{{ item.baseUrl }}</span>
             <span>API Key：{{ item.apiKeyMasked }}</span>
-            <span v-if="item.purpose">用途：{{ item.purpose }}</span>
+            <span>用途：{{ purposeLabel(item.purpose) }}</span>
           </div>
           <div class="card-actions">
             <n-button size="tiny" quaternary @click="testConnection(item)">测试</n-button>
@@ -225,7 +236,7 @@ onMounted(() => mod.fetchList())
           />
         </n-form-item>
         <n-form-item label="用途">
-          <n-input v-model:value="form.purpose" placeholder="例如：初稿生成 / 改写" />
+          <n-select v-model:value="form.purpose" :options="purposeOptions" placeholder="选择模型用途" />
         </n-form-item>
         <n-form-item label="描述">
           <n-input v-model:value="form.description" type="textarea" :rows="2" />

@@ -139,7 +139,7 @@ async function main() {
         baseUrl: 'https://api.openai.com/v1',
         apiKeyEncrypted: encrypt('sk-test-openai-secret-key'),
         status: 'active',
-        purpose: '初稿生成 / 改写',
+        purpose: 'generate_draft',
       },
     }),
     prisma.modelConfig.upsert({
@@ -153,7 +153,7 @@ async function main() {
         baseUrl: 'https://api.anthropic.com/v1',
         apiKeyEncrypted: encrypt('sk-ant-test-anthropic-secret-key'),
         status: 'active',
-        purpose: '素材摘要 / 角度推荐',
+        purpose: 'summarize',
       },
     }),
   ])

@@ -97,6 +97,41 @@ describe('AIService 模型调用与 mock 降级', () => {
     expect(result.modelConfigId).toBeNull()
   })
 
+  it('按用途路由：优先初稿生成/通用模型，而非任意启用模型', async () => {
+    const draftModel = {
+      id: 'm-draft',
+      protocol: 'openai_compatible',
+      name: '初稿模型',
+      modelId: 'gpt-draft',
+      baseUrl: 'https://api.test.com/v1',
+      apiKeyEncrypted: crypto.encrypt('sk-test-draft-key'),
+      purpose: 'generate_draft',
+    }
+    const otherModel = {
+      id: 'm-check',
+      protocol: 'openai_compatible',
+      name: '检查模型',
+      modelId: 'gpt-check',
+      baseUrl: 'https://api.test.com/v1',
+      apiKeyEncrypted: crypto.encrypt('sk-test-check-key'),
+      purpose: 'check_quality',
+    }
+    prisma.modelConfig.findFirst
+      .mockResolvedValueOnce(draftModel) // 第一次按用途筛选命中
+      .mockResolvedValueOnce(otherModel)
+
+    const result = await service.generateArticle(ctx)
+    // 应优先使用 generate_draft 模型
+    expect(prisma.modelConfig.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          purpose: { in: ['generate_draft', 'general'] },
+        }),
+      }),
+    )
+    expect(result.modelConfigId).toBe('m-draft')
+  })
+
   it('空标题时用素材标题兜底', async () => {
     prisma.modelConfig.findFirst.mockResolvedValue(null)
     const result = await service.generateArticle(ctx)

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { CommonConfigStatus } from '@vibe-scribe/shared'
+import { CommonConfigStatus, ModelPurpose } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
 import { isTestPlaceholderKey } from '../../security/key-utils'
@@ -33,7 +33,7 @@ export class ModelsService {
         baseUrl: dto.baseUrl,
         apiKeyEncrypted: this.crypto.encrypt(dto.apiKey),
         status: dto.status ?? CommonConfigStatus.Active,
-        purpose: dto.purpose ?? null,
+        purpose: dto.purpose ?? ModelPurpose.General,
         description: dto.description ?? null,
       },
     })
