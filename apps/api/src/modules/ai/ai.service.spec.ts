@@ -10,6 +10,13 @@ function createMockPrisma() {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
     },
+    material: {
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
+    generationTrace: { create: jest.fn() },
+    contentStrategy: { findUnique: jest.fn(), findFirst: jest.fn() },
+    hotspot: { findMany: jest.fn() },
   }
 }
 
@@ -136,5 +143,85 @@ describe('AIService 模型调用与 mock 降级', () => {
     prisma.modelConfig.findFirst.mockResolvedValue(null)
     const result = await service.generateArticle(ctx)
     expect(result.title).toBe('素材A的创作灵感')
+  })
+
+  describe('summarizeMaterial 素材摘要', () => {
+    it('测试 key 走 mock 摘要，写回 aiSummary 并记录 trace', async () => {
+      prisma.material.findUnique.mockResolvedValue({
+        id: 'mat-1',
+        title: '测试素材',
+        body: '这是一段用于测试的素材正文，包含了足够长的内容来验证摘要逻辑是否正常工作。'.repeat(5),
+        description: null,
+      })
+      prisma.modelConfig.findFirst.mockResolvedValue({
+        id: 'm-sum',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-sum',
+        baseUrl: 'https://x.com',
+        apiKeyEncrypted: crypto.encrypt('sk-test-summary-key'),
+        purpose: 'summarize',
+      })
+      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-sum' })
+      prisma.material.update.mockResolvedValue({})
+
+      const result = await service.summarizeMaterial('mat-1')
+      expect(result.summary).toContain('…')
+      expect(result.traceId).toBe('trace-sum')
+      expect(prisma.material.update).toHaveBeenCalledWith({
+        where: { id: 'mat-1' },
+        data: { aiSummary: result.summary },
+      })
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('素材不存在抛 NotFound', async () => {
+      prisma.material.findUnique.mockResolvedValue(null)
+      await expect(service.summarizeMaterial('nope')).rejects.toThrow('素材不存在')
+    })
+  })
+
+  describe('recommendOpportunities 角度推荐', () => {
+    it('测试 key 走 mock 角度，含策略角度前缀', async () => {
+      prisma.modelConfig.findFirst.mockResolvedValue({
+        id: 'm-rec',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-rec',
+        baseUrl: 'https://x.com',
+        apiKeyEncrypted: crypto.encrypt('sk-test-rec-key'),
+        purpose: 'recommend_opportunities',
+      })
+      const suggestions = await service.recommendOpportunities({
+        strategy: { name: 'AI 办公', angles: '趋势解读 / 实操方法' },
+        hotspots: [{ id: 'h1', title: '某热点', heatScore: 90 }],
+      })
+      expect(suggestions).toHaveLength(1)
+      expect(suggestions[0].hotspotId).toBe('h1')
+      expect(suggestions[0].angle).toContain('趋势解读')
+      expect(suggestions[0].reason).toContain('90')
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('按 recommend_opportunities 用途路由模型', async () => {
+      const recModel = {
+        id: 'm-rec',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-rec',
+        baseUrl: 'https://x.com',
+        apiKeyEncrypted: crypto.encrypt('sk-test-rec-key'),
+        purpose: 'recommend_opportunities',
+      }
+      prisma.modelConfig.findFirst.mockResolvedValue(recModel)
+      await service.recommendOpportunities({
+        strategy: null,
+        hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+      })
+      expect(prisma.modelConfig.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            purpose: { in: ['recommend_opportunities', 'general'] },
+          }),
+        }),
+      )
+    })
   })
 })

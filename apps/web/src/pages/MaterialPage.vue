@@ -25,6 +25,7 @@ import ViewToggle from '@/components/common/ViewToggle.vue'
 import TagInput from '@/components/common/TagInput.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import { materialApi, uploadApi } from '@/services/material.api'
+import { aiApi } from '@/services/ai.api'
 import type { Material } from '@vibe-scribe/shared'
 
 const message = useMessage()
@@ -170,6 +171,26 @@ async function handleUpload(files: UploadFileInfo[]) {
   }
 }
 
+const summarizing = ref(false)
+
+async function generateSummary() {
+  if (!editingId.value) {
+    message.warning('请先保存素材，再进行 AI 摘要')
+    return
+  }
+  summarizing.value = true
+  try {
+    const res = await aiApi.summarizeMaterial(editingId.value)
+    const data = res.data as { summary: string }
+    articleForm.aiSummary = data.summary
+    message.success('AI 摘要已生成，保存后生效')
+  } catch (e) {
+    message.error((e as Error).message)
+  } finally {
+    summarizing.value = false
+  }
+}
+
 onMounted(fetchList)
 </script>
 
@@ -279,7 +300,14 @@ onMounted(fetchList)
       <n-form label-placement="top">
         <n-form-item label="标题（必填）" required><n-input v-model:value="articleForm.title" /></n-form-item>
         <n-form-item label="描述"><n-input v-model:value="articleForm.description" type="textarea" :rows="2" /></n-form-item>
-        <n-form-item label="AI 摘要"><n-input v-model:value="articleForm.aiSummary" type="textarea" :rows="2" /></n-form-item>
+        <n-form-item label="AI 摘要">
+          <div class="ai-summary-row">
+            <n-input v-model:value="articleForm.aiSummary" type="textarea" :rows="2" />
+            <n-button size="tiny" :loading="summarizing" @click="generateSummary">
+              AI 生成摘要
+            </n-button>
+          </div>
+        </n-form-item>
         <n-form-item label="正文（必填）" required><n-input v-model:value="articleForm.body" type="textarea" :rows="5" /></n-form-item>
         <n-form-item label="我的思考"><n-input v-model:value="articleForm.myThought" type="textarea" :rows="2" /></n-form-item>
         <n-form-item label="关键词（必填）" required>
@@ -343,4 +371,6 @@ onMounted(fetchList)
 .card-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 12px; }
 .modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
 .uploaded-files { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.ai-summary-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
+.ai-summary-row .n-input { flex: 1; }
 </style>
