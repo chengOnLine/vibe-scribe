@@ -11,6 +11,7 @@ import {
   GenerationTargetType,
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { AIService } from '../ai/ai.service'
 import { transitionArticleStatus } from '../articles/article-status'
 import type { SaveWorkbenchDto } from './dto/save-workbench.dto'
 import type { AddWorkbenchMaterialDto } from './dto/add-workbench-material.dto'
@@ -30,7 +31,10 @@ const workbenchInclude = {
 
 @Injectable()
 export class WorkbenchService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ai: AIService,
+  ) {}
 
   /** 打开工作台文章 */
   async getArticle(articleId: string) {
@@ -178,6 +182,8 @@ export class WorkbenchService {
       status: ArticleStatus
       summary?: string | null
       tags?: string[]
+      strategyId?: string | null
+      styleId?: string | null
     }
     const referencedMaterials = view.referencedMaterials as
       | { title: string }[]
@@ -186,38 +192,58 @@ export class WorkbenchService {
       .map((m) => m.title)
       .join('、')
 
+    // 策略与风格上下文（可选）
+    const strategy = article.strategyId
+      ? await this.prisma.contentStrategy.findUnique({
+          where: { id: article.strategyId },
+        })
+      : null
+    const style = article.styleId
+      ? await this.prisma.styleProfile.findUnique({
+          where: { id: article.styleId },
+        })
+      : null
+    const strategyPrompt = strategy
+      ? `策略：${strategy.name}；目标人群：${strategy.audience}${
+          strategy.angles ? `；建议角度：${strategy.angles}` : ''
+        }`
+      : null
+
+    const generated = await this.ai.generateArticle({
+      articleId,
+      title: article.title,
+      summary: article.summary,
+      tags: article.tags,
+      materialTitles,
+      strategyPrompt,
+      stylePrompt: style?.prompt ?? null,
+      modelId: dto.modelId ?? null,
+      instruction: dto.instruction ?? null,
+    })
+
     const trace = await this.prisma.generationTrace.create({
       data: {
         targetType: GenerationTargetType.Article,
         targetId: articleId,
         action: GenerationAction.GenerateDraft,
-        modelConfigId: dto.modelId ?? null,
+        modelConfigId: generated.modelConfigId ?? dto.modelId ?? null,
         requestSnapshot: {
-          strategyId: dto.strategyId ?? null,
-          styleId: dto.styleId ?? null,
+          strategyId: dto.strategyId ?? article.strategyId ?? null,
+          styleId: dto.styleId ?? article.styleId ?? null,
           instruction: dto.instruction ?? null,
           materialTitles,
         },
+        responseSnapshot: { bodyLength: generated.body.length },
         status: GenerationStatus.Success,
       },
     })
-
-    const title = article.title ?? (materialTitles ? `${materialTitles}的创作灵感` : '新文章初稿')
-    const body = [
-      `# ${title}`,
-      '',
-      `基于引用素材${materialTitles ? `（${materialTitles}）` : ''}生成的内容草稿。`,
-      '',
-      '这里是 AI 生成的正文占位内容。接入真实模型后，将根据素材、策略与风格生成完整正文。',
-      dto.instruction ? `\n用户补充要求：${dto.instruction}` : '',
-    ].join('\n')
 
     // 记录版本
     await this.prisma.articleVersion.create({
       data: {
         articleId,
-        title,
-        body,
+        title: generated.title,
+        body: generated.body,
         source: ArticleVersionSource.AiGenerate,
         generationTraceId: trace.id,
       },
@@ -227,15 +253,15 @@ export class WorkbenchService {
     if (article.status === ArticleStatus.Idea || article.status === ArticleStatus.ReadyToDraft) {
       await this.prisma.article.update({
         where: { id: articleId },
-        data: { status: ArticleStatus.Draft, title },
+        data: { status: ArticleStatus.Draft, title: generated.title },
       })
     }
 
     return {
-      title,
-      body,
-      summary: article.summary ?? '',
-      keywords: article.tags ?? [],
+      title: generated.title,
+      body: generated.body,
+      summary: generated.summary,
+      keywords: generated.keywords,
       generationTraceId: trace.id,
     }
   }

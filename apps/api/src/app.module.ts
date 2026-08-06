@@ -15,6 +15,7 @@ import { ArticlesModule } from './modules/articles/articles.module'
 import { WorkbenchModule } from './modules/workbench/workbench.module'
 import { HotspotsModule } from './modules/hotspots/hotspots.module'
 import { DashboardModule } from './modules/dashboard/dashboard.module'
+import { AIModule } from './modules/ai/ai.module'
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module'
     WorkbenchModule,
     HotspotsModule,
     DashboardModule,
+    AIModule,
   ],
   controllers: [AppController],
 })

@@ -2,7 +2,18 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { WorkbenchService } from './workbench.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { AIService } from '../ai/ai.service'
 import { ArticleStatus } from '@vibe-scribe/shared'
+
+const aiMock = {
+  generateArticle: jest.fn().mockResolvedValue({
+    title: 'AI 生成标题',
+    body: 'AI 生成的正文',
+    summary: '摘要',
+    keywords: ['AI'],
+    modelConfigId: null,
+  }),
+}
 
 const articleRecord = {
   id: 'a1',
@@ -52,7 +63,11 @@ describe('WorkbenchService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [WorkbenchService, { provide: PrismaService, useValue: createMockPrisma() }],
+      providers: [
+        WorkbenchService,
+        { provide: PrismaService, useValue: createMockPrisma() },
+        { provide: AIService, useValue: aiMock },
+      ],
     }).compile()
 
     service = module.get<WorkbenchService>(WorkbenchService)
