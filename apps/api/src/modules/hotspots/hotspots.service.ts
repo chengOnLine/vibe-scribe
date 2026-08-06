@@ -106,11 +106,23 @@ export class HotspotsService {
   /** 引用到工作台：先转素材（去重），再建引用；articleId 空则新建文章 */
   async citeToWorkbench(dto: CiteHotspotsDto) {
     const { materialIds } = await this.convertToMaterials({ hotspotIds: dto.hotspotIds })
+    // 取首个热点标题作为新文章标题（若未指定 articleId）
+    const firstHotspot = dto.hotspotIds.length
+      ? await this.prisma.hotspot.findUnique({
+          where: { id: dto.hotspotIds[0] },
+        })
+      : null
+
     return this.prisma.$transaction(async (tx) => {
       let articleId = dto.articleId
       if (!articleId) {
         const article = await tx.article.create({
-          data: { title: null, topic: null, status: 'idea', sourceMode: 'radar_selected' },
+          data: {
+            title: firstHotspot?.title ?? null,
+            topic: firstHotspot?.title ?? null,
+            status: 'idea',
+            sourceMode: 'radar_selected',
+          },
         })
         articleId = article.id
       } else {

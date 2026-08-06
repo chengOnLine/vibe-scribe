@@ -98,7 +98,7 @@ export class AIService {
       '') as string
 
     return {
-      title: ctx.title ?? 'AI 生成初稿',
+      title: this.fallbackTitle(ctx),
       body,
       summary: ctx.summary ?? '',
       keywords: ctx.tags ?? [],
@@ -106,12 +106,20 @@ export class AIService {
     }
   }
 
+  /** 标题兜底：空标题时用素材或默认文案 */
+  private fallbackTitle(ctx: GenerateArticleContext): string {
+    const t = ctx.title?.trim()
+    if (t) return t
+    if (ctx.materialTitles) return `${ctx.materialTitles}的创作灵感`
+    return '新文章初稿'
+  }
+
   /** 规则 mock 生成 */
   private mockGenerate(
     ctx: GenerateArticleContext,
     modelConfigId: string | null,
   ): GenerateArticleResult {
-    const title = ctx.title ?? (ctx.materialTitles ? `${ctx.materialTitles}的创作灵感` : '新文章初稿')
+    const title = this.fallbackTitle(ctx)
     const body = [
       `# ${title}`,
       '',
