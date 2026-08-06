@@ -155,11 +155,15 @@ export class AIService {
       .join('\n')
   }
 
-  /** 判断是否配置了真实可用的 Key（种子数据用测试密文，解密后以 sk-test 开头视为测试） */
+  /**
+   * 判断是否配置了真实可用的 Key。
+   * 种子/测试数据使用包含 test 的占位 key（如 sk-test-* / sk-ant-test-*），解密后含 test 视为非真实，
+   * 避免用假 key 打外部模型 API。真实用户在模型管理填写正式 key 后自动启用真实调用。
+   */
   private isRealKey(encrypted: string): boolean {
     try {
       const decrypted = this.crypto.decrypt(encrypted)
-      return !decrypted.startsWith('sk-test') && decrypted.length > 8
+      return !decrypted.toLowerCase().includes('test') && decrypted.length > 8
     } catch {
       return false
     }
