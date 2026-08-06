@@ -1,0 +1,332 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ArticleStatus {
+  idea
+  ready_to_draft
+  draft
+  completed
+  archived
+}
+
+enum MaterialType {
+  article
+  media_pack
+}
+
+enum MaterialSourceType {
+  manual_upload
+  hotspot_radar
+}
+
+enum CommonConfigStatus {
+  active
+  disabled
+}
+
+enum StyleStatus {
+  draft
+  active
+  disabled
+  archived
+}
+
+enum MaterialStatus {
+  active
+  disabled
+  archived
+}
+
+enum HotspotType {
+  article
+}
+
+enum MediaKind {
+  image
+  video
+}
+
+enum MaterialUsageType {
+  reference
+  cover_image
+  evidence
+}
+
+enum AddedBy {
+  user
+  system
+  ai
+}
+
+enum GenerationTargetType {
+  article
+  material
+  hotspot
+  style_check
+}
+
+enum GenerationAction {
+  generate_draft
+  rewrite
+  extract_material
+  summarize
+  recommend_opportunities
+  check_quality
+}
+
+enum GenerationStatus {
+  pending
+  success
+  failed
+}
+
+enum ArticleVersionSource {
+  manual
+  ai_generate
+  ai_rewrite
+  restore
+}
+
+model Article {
+  id                 String        @id @default(uuid())
+  userId             String?       @map("user_id")
+  title              String?       @db.VarChar(255)
+  topic              String?       @db.VarChar(255)
+  angle              String?       @db.VarChar(255)
+  summary            String?       @db.Text
+  body               String?       @db.LongText
+  status             ArticleStatus @default(idea)
+  tags               Json?
+  coverImageIds      Json?         @map("cover_image_ids")
+  strategyId         String?       @map("strategy_id")
+  styleId            String?       @map("style_id")
+  archivedFromStatus String?       @map("archived_from_status") @db.VarChar(32)
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+
+  strategy           ContentStrategy?  @relation(fields: [strategyId], references: [id], onDelete: SetNull)
+  style              StyleProfile?     @relation(fields: [styleId], references: [id], onDelete: SetNull)
+  materials          ArticleMaterial[]
+  versions           ArticleVersion[]
+
+  @@index([status])
+  @@index([updatedAt])
+  @@map("articles")
+}
+
+model Material {
+  id          String             @id @default(uuid())
+  userId      String?            @map("user_id")
+  type        MaterialType
+  title       String             @db.VarChar(255)
+  description String?            @db.Text
+  keyword     String             @db.VarChar(255)
+  keywords    Json?
+  aiSummary   String?            @map("ai_summary") @db.Text
+  body        String?            @db.LongText
+  myThought   String?            @map("my_thought") @db.Text
+  sourceType  MaterialSourceType @default(manual_upload) @map("source_type")
+  sourceText  String?            @map("source_text") @db.VarChar(255)
+  originalUrl String?            @map("original_url") @db.VarChar(1024)
+  sourceId    String?            @map("source_id")
+  hotspotId   String?            @map("hotspot_id")
+  status      MaterialStatus     @default(active)
+  collectedAt String?            @map("collected_at") @db.VarChar(255)
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  source      SourceConfig?      @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  hotspot     Hotspot?           @relation(fields: [hotspotId], references: [id], onDelete: SetNull)
+  files       MediaFile[]
+  articles    ArticleMaterial[]
+
+  @@index([type])
+  @@index([status])
+  @@index([hotspotId])
+  @@index([sourceId])
+  @@map("materials")
+}
+
+model MediaFile {
+  id           String    @id @default(uuid())
+  materialId   String?   @map("material_id")
+  kind         MediaKind
+  name         String    @db.VarChar(255)
+  mimeType     String?   @map("mime_type") @db.VarChar(128)
+  size         BigInt?
+  url          String    @db.VarChar(1024)
+  thumbnailUrl String?   @map("thumbnail_url") @db.VarChar(1024)
+  sortOrder    Int       @default(0) @map("sort_order")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  material     Material? @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@index([materialId])
+  @@map("media_files")
+}
+
+model ArticleMaterial {
+  id         String            @id @default(uuid())
+  articleId  String            @map("article_id")
+  materialId String            @map("material_id")
+  usageType  MaterialUsageType @default(reference) @map("usage_type")
+  note       String?           @db.VarChar(255)
+  addedBy    AddedBy           @default(user) @map("added_by")
+  addedAt    DateTime          @default(now()) @map("added_at")
+
+  article    Article           @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  material   Material          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, materialId, usageType])
+  @@index([articleId])
+  @@index([materialId])
+  @@map("article_materials")
+}
+
+model Hotspot {
+  id          String             @id @default(uuid())
+  type        HotspotType        @default(article)
+  title       String             @db.VarChar(255)
+  keyword     String             @db.VarChar(255)
+  keywords    Json?
+  summary     String?            @db.Text
+  content     String?            @db.LongText
+  sourceId    String?            @map("source_id")
+  sourceText  String?            @map("source_text") @db.VarChar(255)
+  sourceUrl   String?            @map("source_url") @db.VarChar(1024)
+  heatScore   Int?               @map("heat_score")
+  collectedAt String?            @map("collected_at") @db.VarChar(255)
+  status      CommonConfigStatus @default(active)
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  source      SourceConfig?      @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  materials   Material[]
+
+  @@index([type])
+  @@index([status])
+  @@index([sourceId])
+  @@map("hotspots")
+}
+
+model ContentStrategy {
+  id           String             @id @default(uuid())
+  userId       String?            @map("user_id")
+  name         String             @db.VarChar(255)
+  industry     String             @default("通用") @db.VarChar(255)
+  description  String?            @db.Text
+  audience     String             @db.Text
+  businessGoal String?            @map("business_goal") @db.Text
+  painPoints   String?            @map("pain_points") @db.Text
+  angles       String?            @db.Text
+  tone         String?            @db.Text
+  status       CommonConfigStatus @default(active)
+  isCurrent    Boolean            @default(false) @map("is_current")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  articles     Article[]
+
+  @@index([status])
+  @@index([isCurrent])
+  @@map("content_strategies")
+}
+
+model StyleProfile {
+  id          String      @id @default(uuid())
+  userId      String?     @map("user_id")
+  name        String      @db.VarChar(255)
+  description String?     @db.Text
+  prompt      String      @db.LongText
+  status      StyleStatus @default(draft)
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  articles    Article[]
+
+  @@index([status])
+  @@map("styles")
+}
+
+model SourceConfig {
+  id          String             @id @default(uuid())
+  userId      String?            @map("user_id")
+  name        String             @db.VarChar(255)
+  status      CommonConfigStatus @default(active)
+  type        String             @db.VarChar(64)
+  url         String?            @db.VarChar(1024)
+  reliability String?            @db.VarChar(32)
+  description String?            @db.Text
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  hotspots    Hotspot[]
+  materials   Material[]
+
+  @@index([status])
+  @@index([type])
+  @@map("sources")
+}
+
+model ModelConfig {
+  id              String             @id @default(uuid())
+  userId          String?            @map("user_id")
+  protocol        String             @db.VarChar(64)
+  name            String             @db.VarChar(255)
+  modelId         String             @map("model_id") @db.VarChar(255)
+  baseUrl         String             @map("base_url") @db.VarChar(1024)
+  apiKeyEncrypted String             @map("api_key_encrypted") @db.Text
+  status          CommonConfigStatus @default(active)
+  purpose         String?            @db.VarChar(255)
+  description     String?            @db.Text
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  traces          GenerationTrace[]
+
+  @@index([status])
+  @@map("model_configs")
+}
+
+model GenerationTrace {
+  id               String               @id @default(uuid())
+  targetType       GenerationTargetType @map("target_type")
+  targetId         String?              @map("target_id")
+  action           GenerationAction
+  modelConfigId    String?              @map("model_config_id")
+  requestSnapshot  Json?                @map("request_snapshot")
+  responseSnapshot Json?                @map("response_snapshot")
+  status           GenerationStatus     @default(pending)
+  errorMessage     String?              @map("error_message") @db.Text
+  createdAt        DateTime             @default(now()) @map("created_at")
+
+  modelConfig      ModelConfig?         @relation(fields: [modelConfigId], references: [id], onDelete: SetNull)
+  versions         ArticleVersion[]
+
+  @@index([targetType, targetId])
+  @@index([modelConfigId])
+  @@map("generation_traces")
+}
+
+model ArticleVersion {
+  id                String               @id @default(uuid())
+  articleId         String               @map("article_id")
+  title             String?              @db.VarChar(255)
+  body              String?              @db.LongText
+  source            ArticleVersionSource
+  generationTraceId String?              @map("generation_trace_id")
+  createdAt         DateTime             @default(now()) @map("created_at")
+
+  article           Article              @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  generationTrace   GenerationTrace?     @relation(fields: [generationTraceId], references: [id], onDelete: SetNull)
+
+  @@index([articleId])
+  @@index([generationTraceId])
+  @@map("article_versions")
+}
