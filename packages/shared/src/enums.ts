@@ -1,0 +1,212 @@
+/**
+ * Vibe Scribe 规范基线枚举（MVP vNext 系列，2026-08-06 确认）
+ * 枚举值同时作为 Prisma enum 与 API 传输值使用。
+ */
+
+/** 文章状态机：idea → ready_to_draft → draft → completed → archived */
+export const ArticleStatus = {
+  Idea: 'idea',
+  ReadyToDraft: 'ready_to_draft',
+  Draft: 'draft',
+  Completed: 'completed',
+  Archived: 'archived',
+} as const
+export type ArticleStatus = (typeof ArticleStatus)[keyof typeof ArticleStatus]
+
+/** 素材类型 */
+export const MaterialType = {
+  Article: 'article',
+  MediaPack: 'media_pack',
+} as const
+export type MaterialType = (typeof MaterialType)[keyof typeof MaterialType]
+
+/** 素材来源 */
+export const MaterialSourceType = {
+  ManualUpload: 'manual_upload',
+  HotspotRadar: 'hotspot_radar',
+} as const
+export type MaterialSourceType =
+  (typeof MaterialSourceType)[keyof typeof MaterialSourceType]
+
+/** 素材状态 */
+export const MaterialStatus = {
+  Active: 'active',
+  Disabled: 'disabled',
+  Archived: 'archived',
+} as const
+export type MaterialStatus = (typeof MaterialStatus)[keyof typeof MaterialStatus]
+
+/** 配置对象通用启停状态（策略/信源/模型） */
+export const CommonConfigStatus = {
+  Active: 'active',
+  Disabled: 'disabled',
+} as const
+export type CommonConfigStatus =
+  (typeof CommonConfigStatus)[keyof typeof CommonConfigStatus]
+
+/** 风格状态 */
+export const StyleStatus = {
+  Draft: 'draft',
+  Active: 'active',
+  Disabled: 'disabled',
+  Archived: 'archived',
+} as const
+export type StyleStatus = (typeof StyleStatus)[keyof typeof StyleStatus]
+
+/** 媒体文件类型 */
+export const MediaKind = {
+  Image: 'image',
+  Video: 'video',
+} as const
+export type MediaKind = (typeof MediaKind)[keyof typeof MediaKind]
+
+/** 文章-素材引用用途 */
+export const MaterialUsageType = {
+  Reference: 'reference',
+  CoverImage: 'cover_image',
+  Evidence: 'evidence',
+} as const
+export type MaterialUsageType =
+  (typeof MaterialUsageType)[keyof typeof MaterialUsageType]
+
+/** 引用添加方 */
+export const AddedBy = {
+  User: 'user',
+  System: 'system',
+  Ai: 'ai',
+} as const
+export type AddedBy = (typeof AddedBy)[keyof typeof AddedBy]
+
+/** 热点类型（MVP 仅文章类） */
+export const HotspotType = {
+  Article: 'article',
+} as const
+export type HotspotType = (typeof HotspotType)[keyof typeof HotspotType]
+
+/** AI 调用目标类型 */
+export const GenerationTargetType = {
+  Article: 'article',
+  Material: 'material',
+  Hotspot: 'hotspot',
+  StyleCheck: 'style_check',
+} as const
+export type GenerationTargetType =
+  (typeof GenerationTargetType)[keyof typeof GenerationTargetType]
+
+/** AI 调用动作 */
+export const GenerationAction = {
+  GenerateDraft: 'generate_draft',
+  Rewrite: 'rewrite',
+  ExtractMaterial: 'extract_material',
+  Summarize: 'summarize',
+  RecommendOpportunities: 'recommend_opportunities',
+  CheckQuality: 'check_quality',
+} as const
+export type GenerationAction =
+  (typeof GenerationAction)[keyof typeof GenerationAction]
+
+/** AI 调用状态 */
+export const GenerationStatus = {
+  Pending: 'pending',
+  Success: 'success',
+  Failed: 'failed',
+} as const
+export type GenerationStatus =
+  (typeof GenerationStatus)[keyof typeof GenerationStatus]
+
+/** 文章版本来源 */
+export const ArticleVersionSource = {
+  Manual: 'manual',
+  AiGenerate: 'ai_generate',
+  AiRewrite: 'ai_rewrite',
+  Restore: 'restore',
+} as const
+export type ArticleVersionSource =
+  (typeof ArticleVersionSource)[keyof typeof ArticleVersionSource]
+
+/** 首页推荐对象来源模式 */
+export const ArticleSourceMode = {
+  Manual: 'manual',
+  StrategyHotspot: 'strategy_hotspot',
+  RadarSelected: 'radar_selected',
+} as const
+export type ArticleSourceMode =
+  (typeof ArticleSourceMode)[keyof typeof ArticleSourceMode]
+
+/** 信源类型 */
+export const SourceType = {
+  MediaSite: 'media_site',
+  Blog: 'blog',
+  Social: 'social',
+  Rss: 'rss',
+  Manual: 'manual',
+} as const
+export type SourceType = (typeof SourceType)[keyof typeof SourceType]
+
+/** 信源可信度 */
+export const SourceReliability = {
+  High: 'high',
+  Medium: 'medium',
+  Low: 'low',
+} as const
+export type SourceReliability =
+  (typeof SourceReliability)[keyof typeof SourceReliability]
+
+/** 模型协议 */
+export const ModelProtocol = {
+  OpenaiCompatible: 'openai_compatible',
+  Anthropic: 'anthropic',
+  CustomHttp: 'custom_http',
+} as const
+export type ModelProtocol = (typeof ModelProtocol)[keyof typeof ModelProtocol]
+
+/** 时间范围筛选 */
+export const TimeRange = {
+  Today: 'today',
+  ThreeDays: '3d',
+  SevenDays: '7d',
+  ThirtyDays: '30d',
+} as const
+export type TimeRange = (typeof TimeRange)[keyof typeof TimeRange]
+
+/** 文章状态中文标签（前端展示） */
+export const ARTICLE_STATUS_LABELS: Record<ArticleStatus, string> = {
+  [ArticleStatus.Idea]: '灵感',
+  [ArticleStatus.ReadyToDraft]: '待起稿',
+  [ArticleStatus.Draft]: '草稿',
+  [ArticleStatus.Completed]: '已完成',
+  [ArticleStatus.Archived]: '已归档',
+}
+
+/** 素材类型中文标签 */
+export const MATERIAL_TYPE_LABELS: Record<MaterialType, string> = {
+  [MaterialType.Article]: '文章素材',
+  [MaterialType.MediaPack]: '媒体包',
+}
+
+/** 素材来源中文标签 */
+export const MATERIAL_SOURCE_LABELS: Record<MaterialSourceType, string> = {
+  [MaterialSourceType.ManualUpload]: '人工上传',
+  [MaterialSourceType.HotspotRadar]: '热点雷达',
+}
+
+/** 素材状态中文标签 */
+export const MATERIAL_STATUS_LABELS: Record<MaterialStatus, string> = {
+  [MaterialStatus.Active]: '可用',
+  [MaterialStatus.Disabled]: '停用',
+  [MaterialStatus.Archived]: '已归档',
+}
+
+/** 通用启停中文标签 */
+export const CONFIG_STATUS_LABELS: Record<CommonConfigStatus, string> = {
+  [CommonConfigStatus.Active]: '启用',
+  [CommonConfigStatus.Disabled]: '停用',
+}
+
+/** 风格状态中文标签 */
+export const STYLE_STATUS_LABELS: Record<StyleStatus, string> = {
+  [StyleStatus.Draft]: '草稿',
+  [StyleStatus.Active]: '启用',
+  [StyleStatus.Disabled]: '停用',
+  [StyleStatus.Archived]: '已归档',
+}
