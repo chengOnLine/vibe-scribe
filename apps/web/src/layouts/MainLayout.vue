@@ -53,7 +53,7 @@ function handleSelect(key: string) {
       />
     </n-layout-sider>
     <n-layout-content content-style="padding: 24px 32px; max-width: 1280px;">
-      <router-view />
+      <slot />
     </n-layout-content>
   </n-layout>
 </template>
