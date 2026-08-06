@@ -1,4 +1,11 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator'
+import {
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+} from 'class-validator'
 import { CommonConfigStatus, ModelProtocol, ModelPurpose } from '@vibe-scribe/shared'
 
 export class CreateModelDto {
@@ -29,8 +36,10 @@ export class CreateModelDto {
   status?: CommonConfigStatus
 
   @IsOptional()
-  @IsIn(Object.values(ModelPurpose))
-  purpose?: ModelPurpose
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(Object.values(ModelPurpose), { each: true })
+  purposes?: ModelPurpose[]
 
   @IsOptional()
   @IsString()

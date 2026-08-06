@@ -290,7 +290,7 @@ model ModelConfig {
   baseUrl         String             @map("base_url") @db.VarChar(1024)
   apiKeyEncrypted String             @map("api_key_encrypted") @db.Text
   status          CommonConfigStatus @default(active)
-  purpose         String?            @db.VarChar(255)
+  purposes        Json?
   description     String?            @db.Text
   createdAt       DateTime           @default(now()) @map("created_at")
   updatedAt       DateTime           @updatedAt @map("updated_at")

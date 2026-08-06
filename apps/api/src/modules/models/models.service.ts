@@ -33,7 +33,7 @@ export class ModelsService {
         baseUrl: dto.baseUrl,
         apiKeyEncrypted: this.crypto.encrypt(dto.apiKey),
         status: dto.status ?? CommonConfigStatus.Active,
-        purpose: dto.purpose ?? ModelPurpose.General,
+        purposes: dto.purposes ?? [ModelPurpose.General],
         description: dto.description ?? null,
       },
     })

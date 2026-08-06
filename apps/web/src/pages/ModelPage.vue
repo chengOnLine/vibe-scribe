@@ -29,9 +29,10 @@ const purposeOptions = Object.entries(MODEL_PURPOSE_LABELS).map(([value, label])
   value,
 }))
 
-function purposeLabel(purpose?: string | null): string {
-  if (!purpose) return '通用（全部任务）'
-  return (MODEL_PURPOSE_LABELS as Record<string, string>)[purpose] ?? purpose
+function purposesLabel(purposes?: string[]): string {
+  if (!purposes?.length) return '通用（全部任务）'
+  const labels = (MODEL_PURPOSE_LABELS as Record<string, string>)
+  return purposes.map((p) => labels[p] ?? p).join(' / ')
 }
 
 const message = useMessage()
@@ -50,7 +51,7 @@ interface ModelForm {
   modelId: string
   baseUrl: string
   apiKey: string
-  purpose: string
+  purposes: string[]
   status: string
   description: string
 }
@@ -61,7 +62,7 @@ const form = reactive<ModelForm>({
   modelId: '',
   baseUrl: '',
   apiKey: '',
-  purpose: '',
+  purposes: ['general'],
   status: 'active',
   description: '',
 })
@@ -73,7 +74,7 @@ function openCreate() {
     modelId: '',
     baseUrl: '',
     apiKey: '',
-    purpose: '',
+    purposes: ['general'],
     status: 'active',
     description: '',
   })
@@ -87,7 +88,7 @@ function openEdit(item: ModelConfig) {
     modelId: item.modelId,
     baseUrl: item.baseUrl,
     apiKey: '',
-    purpose: item.purpose ?? '',
+    purposes: item.purposes?.length ? item.purposes : ['general'],
     status: item.status,
     description: item.description ?? '',
   })
@@ -175,7 +176,7 @@ onMounted(() => mod.fetchList())
             <span>模型 ID：{{ item.modelId }}</span>
             <span class="mono">Base URL：{{ item.baseUrl }}</span>
             <span>API Key：{{ item.apiKeyMasked }}</span>
-            <span>用途：{{ purposeLabel(item.purpose) }}</span>
+            <span>用途：{{ purposesLabel(item.purposes) }}</span>
           </div>
           <div class="card-actions">
             <n-button size="tiny" quaternary @click="testConnection(item)">测试</n-button>
@@ -235,8 +236,13 @@ onMounted(() => mod.fetchList())
             :placeholder="mod.editingId ? '留空则不修改' : '必填'"
           />
         </n-form-item>
-        <n-form-item label="用途">
-          <n-select v-model:value="form.purpose" :options="purposeOptions" placeholder="选择模型用途" />
+        <n-form-item label="用途（可多选）">
+          <n-select
+            v-model:value="form.purposes"
+            multiple
+            :options="purposeOptions"
+            placeholder="选择模型可承担的任务（可多选）"
+          />
         </n-form-item>
         <n-form-item label="描述">
           <n-input v-model:value="form.description" type="textarea" :rows="2" />

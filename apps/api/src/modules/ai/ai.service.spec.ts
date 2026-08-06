@@ -112,7 +112,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       modelId: 'gpt-draft',
       baseUrl: 'https://api.test.com/v1',
       apiKeyEncrypted: crypto.encrypt('sk-test-draft-key'),
-      purpose: 'generate_draft',
+      purposes: ['generate_draft'],
     }
     const otherModel = {
       id: 'm-check',
@@ -121,18 +121,21 @@ describe('AIService 模型调用与 mock 降级', () => {
       modelId: 'gpt-check',
       baseUrl: 'https://api.test.com/v1',
       apiKeyEncrypted: crypto.encrypt('sk-test-check-key'),
-      purpose: 'check_quality',
+      purposes: ['check_quality'],
     }
     prisma.modelConfig.findFirst
       .mockResolvedValueOnce(draftModel) // 第一次按用途筛选命中
       .mockResolvedValueOnce(otherModel)
 
     const result = await service.generateArticle(ctx)
-    // 应优先使用 generate_draft 模型
+    // 应优先使用 generate_draft 模型（purposes 数组包含目标用途）
     expect(prisma.modelConfig.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          purpose: { in: ['generate_draft', 'general'] },
+          OR: [
+            { purposes: { array_contains: 'generate_draft' } },
+            { purposes: { array_contains: 'general' } },
+          ],
         }),
       }),
     )
@@ -159,7 +162,7 @@ describe('AIService 模型调用与 mock 降级', () => {
         modelId: 'gpt-sum',
         baseUrl: 'https://x.com',
         apiKeyEncrypted: crypto.encrypt('sk-test-summary-key'),
-        purpose: 'summarize',
+        purposes: ['summarize'],
       })
       prisma.generationTrace.create.mockResolvedValue({ id: 'trace-sum' })
       prisma.material.update.mockResolvedValue({})
@@ -188,7 +191,7 @@ describe('AIService 模型调用与 mock 降级', () => {
         modelId: 'gpt-rec',
         baseUrl: 'https://x.com',
         apiKeyEncrypted: crypto.encrypt('sk-test-rec-key'),
-        purpose: 'recommend_opportunities',
+        purposes: ['recommend_opportunities'],
       })
       const suggestions = await service.recommendOpportunities({
         strategy: { name: 'AI 办公', angles: '趋势解读 / 实操方法' },
@@ -208,7 +211,7 @@ describe('AIService 模型调用与 mock 降级', () => {
         modelId: 'gpt-rec',
         baseUrl: 'https://x.com',
         apiKeyEncrypted: crypto.encrypt('sk-test-rec-key'),
-        purpose: 'recommend_opportunities',
+        purposes: ['recommend_opportunities'],
       }
       prisma.modelConfig.findFirst.mockResolvedValue(recModel)
       await service.recommendOpportunities({
@@ -218,7 +221,10 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(prisma.modelConfig.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
-            purpose: { in: ['recommend_opportunities', 'general'] },
+            OR: [
+              { purposes: { array_contains: 'recommend_opportunities' } },
+              { purposes: { array_contains: 'general' } },
+            ],
           }),
         }),
       )

@@ -1,6 +1,7 @@
 import type {
   CommonConfigStatus,
   ModelProtocol,
+  ModelPurpose,
   SourceReliability,
   SourceType,
   StyleStatus,
@@ -60,7 +61,8 @@ export interface ModelConfig {
   /** 列表/详情只返回脱敏结果 */
   apiKeyMasked: string
   status: CommonConfigStatus
-  purpose?: string | null
+  /** 用途（多选） */
+  purposes?: ModelPurpose[]
   description?: string | null
   createdAt: string
   updatedAt: string

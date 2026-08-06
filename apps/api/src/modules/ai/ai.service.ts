@@ -57,11 +57,17 @@ export class AIService {
     private readonly config: ConfigService,
   ) {}
 
-  /** 按用途路由选择启用模型：purpose 或 general 优先，其次任意启用 */
+  /** 按用途路由选择启用模型：purposes 包含目标用途或 general 优先，其次任意启用 */
   async pickModel(purpose: ModelPurpose) {
     return (
       (await this.prisma.modelConfig.findFirst({
-        where: { status: 'active', purpose: { in: [purpose, ModelPurpose.General] } },
+        where: {
+          status: 'active',
+          OR: [
+            { purposes: { array_contains: purpose } },
+            { purposes: { array_contains: ModelPurpose.General } },
+          ],
+        },
       })) ??
       (await this.prisma.modelConfig.findFirst({
         where: { status: 'active' },
