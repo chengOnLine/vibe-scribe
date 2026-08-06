@@ -1,19 +1,6 @@
-import { createCipheriv, createHash, randomBytes } from 'crypto'
 import { PrismaClient } from '@prisma/client'
 
 const prisma = new PrismaClient()
-
-/** 与 CryptoService 同规格的 AES-256-GCM 加密（种子数据用） */
-function encrypt(plain: string): string {
-  const key = createHash('sha256')
-    .update(process.env.ENCRYPTION_KEY ?? 'vibe-scribe-dev-encryption-key-change-me')
-    .digest()
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, iv)
-  const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return [iv.toString('base64'), tag.toString('base64'), encrypted.toString('base64')].join('.')
-}
 
 async function main() {
   console.log('开始写入种子数据...')
@@ -126,37 +113,7 @@ async function main() {
     }),
   ])
 
-  // 4. 模型配置（API Key 测试密文）
-  await prisma.$transaction([
-    prisma.modelConfig.upsert({
-      where: { id: 'model-openai' },
-      update: {},
-      create: {
-        id: 'model-openai',
-        protocol: 'openai_compatible',
-        name: 'GPT 写作主模型',
-        modelId: 'gpt-4o-mini',
-        baseUrl: 'https://api.openai.com/v1',
-        apiKeyEncrypted: encrypt('sk-test-openai-secret-key'),
-        status: 'active',
-        purpose: 'generate_draft',
-      },
-    }),
-    prisma.modelConfig.upsert({
-      where: { id: 'model-anthropic' },
-      update: {},
-      create: {
-        id: 'model-anthropic',
-        protocol: 'anthropic',
-        name: 'Claude 写作主模型',
-        modelId: 'claude-sonnet-4-5',
-        baseUrl: 'https://api.anthropic.com/v1',
-        apiKeyEncrypted: encrypt('sk-ant-test-anthropic-secret-key'),
-        status: 'active',
-        purpose: 'summarize',
-      },
-    }),
-  ])
+  // 4. 模型配置：不写入演示模型，由用户在「模型管理」自行添加真实模型
 
   // 5. 热点（文章类）
   await prisma.$transaction([
