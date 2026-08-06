@@ -3,12 +3,20 @@ import {
   Catch,
   ExceptionFilter,
   HttpException,
+  HttpStatus,
   Logger,
 } from '@nestjs/common'
 import { Response } from 'express'
 import { ApiCode, fail } from '../response'
 
-/** 兜底过滤器：未分类异常 → 50000 */
+/**
+ * 全局兜底过滤器：
+ * - HttpException：转换为统一响应结构
+ *   - ValidationPipe 校验失败（message 为数组）→ 40002，data.field 指明首个字段
+ *   - NotFound → 40400，Conflict → 40900
+ *   - 其余按状态码映射
+ * - 其他异常 → 50000
+ */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name)
@@ -18,16 +26,40 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>()
 
     if (exception instanceof HttpException) {
-      // 已由 HttpExceptionFilter 处理，此处兜底转发
-      response
-        .status(exception.getStatus())
-        .json(exception.getResponse())
+      const status = exception.getStatus()
+      const exceptionResponse = exception.getResponse()
+
+      let code =
+        status === HttpStatus.NOT_FOUND
+          ? ApiCode.NOT_FOUND
+          : status === HttpStatus.CONFLICT
+            ? ApiCode.CONFLICT
+            : status
+      let message: string | string[] = exception.message
+      let data: { field?: string } = {}
+
+      if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
+        const body = exceptionResponse as Record<string, unknown>
+        if (Array.isArray(body.message)) {
+          code = ApiCode.VALIDATION_FAILED
+          message = body.message as string[]
+          const first = body.message[0] as string
+          // 英文属性名消息可提取 field（如 "audience must be a string"）；中文消息仅展示 message
+          const fieldMatch = first.match(/^([a-zA-Z0-9_]+)/)
+          if (fieldMatch) data = { field: fieldMatch[1] }
+        } else if (typeof body.message === 'string') {
+          message = body.message
+        }
+      }
+
+      const displayMessage = Array.isArray(message)
+        ? message.join('; ')
+        : message
+      response.status(status).json(fail(code, displayMessage, data))
       return
     }
 
-    this.logger.error(
-      exception instanceof Error ? exception.stack : String(exception),
-    )
+    this.logger.error(exception instanceof Error ? exception.stack : String(exception))
     response.status(500).json(fail(ApiCode.INTERNAL_ERROR, '服务器内部错误'))
   }
 }

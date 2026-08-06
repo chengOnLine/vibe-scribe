@@ -6,6 +6,7 @@ import { AppController } from './app.controller'
 import { PrismaModule } from './prisma/prisma.module'
 import { SecurityModule } from './security/security.module'
 import { FilesModule } from './modules/files/files.module'
+import { ContentStrategiesModule } from './modules/content-strategies/content-strategies.module'
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { FilesModule } from './modules/files/files.module'
     PrismaModule,
     SecurityModule,
     FilesModule,
+    ContentStrategiesModule,
   ],
   controllers: [AppController],
 })
