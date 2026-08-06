@@ -28,7 +28,10 @@ function createMockPrisma() {
       findMany: jest.fn(),
       count: jest.fn(),
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
     },
+    sourceConfig: { findMany: jest.fn() },
     material: {
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -90,6 +93,69 @@ describe('HotspotsService', () => {
         hotspotId: 'hotspot-1',
         title: 'AI 写作实测',
       }),
+    })
+  })
+
+  describe('collect 真实采集', () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch')
+    const krResponse = {
+      code: 0,
+      data: {
+        hotRankList: [
+          {
+            itemId: 9001,
+            templateMaterial: {
+              widgetTitle: '真实热点标题',
+              publishTime: Date.now(),
+              authorName: '36氪',
+              statRead: 40000,
+            },
+          },
+          {
+            itemId: 9002,
+            templateMaterial: {
+              widgetTitle: '另一条热点',
+              publishTime: Date.now(),
+              authorName: '36氪',
+              statRead: 8000,
+            },
+          },
+        ],
+      },
+    }
+
+    beforeEach(() => {
+      fetchSpy.mockReset()
+      fetchSpy.mockResolvedValue({ ok: true, json: async () => krResponse } as never)
+    })
+
+    it('无启用信源时返回提示', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([])
+      const result = await service.collect({})
+      expect(result.collectedCount).toBe(0)
+      expect(result.message).toContain('没有启用的信源')
+    })
+
+    it('采集 36kr 信源并按 sourceUrl 去重入库', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'source-36kr', name: '36氪', url: 'https://36kr.com', type: 'media_site', status: 'active' },
+      ])
+      // 第一条已存在（去重），第二条新建
+      prisma.hotspot.findFirst
+        .mockResolvedValueOnce({ id: 'existing' })
+        .mockResolvedValueOnce(null)
+      prisma.hotspot.create.mockResolvedValue({ id: 'new-hotspot' })
+
+      const result = await service.collect({})
+      expect(result.collectedCount).toBe(1)
+      expect(result.skippedCount).toBe(1)
+      expect(prisma.hotspot.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          title: '另一条热点',
+          sourceUrl: 'https://36kr.com/p/9002',
+          sourceId: 'source-36kr',
+        }),
+      })
     })
   })
 

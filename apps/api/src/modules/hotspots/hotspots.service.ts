@@ -1,10 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { MaterialSourceType, MaterialStatus, MaterialType } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { COLLECTORS } from './collectors'
 import type { PageResult } from '../../common/response'
 import type { HotspotQueryDto } from './dto/hotspot-query.dto'
 import type { ConvertHotspotsDto } from './dto/convert-hotspots.dto'
 import type { CiteHotspotsDto } from './dto/cite-hotspots.dto'
+import type { CollectHotspotsDto } from './dto/collect-hotspots.dto'
 
 const hotspotInclude = {
   source: { select: { name: true } },
@@ -65,6 +67,65 @@ export class HotspotsService {
       select: { id: true },
     })
     return this.toViewModel(record, material?.id ?? null)
+  }
+
+  /**
+   * 真实采集热点：按启用信源匹配采集器 → 拉取真实数据 → 按 sourceUrl 去重入库
+   * 不伪造摘要/正文/热度，缺失字段留空。
+   */
+  async collect(dto: CollectHotspotsDto) {
+    const sources = await this.prisma.sourceConfig.findMany({
+      where: {
+        status: 'active',
+        ...(dto.sourceIds?.length ? { id: { in: dto.sourceIds } } : {}),
+      },
+    })
+    if (!sources.length) {
+      return { collectedCount: 0, skippedCount: 0, message: '没有启用的信源' }
+    }
+
+    let collectedCount = 0
+    let skippedCount = 0
+    for (const source of sources) {
+      const collector = COLLECTORS.find((c) => c.supports(source))
+      if (!collector) continue
+
+      let fetched: Awaited<ReturnType<typeof collector.collect>>
+      try {
+        fetched = await collector.collect(source, dto.keyword)
+      } catch {
+        // 单个信源失败不影响其他信源
+        continue
+      }
+
+      for (const item of fetched) {
+        const exists = await this.prisma.hotspot.findFirst({
+          where: { sourceUrl: item.sourceUrl },
+        })
+        if (exists) {
+          skippedCount += 1
+          continue
+        }
+        await this.prisma.hotspot.create({
+          data: {
+            type: 'article',
+            title: item.title,
+            keyword: item.keyword ?? this.fallbackKeyword(item.title),
+            keywords: [item.keyword, item.author].filter(
+              (k): k is string => Boolean(k),
+            ),
+            sourceId: source.id,
+            sourceText: item.sourceText,
+            sourceUrl: item.sourceUrl,
+            heatScore: item.heatScore ?? null,
+            collectedAt: item.collectedAt,
+            status: 'active',
+          },
+        })
+        collectedCount += 1
+      }
+    }
+    return { collectedCount, skippedCount }
   }
 
   /** 热点转素材：按 hotspotId 去重，命中复用 */
@@ -140,6 +201,12 @@ export class HotspotsService {
       }
       return { articleId, materialIds }
     })
+  }
+
+  /** 采集热点无关键词时的兜底：取标题首个语义段 */
+  private fallbackKeyword(title: string): string {
+    const segment = title.split(/[丨|,，：:·。]/)[0]?.trim()
+    return segment ? segment.slice(0, 20) : title.slice(0, 20)
   }
 
   private timeRangeStart(range: 'today' | '3d' | '7d'): Date {

@@ -3,6 +3,7 @@ import { HotspotsService } from './hotspots.service'
 import { HotspotQueryDto } from './dto/hotspot-query.dto'
 import { ConvertHotspotsDto } from './dto/convert-hotspots.dto'
 import { CiteHotspotsDto } from './dto/cite-hotspots.dto'
+import { CollectHotspotsDto } from './dto/collect-hotspots.dto'
 
 @Controller('hotspots')
 export class HotspotsController {
@@ -16,6 +17,11 @@ export class HotspotsController {
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.service.findOne(id)
+  }
+
+  @Post('collect')
+  collect(@Body() dto: CollectHotspotsDto) {
+    return this.service.collect(dto ?? {})
   }
 
   @Post('convert-to-materials')

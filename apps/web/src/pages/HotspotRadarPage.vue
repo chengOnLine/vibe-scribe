@@ -52,6 +52,23 @@ function search() {
   fetchList()
 }
 
+const collecting = ref(false)
+
+async function collect() {
+  collecting.value = true
+  try {
+    const res = await hotspotApi.collect({ keyword: query.keyword || undefined })
+    const data = res.data as { collectedCount: number; skippedCount: number }
+    message.success(`采集完成：新增 ${data.collectedCount} 条，跳过 ${data.skippedCount} 条重复`)
+    query.page = 1
+    fetchList()
+  } catch (e) {
+    message.error((e as Error).message)
+  } finally {
+    collecting.value = false
+  }
+}
+
 function toggleSelected(id: string) {
   const idx = selectedIds.value.indexOf(id)
   if (idx >= 0) selectedIds.value.splice(idx, 1)
@@ -104,6 +121,9 @@ onMounted(fetchList)
       />
       <view-toggle v-model:model-value="viewMode" />
       <n-button size="small" @click="search">搜索</n-button>
+      <n-button size="small" type="primary" :loading="collecting" @click="collect">
+        采集热点
+      </n-button>
       <span class="selected-count">已选择 {{ selectedIds.length }} 个热点</span>
     </n-space>
 
