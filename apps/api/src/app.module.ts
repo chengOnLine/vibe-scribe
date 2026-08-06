@@ -10,6 +10,7 @@ import { ContentStrategiesModule } from './modules/content-strategies/content-st
 import { StylesModule } from './modules/styles/styles.module'
 import { SourcesModule } from './modules/sources/sources.module'
 import { ModelsModule } from './modules/models/models.module'
+import { MaterialsModule } from './modules/materials/materials.module'
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { ModelsModule } from './modules/models/models.module'
     StylesModule,
     SourcesModule,
     ModelsModule,
+    MaterialsModule,
   ],
   controllers: [AppController],
 })

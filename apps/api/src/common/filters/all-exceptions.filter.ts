@@ -34,13 +34,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? ApiCode.NOT_FOUND
           : status === HttpStatus.CONFLICT
             ? ApiCode.CONFLICT
-            : status
+            : status === HttpStatus.BAD_REQUEST
+              ? ApiCode.BAD_REQUEST
+              : status
       let message: string | string[] = exception.message
       let data: { field?: string } = {}
 
       if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
         const body = exceptionResponse as Record<string, unknown>
         if (Array.isArray(body.message)) {
+          // ValidationPipe 校验失败
           code = ApiCode.VALIDATION_FAILED
           message = body.message as string[]
           const first = body.message[0] as string
@@ -49,6 +52,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
           if (fieldMatch) data = { field: fieldMatch[1] }
         } else if (typeof body.message === 'string') {
           message = body.message
+        } else if (body.message && typeof body.message === 'object') {
+          message = String(body.message)
+        }
+        // 手动 BadRequestException({ message, field }) 保留 field
+        if (typeof body.field === 'string') {
+          data = { field: body.field }
         }
       }
 
