@@ -1,0 +1,108 @@
+import { Test, TestingModule } from '@nestjs/testing'
+import { NotFoundException } from '@nestjs/common'
+import { HotspotsService } from './hotspots.service'
+import { PrismaService } from '../../prisma/prisma.service'
+import { MaterialSourceType, MaterialType } from '@vibe-scribe/shared'
+
+const hotspotRecord = {
+  id: 'hotspot-1',
+  type: 'article',
+  title: 'AI 写作实测',
+  keyword: 'AI写作',
+  keywords: ['AI写作'],
+  summary: '摘要',
+  content: '正文',
+  sourceId: 'source-1',
+  sourceText: '少数派',
+  sourceUrl: 'https://sspai.com',
+  heatScore: 80,
+  collectedAt: new Date().toISOString(),
+  status: 'active',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+}
+
+function createMockPrisma() {
+  return {
+    hotspot: {
+      findMany: jest.fn(),
+      count: jest.fn(),
+      findUnique: jest.fn(),
+    },
+    material: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
+    },
+    article: { create: jest.fn(), findUnique: jest.fn() },
+    articleMaterial: { upsert: jest.fn() },
+    $transaction: jest.fn(),
+  }
+}
+
+describe('HotspotsService', () => {
+  let service: HotspotsService
+  let prisma: ReturnType<typeof createMockPrisma>
+
+  beforeEach(async () => {
+    const mock = createMockPrisma()
+    mock.$transaction.mockImplementation((fn) => fn(mock))
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [HotspotsService, { provide: PrismaService, useValue: mock }],
+    }).compile()
+
+    service = module.get<HotspotsService>(HotspotsService)
+    prisma = module.get(PrismaService)
+  })
+
+  it('findPage 返回分页并附带 materialId 标记', async () => {
+    prisma.hotspot.findMany.mockResolvedValue([hotspotRecord])
+    prisma.hotspot.count.mockResolvedValue(1)
+    prisma.material.findMany.mockResolvedValue([{ hotspotId: 'hotspot-1', id: 'mat-1' }])
+    const result = await service.findPage({ page: 1, pageSize: 10 })
+    expect(result.total).toBe(1)
+    expect(result.items[0]).toMatchObject({ materialId: 'mat-1', sourceName: '少数派' })
+  })
+
+  it('findOne 不存在抛 NotFound', async () => {
+    prisma.hotspot.findUnique.mockResolvedValue(null)
+    await expect(service.findOne('nope')).rejects.toBeInstanceOf(NotFoundException)
+  })
+
+  it('convertToMaterials 已转素材时复用不重复创建', async () => {
+    prisma.hotspot.findUnique.mockResolvedValue(hotspotRecord)
+    prisma.material.findFirst.mockResolvedValue({ id: 'existing-mat' })
+    const result = await service.convertToMaterials({ hotspotIds: ['hotspot-1'] })
+    expect(result.materialIds).toEqual(['existing-mat'])
+    expect(prisma.material.create).not.toHaveBeenCalled()
+  })
+
+  it('convertToMaterials 未转素材时创建文章素材（hotspot_radar）', async () => {
+    prisma.hotspot.findUnique.mockResolvedValue(hotspotRecord)
+    prisma.material.findFirst.mockResolvedValue(null)
+    prisma.material.create.mockResolvedValue({ id: 'new-mat' })
+    const result = await service.convertToMaterials({ hotspotIds: ['hotspot-1'] })
+    expect(result.materialIds).toEqual(['new-mat'])
+    expect(prisma.material.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        type: MaterialType.Article,
+        sourceType: MaterialSourceType.HotspotRadar,
+        hotspotId: 'hotspot-1',
+        title: 'AI 写作实测',
+      }),
+    })
+  })
+
+  it('citeToWorkbench 无 articleId 时新建文章并建立引用', async () => {
+    prisma.hotspot.findUnique.mockResolvedValue(hotspotRecord)
+    prisma.material.findFirst.mockResolvedValue(null)
+    prisma.material.create.mockResolvedValue({ id: 'new-mat' })
+    prisma.article.create.mockResolvedValue({ id: 'new-article' })
+    prisma.articleMaterial.upsert.mockResolvedValue({})
+    const result = await service.citeToWorkbench({ hotspotIds: ['hotspot-1'] })
+    expect(result).toEqual({ articleId: 'new-article', materialIds: ['new-mat'] })
+    expect(prisma.article.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ status: 'idea', sourceMode: 'radar_selected' }),
+    })
+  })
+})

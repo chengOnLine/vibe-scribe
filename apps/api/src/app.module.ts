@@ -13,6 +13,8 @@ import { ModelsModule } from './modules/models/models.module'
 import { MaterialsModule } from './modules/materials/materials.module'
 import { ArticlesModule } from './modules/articles/articles.module'
 import { WorkbenchModule } from './modules/workbench/workbench.module'
+import { HotspotsModule } from './modules/hotspots/hotspots.module'
+import { DashboardModule } from './modules/dashboard/dashboard.module'
 
 @Module({
   imports: [
@@ -34,6 +36,8 @@ import { WorkbenchModule } from './modules/workbench/workbench.module'
     MaterialsModule,
     ArticlesModule,
     WorkbenchModule,
+    HotspotsModule,
+    DashboardModule,
   ],
   controllers: [AppController],
 })
