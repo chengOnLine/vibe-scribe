@@ -1,0 +1,3999 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vibe Scribe 核心闭环原型</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #24231f;
+        --muted: #6b6a63;
+        --line: #ddd8cc;
+        --paper: #fbfaf6;
+        --panel: #ffffff;
+        --soft: #f1eee6;
+        --sage: #637663;
+        --sage-strong: #354f3b;
+        --amber: #b7752e;
+        --blue: #426a8f;
+        --red: #9b4d42;
+        --shadow: 0 18px 50px rgba(44, 38, 28, 0.09);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background:
+          linear-gradient(90deg, rgba(36, 35, 31, 0.035) 1px, transparent 1px),
+          linear-gradient(rgba(36, 35, 31, 0.028) 1px, transparent 1px),
+          var(--paper);
+        background-size: 36px 36px;
+        color: var(--ink);
+        font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+        letter-spacing: 0;
+      }
+
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .app-shell {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: 248px minmax(0, 1fr);
+      }
+
+      .side {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        padding: 24px 18px;
+        border-right: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(20px);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 28px;
+      }
+
+      .mark {
+        width: 42px;
+        height: 42px;
+        display: grid;
+        place-items: center;
+        border: 1px solid #cfc7b7;
+        background: #26251f;
+        color: #f7f2e7;
+        border-radius: 8px;
+        font-weight: 800;
+      }
+
+      .brand strong {
+        display: block;
+        line-height: 1.2;
+      }
+
+      .brand span {
+        display: block;
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 3px;
+      }
+
+      .nav-label {
+        color: var(--muted);
+        font-size: 12px;
+        margin: 22px 8px 8px;
+      }
+
+      .nav-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        border: 0;
+        background: transparent;
+        color: var(--ink);
+        padding: 12px 10px;
+        border-radius: 8px;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .nav-btn:hover,
+      .nav-btn.active {
+        background: var(--soft);
+      }
+
+      .nav-count {
+        min-width: 24px;
+        height: 24px;
+        display: grid;
+        place-items: center;
+        border-radius: 999px;
+        background: #fff;
+        color: var(--sage-strong);
+        border: 1px solid #d8d1c3;
+        font-size: 12px;
+      }
+
+      .loop-note {
+        margin-top: 22px;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fffaf0;
+        color: #67563c;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+
+      .main {
+        min-width: 0;
+        padding: 28px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 18px;
+      }
+
+      .eyebrow {
+        color: var(--sage-strong);
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin-top: 0;
+      }
+
+      h1 {
+        font-size: clamp(26px, 3vw, 42px);
+        line-height: 1.08;
+        margin-bottom: 10px;
+      }
+
+      h2 {
+        font-size: 22px;
+        margin-bottom: 14px;
+      }
+
+      h3 {
+        font-size: 16px;
+        margin-bottom: 8px;
+      }
+
+      .subtle {
+        color: var(--muted);
+        line-height: 1.65;
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .module-bar {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+        align-items: stretch;
+        margin-bottom: 16px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.78);
+        box-shadow: 0 10px 34px rgba(44, 38, 28, 0.06);
+      }
+
+      .module-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .module-title h1 {
+        margin: 0;
+        font-size: 19px;
+        line-height: 1.2;
+        white-space: nowrap;
+      }
+
+      .module-title p {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .module-index {
+        width: 34px;
+        height: 34px;
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        border-radius: 8px;
+        background: var(--sage-strong);
+        color: #fff;
+        font-weight: 800;
+        font-size: 12px;
+      }
+
+      .searchbar {
+        display: grid;
+        grid-template-columns: minmax(360px, 1fr) auto auto;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .searchbar.material-searchbar {
+        grid-template-columns: minmax(420px, 1fr) auto auto auto auto;
+      }
+
+      .search-input {
+        min-height: 46px;
+        font-size: 16px;
+        padding-left: 16px;
+        border-color: #cfc7b7;
+      }
+
+      .input,
+      .select,
+      .textarea {
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink);
+        border-radius: 8px;
+        padding: 11px 12px;
+        outline: 0;
+      }
+
+      .input:focus,
+      .select:focus,
+      .textarea:focus {
+        border-color: var(--sage);
+        box-shadow: 0 0 0 3px rgba(99, 118, 99, 0.15);
+      }
+
+      .textarea {
+        width: 100%;
+        min-height: 120px;
+        resize: vertical;
+        line-height: 1.75;
+      }
+
+      .btn {
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--ink);
+        padding: 10px 13px;
+        border-radius: 8px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+      }
+
+      .btn:hover {
+        border-color: #bdb4a2;
+        transform: translateY(-1px);
+      }
+
+      .btn.primary {
+        border-color: #263d2c;
+        background: var(--sage-strong);
+        color: #fff;
+      }
+
+      .btn.warn {
+        border-color: #c59860;
+        background: #fff4df;
+        color: #815219;
+      }
+
+      .section {
+        display: none;
+      }
+
+      .section.active {
+        display: block;
+      }
+
+      .grid {
+        display: grid;
+        gap: 16px;
+      }
+
+      .radar-layout {
+        grid-template-columns: 1fr;
+      }
+
+      .workbench-layout {
+        grid-template-columns: 300px minmax(0, 1fr);
+        align-items: start;
+      }
+
+      .surface {
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.84);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+      }
+
+      .surface-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 16px 16px 0;
+      }
+
+      .surface-body {
+        padding: 16px;
+      }
+
+      .item-list {
+        display: grid;
+        gap: 10px;
+      }
+
+      .item-list.view-grid {
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        align-items: stretch;
+      }
+
+      .item-list.view-list {
+        grid-template-columns: 1fr;
+      }
+
+      .item-list.view-list .record {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .item-list.view-list .record .preview-block {
+        min-height: 64px;
+      }
+
+      .view-toggle {
+        display: inline-flex;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        background: #fff;
+      }
+
+      .view-toggle button {
+        border: 0;
+        border-right: 1px solid var(--line);
+        background: transparent;
+        padding: 10px 12px;
+        cursor: pointer;
+      }
+
+      .view-toggle button:last-child {
+        border-right: 0;
+      }
+
+      .view-toggle button.active {
+        background: var(--sage-strong);
+        color: #fff;
+      }
+
+      .record {
+        border: 1px solid #e2ddd2;
+        background: #fff;
+        border-radius: 8px;
+        padding: 14px;
+        display: grid;
+        gap: 12px;
+      }
+
+      .record.selected {
+        border-color: var(--sage);
+        box-shadow: 0 0 0 3px rgba(99, 118, 99, 0.12);
+      }
+
+      .record-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      .record-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .record-check {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--muted);
+        font-size: 13px;
+        user-select: none;
+        white-space: nowrap;
+      }
+
+      .record-check input {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--sage-strong);
+        cursor: pointer;
+      }
+      .title-link {
+        border: 0;
+        background: transparent;
+        padding: 0;
+        color: var(--ink);
+        font: inherit;
+        font-weight: 700;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .title-link:hover {
+        color: var(--sage-strong);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        height: 24px;
+        border-radius: 999px;
+        padding: 0 9px;
+        border: 1px solid #d8d1c3;
+        background: #f8f5ee;
+        color: #5f5b51;
+        font-size: 12px;
+      }
+
+      .badge.image,
+      .badge.image_group,
+      .badge.media_pack {
+        color: var(--blue);
+        background: #eef5fb;
+        border-color: #d1e1ef;
+      }
+
+      .badge.video,
+      .badge.video_group {
+        color: var(--red);
+        background: #fff0ee;
+        border-color: #efd1cb;
+      }
+
+      .badge.article {
+        color: var(--sage-strong);
+        background: #eef5ee;
+        border-color: #d5e4d5;
+      }
+
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .material-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .material-grid.view-list {
+        grid-template-columns: 1fr;
+      }
+
+      .material-card {
+        min-height: 220px;
+      }
+
+      .material-grid.view-list .material-card {
+        min-height: auto;
+      }
+
+      .preview-block {
+        min-height: 92px;
+        border-radius: 8px;
+        border: 1px solid #ded7ca;
+        background:
+          linear-gradient(135deg, rgba(99, 118, 99, 0.16), rgba(183, 117, 46, 0.12)),
+          #faf7ef;
+        display: grid;
+        place-items: center;
+        color: #625c50;
+        font-weight: 700;
+      }
+
+      .preview-block.video-preview,
+      .preview-block.video_group-preview,
+      .preview-block.media_pack-preview {
+        background:
+          radial-gradient(circle at 72% 30%, rgba(155, 77, 66, 0.2), transparent 36%),
+          linear-gradient(135deg, #fdf1ec, #f5f1e8);
+      }
+
+      .preview-block.article-preview {
+        display: block;
+        padding: 12px;
+        font-weight: 400;
+        line-height: 1.55;
+      }
+      .media-pack-thumbs {
+        min-height: 92px;
+        border-radius: 8px;
+        border: 1px solid #ded7ca;
+        background: #fbf8f0;
+        padding: 8px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+
+      .media-pack-thumb {
+        position: relative;
+        min-height: 74px;
+        border-radius: 7px;
+        overflow: hidden;
+        border: 1px solid #e0d8ca;
+        background:
+          radial-gradient(circle at 70% 25%, rgba(99, 118, 99, 0.16), transparent 42%),
+          #f6f1e7;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .media-pack-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .media-pack-more {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: rgba(38, 61, 44, 0.72);
+        color: #fff;
+        font-size: 18px;
+        font-weight: 800;
+      }
+
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        display: none;
+        place-items: center;
+        padding: 18px;
+        background: rgba(36, 35, 31, 0.34);
+        backdrop-filter: blur(10px);
+        z-index: 9;
+      }
+
+      .modal-backdrop.show {
+        display: grid;
+      }
+
+      .modal {
+        width: min(760px, 100%);
+        max-height: min(760px, 92vh);
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: var(--shadow);
+      }
+
+      .modal-body {
+        display: grid;
+        gap: 12px;
+        padding: 16px;
+      }
+
+      .source-tray {
+        display: grid;
+        gap: 8px;
+        max-height: calc(100vh - 250px);
+        overflow: auto;
+        padding-right: 3px;
+      }
+
+      .source-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 9px;
+        align-items: flex-start;
+        border: 1px solid #e2ddd2;
+        background: #fff;
+        border-radius: 8px;
+        padding: 10px;
+      }
+
+      .source-row strong {
+        cursor: pointer;
+      }
+
+      .source-row .mini-remove {
+        border: 0;
+        border-radius: 999px;
+        background: #f1ede4;
+        color: var(--muted);
+        width: 24px;
+        height: 24px;
+        cursor: pointer;
+      }
+
+      .source-row .mini-remove:hover {
+        background: #eadbd3;
+        color: var(--rust);
+      }
+
+      .canvas {
+        display: grid;
+        gap: 12px;
+      }
+
+
+      .image-picker {
+        display: grid;
+        gap: 10px;
+        border: 1px dashed #cfc7b7;
+        border-radius: 10px;
+        padding: 12px;
+        background: #fffdf8;
+      }
+
+      .cover-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .upload-menu {
+        position: relative;
+      }
+
+      .upload-options {
+        display: none;
+        position: absolute;
+        right: 0;
+        top: calc(100% + 8px);
+        z-index: 20;
+        min-width: 180px;
+        padding: 8px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(255, 253, 248, 0.98);
+        box-shadow: var(--shadow);
+      }
+
+      .upload-options.show {
+        display: grid;
+        gap: 6px;
+      }
+
+      .upload-options .select,
+      .upload-options .btn {
+        width: 100%;
+      }
+
+      .image-preview-strip {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(72px, 1fr));
+        gap: 8px;
+      }
+
+      .image-thumb {
+        position: relative;
+        min-height: 76px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+        background: linear-gradient(135deg, #e8efe3, #fff7e8);
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .image-thumb img {
+        width: 100%;
+        height: 100%;
+        min-height: 76px;
+        object-fit: cover;
+        display: block;
+      }
+
+      .image-thumb .thumb-label {
+        position: absolute;
+        left: 6px;
+        right: 6px;
+        bottom: 6px;
+        padding: 4px 6px;
+        border-radius: 999px;
+        background: rgba(255, 253, 248, 0.88);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+
+      .image-thumb.selected {
+        border-color: var(--sage);
+        box-shadow: 0 0 0 3px rgba(99, 118, 99, 0.18);
+      }
+
+      button.image-thumb {
+        cursor: pointer;
+        text-align: left;
+      }
+      .image-thumb button {
+        position: absolute;
+        right: 5px;
+        top: 5px;
+        border: 0;
+        border-radius: 999px;
+        background: rgba(36, 35, 31, 0.68);
+        color: #fff;
+        width: 20px;
+        height: 20px;
+        cursor: pointer;
+      }
+
+      .tag-editor {
+        display: grid;
+        gap: 7px;
+      }
+
+      .tag-field {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-height: 50px;
+        border: 1px solid #d8d1c3;
+        border-radius: 16px;
+        background: #fff;
+        padding: 7px;
+        box-shadow: inset 0 0 0 2px rgba(36, 35, 31, 0.04);
+        transition: border-color 0.18s ease, box-shadow 0.18s ease;
+      }
+
+      .tag-field:focus-within {
+        border-color: #a8a093;
+        box-shadow: inset 0 0 0 2px rgba(47, 78, 57, 0.12), 0 0 0 3px rgba(47, 78, 57, 0.08);
+      }
+
+      .tag-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid #dedbd4;
+        border-radius: 999px;
+        padding: 5px 8px;
+        background: #f1f1ef;
+        color: #272622;
+        font-size: 13px;
+        line-height: 1;
+        max-width: 220px;
+      }
+
+      .tag-chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .tag-chip button {
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        color: #77736a;
+        padding: 0;
+        font-size: 16px;
+        line-height: 1;
+      }
+
+      .tag-chip button:hover {
+        color: var(--rust);
+      }
+
+      .tag-inline-input {
+        flex: 1 1 160px;
+        min-width: 120px;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        font: inherit;
+        color: var(--ink);
+        padding: 6px 4px;
+      }
+
+      .tag-confirm {
+        border: 0;
+        border-radius: 999px;
+        background: var(--sage);
+        color: #fff;
+        padding: 7px 12px;
+        cursor: pointer;
+        font-size: 12px;
+      }
+
+      .tag-confirm:hover {
+        background: var(--sage-strong);
+      }
+
+      .content-actions {
+        justify-content: flex-end;
+        padding-top: 2px;
+      }
+
+      .title-input {
+        font-size: 26px;
+        font-weight: 800;
+      }
+
+      .body-input {
+        min-height: 360px;
+      }
+
+      .insight-box {
+        display: grid;
+        gap: 10px;
+      }
+
+      .timeline {
+        display: grid;
+        gap: 10px;
+      }
+
+      .step {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 10px;
+        align-items: start;
+      }
+
+      .step-no {
+        width: 28px;
+        height: 28px;
+        border-radius: 999px;
+        display: grid;
+        place-items: center;
+        background: var(--sage-strong);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      .toast {
+        position: fixed;
+        right: 18px;
+        bottom: 18px;
+        max-width: 340px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: #25241f;
+        color: #fff;
+        box-shadow: var(--shadow);
+        opacity: 0;
+        transform: translateY(12px);
+        pointer-events: none;
+        transition: 0.2s ease;
+        z-index: 10;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+
+      .deerflow {
+        position: fixed;
+        left: 18px;
+        bottom: 14px;
+        font-size: 11px;
+        color: rgba(36, 35, 31, 0.42);
+        text-decoration: none;
+        transition: 0.2s ease;
+      }
+
+      .deerflow:hover {
+        color: var(--sage-strong);
+      }
+
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      .stat-card {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.8);
+        padding: 14px;
+      }
+
+      .stat-card strong {
+        display: block;
+        font-size: 28px;
+        color: var(--sage-strong);
+        line-height: 1.1;
+      }
+
+      .article-layout,
+      .style-layout {
+        grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
+        align-items: start;
+      }
+
+      .status-tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .status-tab {
+        border: 1px solid var(--line);
+        background: #fff;
+        color: var(--muted);
+        border-radius: 999px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+
+      .status-tab.active {
+        background: var(--sage);
+        border-color: var(--sage);
+        color: #fff;
+      }
+
+
+      /* Model field labels */
+      .field {
+        display: grid;
+        gap: 6px;
+      }
+
+      .field label {
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .field label .required {
+        color: var(--rust);
+        font-weight: 800;
+        margin-left: 4px;
+      }
+      .form-grid {
+        display: grid;
+        gap: 10px;
+      }
+
+
+      .pager {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .pager .badge {
+        height: 32px;
+      }
+      .quality-list {
+        display: grid;
+        gap: 8px;
+      }
+
+      .quality-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #fffdf8;
+      }
+
+      @media (max-width: 1180px) {
+        .material-grid,
+        .radar-layout,
+        .workbench-layout,
+        .article-layout,
+        .style-layout,
+        .module-bar,
+        .searchbar,
+        .searchbar.material-searchbar {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .app-shell {
+          grid-template-columns: 1fr;
+        }
+
+        .side {
+          position: relative;
+          height: auto;
+          border-right: 0;
+          border-bottom: 1px solid var(--line);
+        }
+
+        .main {
+          padding: 18px;
+        }
+
+        .topbar,
+        .surface-head,
+        .record-top {
+          flex-direction: column;
+        }
+      }
+
+      /* Article toolbar fixed layout */
+      @media (min-width: 761px) {
+        .searchbar.article-searchbar {
+          grid-template-columns: minmax(320px, 1fr) auto auto auto;
+        }
+
+        .searchbar.article-searchbar #createArticle {
+          justify-self: end;
+          width: auto;
+          white-space: nowrap;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .searchbar.article-searchbar {
+          grid-template-columns: 1fr;
+        }
+
+        .searchbar.article-searchbar #createArticle {
+          width: 100%;
+        }
+      }
+
+      /* Config toolbar fixed layout */
+      @media (min-width: 761px) {
+        .searchbar.config-searchbar {
+          grid-template-columns: minmax(320px, 1fr) auto auto auto;
+        }
+
+        .searchbar.config-searchbar .btn.primary {
+          justify-self: end;
+          width: auto;
+          white-space: nowrap;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .searchbar.config-searchbar {
+          grid-template-columns: 1fr;
+        }
+
+        .searchbar.config-searchbar .btn.primary {
+          width: 100%;
+        }
+      }
+
+      /* Home and strategy layout */
+      .two-col {
+        grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.65fr);
+        align-items: start;
+      }
+
+      .strategy-brief {
+        display: grid;
+        gap: 12px;
+      }
+
+      .brief-row {
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.62);
+      }
+
+      .brief-row strong {
+        display: block;
+        margin-bottom: 6px;
+      }
+
+      .opportunity-score {
+        min-width: 58px;
+        height: 58px;
+        border-radius: 18px;
+        display: grid;
+        place-items: center;
+        background: var(--sage);
+        color: #fff;
+        font-weight: 900;
+      }
+
+      @media (max-width: 1100px) {
+        .two-col {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="side">
+        <div class="brand">
+          <div class="mark">VS</div>
+          <div>
+            <strong>Vibe Scribe</strong>
+            <span>核心创作闭环原型</span>
+          </div>
+        </div>
+
+        <div class="nav-label">核心模块</div>
+        <button class="nav-btn active" type="button" data-view="home">
+          <span>首页</span>
+          <span class="nav-count" id="opportunityCount">0</span>
+        </button>
+        <button class="nav-btn" type="button" data-view="radar">
+          <span>热点雷达</span>
+          <span class="nav-count" id="radarCount">6</span>
+        </button>
+        <button class="nav-btn" type="button" data-view="materials">
+          <span>素材管理</span>
+          <span class="nav-count" id="materialCount">0</span>
+        </button>
+        <button class="nav-btn" type="button" data-view="workbench">
+          <span>创作工作台</span>
+          <span class="nav-count" id="selectedCount">0</span>
+        </button>
+        <button class="nav-btn" type="button" data-view="articles">
+          <span>文章管理</span>
+          <span class="nav-count" id="articleCount">0</span>
+        </button>
+        <button class="nav-btn" type="button" data-view="strategies">
+          <span>内容策略</span>
+          <span class="nav-count" id="strategyCount">0</span>
+        </button>
+        <button class="nav-btn" type="button" data-view="styles">
+          <span>风格管理</span>
+          <span class="nav-count" id="styleCount">0</span>
+        </button>
+        <button class="nav-btn" type="button" data-view="sources">
+          <span>信源管理</span>
+          <span class="nav-count" id="sourceCount">0</span>
+        </button>
+        <button class="nav-btn" type="button" data-view="models">
+          <span>模型管理</span>
+          <span class="nav-count" id="modelCount">0</span>
+        </button>
+
+        <div class="loop-note">
+          闭环规则：文章类热点可转素材，也可直接引用到工作台；直接引用会自动保存到素材库。
+        </div>
+      </aside>
+
+      <main class="main">
+        <section class="section active" id="view-home">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">00</span>
+              <div>
+                <h1>首页</h1>
+                <p>汇总今日创作机会：AI 根据内容策略和当前热点推荐可写角度或话题。</p>
+              </div>
+            </div>
+            <div class="toolbar">
+              <button class="btn primary" type="button" id="refreshOpportunities">刷新推荐</button>
+              <button class="btn" type="button" data-jump-view="strategies">管理内容策略</button>
+              <button class="btn" type="button" data-jump-view="radar">查看热点雷达</button>
+            </div>
+          </div>
+
+          <div class="stats-grid" id="homeStats"></div>
+          <div class="grid two-col">
+            <div class="surface">
+              <div class="surface-head">
+                <div>
+                  <h2>AI 推荐创作角度</h2>
+                  <p class="subtle">推荐结果由当前启用内容策略、热点雷达和素材闭环共同决定。</p>
+                </div>
+                <span class="badge article" id="activeStrategyBadge">未选择策略</span>
+              </div>
+              <div class="surface-body">
+                <div class="item-list view-list" id="opportunityList"></div>
+              </div>
+            </div>
+            <div class="surface">
+              <div class="surface-head">
+                <div>
+                  <h2>策略摘要</h2>
+                  <p class="subtle">帮助判断推荐角度为什么适合当前账号。</p>
+                </div>
+              </div>
+              <div class="surface-body" id="homeStrategyBrief"></div>
+            </div>
+          </div>
+        </section>        <section class="section" id="view-articles">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">04</span>
+              <div>
+                <h1>文章管理</h1>
+                <p>文章统一承载灵感、草稿、已完成和归档状态；点击详情直接进入工作台编辑。</p>
+              </div>
+            </div>
+            <div class="searchbar article-searchbar">
+              <input class="input search-input" id="articleSearch" placeholder="搜索文章标题、标签、摘要或正文" />
+              <select class="select" id="articleStatusFilter">
+                <option value="all">全部状态</option>
+                <option value="idea">灵感</option>
+                <option value="ready_to_draft">待起稿</option>
+                <option value="draft">草稿</option>
+                <option value="completed">已完成</option>
+                <option value="archived">已归档</option>
+              </select>
+              <div class="view-toggle" aria-label="文章视图切换">
+                <button class="active" type="button" data-view-mode="articles" data-mode="list">列表</button>
+                <button type="button" data-view-mode="articles" data-mode="grid">网格</button>
+              </div>
+              <button class="btn primary" type="button" id="createArticle">＋ 新建文章</button>
+            </div>
+          </div>
+
+          <div class="stats-grid" id="articleStats"></div>
+          <div class="surface">
+            <div class="surface-head">
+              <div>
+                <h2>文章列表</h2>
+                <p class="subtle">点击详情会带入文章数据进入创作工作台；归档只改变状态，不删除文章。</p>
+              </div>
+            </div>
+            <div class="surface-body">
+              <div class="status-tabs" id="articleStatusTabs"></div>
+              <div class="item-list view-list" id="articleList" style="margin-top: 12px"></div>
+              <div class="pager" id="articlePager"></div>
+            </div>
+          </div>
+        </section>
+        <section class="section" id="view-strategies">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">05</span>
+              <div>
+                <h1>内容策略</h1>
+                <p>定义账号内容方向、目标人群、痛点、切入角度和语气风格，供首页推荐和 AI 生成使用。</p>
+              </div>
+            </div>
+            <div class="searchbar config-searchbar">
+              <input class="input search-input" id="strategySearch" placeholder="搜索策略名称、行业、人群、痛点或角度" />
+              <select class="select" id="strategyStatusFilter">
+                <option value="all">全部状态</option>
+                <option value="active">启用</option>
+                <option value="disabled">停用</option>
+              </select>
+              <div class="view-toggle" aria-label="内容策略视图切换">
+                <button class="active" type="button" data-view-mode="strategies" data-mode="list">列表</button>
+                <button type="button" data-view-mode="strategies" data-mode="grid">网格</button>
+              </div>
+              <button class="btn primary" type="button" id="createStrategy">＋ 新建策略</button>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-head">
+              <div>
+                <h2>策略列表</h2>
+                <p class="subtle">默认列表视图，分页展示；新增和编辑均在弹窗中完成。</p>
+              </div>
+            </div>
+            <div class="surface-body">
+              <div class="item-list view-list" id="strategyList"></div>
+              <div class="pager" id="strategyPager"></div>
+            </div>
+          </div>
+        </section>        <section class="section" id="view-styles">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">06</span>
+              <div>
+                <h1>风格管理</h1>
+                <p>管控 AI 生成文章质量；风格通过弹窗新建和编辑。</p>
+              </div>
+            </div>
+            <div class="searchbar">
+              <input class="input search-input" id="styleSearch" placeholder="搜索风格名称、描述或提示词" />
+              <div class="view-toggle" aria-label="风格视图切换">
+                <button class="active" type="button" data-view-mode="styles" data-mode="list">列表</button>
+                <button type="button" data-view-mode="styles" data-mode="grid">网格</button>
+              </div>
+              <button class="btn primary" type="button" id="createStyle">＋ 新建风格</button>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-head">
+              <div>
+                <h2>风格规则</h2>
+                <p class="subtle">默认列表视图，分页展示；编辑时打开弹窗。</p>
+              </div>
+            </div>
+            <div class="surface-body">
+              <div class="item-list view-list" id="styleList"></div>
+              <div class="pager" id="stylePager"></div>
+            </div>
+          </div>
+        </section>
+        <section class="section" id="view-sources">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">07</span>
+              <div>
+                <h1>信源管理</h1>
+                <p>维护热点雷达和素材入库可使用的内容来源；个人版不区分管理员。</p>
+              </div>
+            </div>
+            <div class="searchbar config-searchbar">
+              <input class="input search-input" id="sourceSearch" placeholder="搜索信源名称、类型、地址或说明" />
+              <select class="select" id="sourceStatusFilter">
+                <option value="all">全部状态</option>
+                <option value="active">启用</option>
+                <option value="disabled">停用</option>
+              </select>
+              <div class="view-toggle" aria-label="信源视图切换">
+                <button class="active" type="button" data-view-mode="sources" data-mode="list">列表</button>
+                <button type="button" data-view-mode="sources" data-mode="grid">网格</button>
+              </div>
+              <button class="btn primary" type="button" id="createSource">＋ 新建信源</button>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-head">
+              <div>
+                <h2>信源列表</h2>
+                <p class="subtle">信源用于热点雷达检索和素材来源追溯；新增/编辑均在弹窗中完成。</p>
+              </div>
+            </div>
+            <div class="surface-body">
+              <div class="item-list view-list" id="sourceList"></div>
+              <div class="pager" id="sourcePager"></div>
+            </div>
+          </div>
+        </section>
+        <section class="section" id="view-models">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">08</span>
+              <div>
+                <h1>模型管理</h1>
+                <p>维护 AI 生成、摘要、提取等能力使用的模型配置；列表中 API Key 脱敏展示。</p>
+              </div>
+            </div>
+            <div class="searchbar config-searchbar">
+              <input class="input search-input" id="modelSearch" placeholder="搜索协议、模型名称、模型 ID 或 baseUrl" />
+              <select class="select" id="modelStatusFilter">
+                <option value="all">全部状态</option>
+                <option value="active">启用</option>
+                <option value="disabled">停用</option>
+              </select>
+              <div class="view-toggle" aria-label="模型视图切换">
+                <button class="active" type="button" data-view-mode="models" data-mode="list">列表</button>
+                <button type="button" data-view-mode="models" data-mode="grid">网格</button>
+              </div>
+              <button class="btn primary" type="button" id="createModel">＋ 新建模型</button>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-head">
+              <div>
+                <h2>模型配置</h2>
+                <p class="subtle">模型配置供创作工作台、热点雷达和素材管理调用；API Key 不在列表明文展示。</p>
+              </div>
+            </div>
+            <div class="surface-body">
+              <div class="item-list view-list" id="modelList"></div>
+              <div class="pager" id="modelPager"></div>
+            </div>
+          </div>
+        </section>
+        <section class="section" id="view-radar">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">01</span>
+              <div>
+                <h1>热点雷达</h1>
+                <p>只看文章类热点，选中后转素材或直接引用到工作台。</p>
+              </div>
+            </div>
+            <div class="searchbar">
+              <input class="input search-input" id="radarSearch" placeholder="搜索文章类热点，例如 AI 办公、会议纪要、效率工作流" />
+              <span class="badge article" id="radarSelectedBadge">已选 0</span>
+              <div class="view-toggle" aria-label="热点视图切换">
+                <button class="active" type="button" data-view-mode="radar" data-mode="grid">网格</button>
+                <button type="button" data-view-mode="radar" data-mode="list">列表</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid radar-layout">
+            <div class="surface">
+              <div class="surface-head">
+                <div>
+                  <h2>热点候选</h2>
+                  <p class="subtle" id="radarSummary">每条热点都带来源和建议关键词，当前只关注文章类热点。</p>
+                </div>
+                <div class="toolbar">
+                  <span class="badge" id="radarActionCount">已选 0 个热点</span>
+                  <button class="btn" type="button" id="createFromRadar">转为素材</button>
+                  <button class="btn primary" type="button" id="citeRadarToWorkbench">引用到工作台</button>
+                </div>
+              </div>
+              <div class="surface-body">
+                <div class="item-list view-grid" id="radarList"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="view-materials">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">02</span>
+              <div>
+                <h1>素材管理</h1>
+                <p>媒体包、文章两类素材；列表只展示，编辑进弹窗。</p>
+              </div>
+            </div>
+            <div class="searchbar material-searchbar">
+              <input class="input search-input" id="materialSearch" placeholder="搜索素材关键词、标题或正文摘要" />
+              <select class="select" id="materialType">
+                <option value="all">全部类型</option>
+                <option value="media_pack">媒体包</option>
+                <option value="article">文章</option>
+              </select>
+              <select class="select" id="manualType">
+                <option value="article">新增文章素材</option>
+                <option value="media_pack">新增媒体包</option>
+              </select>
+              <button class="btn primary" type="button" id="addManualMaterial">＋ 新增</button>
+              <div class="view-toggle" aria-label="素材视图切换">
+                <button class="active" type="button" data-view-mode="materials" data-mode="grid">网格</button>
+                <button type="button" data-view-mode="materials" data-mode="list">列表</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid material-grid item-list view-grid" id="materialList"></div>
+          <div class="pager" id="materialPager"></div>
+        </section>
+
+        <section class="section" id="view-workbench">
+          <div class="module-bar">
+            <div class="module-title">
+              <span class="module-index">03</span>
+              <div>
+                <h1>创作工作台</h1>
+                <p id="articleStatus">状态：灵感 · 自动保存中</p>
+              </div>
+            </div>
+            <div class="toolbar">
+              <button class="btn warn" type="button" id="saveDraft">保存为草稿</button>
+              <button class="btn primary" type="button" id="completeArticle">标记已完成</button>
+            </div>
+          </div>
+
+          <div class="grid workbench-layout">
+            <div class="surface">
+              <div class="surface-head">
+                <div>
+                  <h2>素材</h2>
+                </div>
+                <button class="btn" type="button" id="openMaterialPicker">素材库</button>
+              </div>
+              <div class="surface-body">
+                <div class="source-tray" id="workbenchMaterials"></div>
+              </div>
+            </div>
+
+            <div class="surface">
+              <div class="surface-head">
+                <div>
+                  <h2>内容</h2>
+                </div>
+              </div>
+              <div class="surface-body canvas">
+                <div class="field">
+                  <label for="articleTitle">文章标题</label>
+                  <input class="input title-input" id="articleTitle" placeholder="输入文章标题" />
+                </div>
+                <div class="image-picker">
+                  <div class="cover-head">
+                    <div>
+                      <strong>封面图片</strong>
+                      <p class="subtle">最多 6 张，可本地上传或从素材库选择。</p>
+                    </div>
+                    <div class="upload-menu">
+                      <button class="btn" type="button" id="openCoverUpload">上传/选择封面</button>
+                      <div class="upload-options" id="coverUploadOptions">
+                        <button class="btn" type="button" id="triggerLocalImage">本地上传</button>
+                        <button class="btn" type="button" id="chooseImageFromMaterials">从素材库选择</button>
+                      </div>
+                    </div>
+                  </div>
+                  <input class="input" id="localImageInput" type="file" accept="image/*" multiple hidden />
+                  <div class="image-preview-strip" id="articleImages"></div>
+                </div>
+                <div class="field">
+                  <label for="articleBody">正文内容</label>
+                  <textarea class="textarea body-input" id="articleBody" placeholder="选择素材后点击 AI 生成初稿，或直接开始写。"></textarea>
+                </div>
+                <div class="tag-editor">
+                  <label class="subtle" for="tagInput">关键词 / 标签</label>
+                  <div class="tag-field" id="tagField">
+                    <div id="articleTags"></div>
+                    <input class="tag-inline-input" id="tagInput" placeholder="输入后按 Enter，或点确定" />
+                    <button class="tag-confirm" type="button" id="confirmTag">确定</button>
+                  </div>
+                </div>
+                <div class="toolbar content-actions">
+                  <button class="btn primary" type="button" id="generateArticle">AI 根据素材生成文章</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+
+
+    <div class="modal-backdrop" id="mediaPickerBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mediaPickerTitle">
+        <div class="surface-head">
+          <div>
+            <div class="eyebrow">Cover Picker</div>
+            <h2 id="mediaPickerTitle">选择媒体包图片</h2>
+            <p class="subtle" id="mediaPickerMeta">可从媒体包中选择某几张图片作为封面。</p>
+          </div>
+          <button class="btn" type="button" id="closeMediaPicker">关闭</button>
+        </div>
+        <div class="modal-body">
+          <div class="image-preview-strip" id="mediaPickerImages"></div>
+          <div class="toolbar">
+            <button class="btn primary" type="button" id="confirmMediaPicker">添加到封面</button>
+            <button class="btn" type="button" id="cancelMediaPicker">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-backdrop" id="strategyEditorBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="strategyEditorTitle">
+        <div class="surface-head">
+          <div>
+            <div class="eyebrow">Strategy Editor</div>
+            <h2 id="strategyEditorTitle">编辑内容策略</h2>
+            <p class="subtle">内容策略用于约束首页推荐、热点选题和 AI 生成方向。</p>
+          </div>
+          <button class="btn" type="button" id="closeStrategyEditor">关闭</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="editStrategyName">策略名称<span class="required">必填</span></label>
+              <input class="input" id="editStrategyName" placeholder="例如：AI 增长内容策略" />
+            </div>
+            <div class="field">
+              <label for="editStrategyIndustry">所属行业<span class="required">必填</span></label>
+              <input class="input" id="editStrategyIndustry" placeholder="例如：通用 / AI 工具 / 教育培训" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="editStrategyDescription">策略说明</label>
+            <textarea class="textarea" id="editStrategyDescription" placeholder="简要说明这个策略适用于哪类内容业务"></textarea>
+          </div>
+          <div class="field">
+            <label for="editStrategyAudience">目标人群<span class="required">必填</span></label>
+            <textarea class="textarea" id="editStrategyAudience" placeholder="例如：想用 AI 提升效率、获客或打造一人业务的创业者、运营和小团队负责人"></textarea>
+          </div>
+          <div class="field">
+            <label for="editStrategyBusinessGoal">商业目标</label>
+            <textarea class="textarea" id="editStrategyBusinessGoal" placeholder="例如：通过内容吸引目标用户，转化为咨询、服务、课程或社群成交"></textarea>
+          </div>
+          <div class="field">
+            <label for="editStrategyPainPoints">核心痛点</label>
+            <textarea class="textarea" id="editStrategyPainPoints" placeholder="例如：不会选题、内容太空泛、缺少转化钩子、担心被时代淘汰"></textarea>
+          </div>
+          <div class="field">
+            <label for="editStrategyAngles">建议切入角度</label>
+            <textarea class="textarea" id="editStrategyAngles" placeholder="例如：趋势解读、痛点拆解、认知反转、实操方法、案例拆解"></textarea>
+          </div>
+          <div class="field">
+            <label for="editStrategyTone">语气与风格</label>
+            <textarea class="textarea" id="editStrategyTone" placeholder="例如：务实、带结论、强调具体价值，避免过度炫技"></textarea>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="editStrategyStatus">状态<span class="required">必填</span></label>
+              <select class="select" id="editStrategyStatus">
+                <option value="active">启用</option>
+                <option value="disabled">停用</option>
+              </select>
+            </div>
+          </div>
+          <div class="toolbar">
+            <button class="btn primary" type="button" id="saveStrategy">保存策略</button>
+            <button class="btn" type="button" id="cancelStrategyEditor">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>    <div class="modal-backdrop" id="styleEditorBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="styleEditorTitle">
+        <div class="surface-head">
+          <div>
+            <div class="eyebrow">Style Editor</div>
+            <h2 id="styleEditorTitle">编辑风格</h2>
+            <p class="subtle">风格用于约束 AI 生成文章的表达质量。</p>
+          </div>
+          <button class="btn" type="button" id="closeStyleEditor">关闭</button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label for="editStyleName">名称<span class="required">必填</span></label>
+            <input class="input" id="editStyleName" placeholder="例如：清晰方法论" />
+          </div>
+          <div class="field">
+            <label for="editStyleDescription">描述</label>
+            <textarea class="textarea" id="editStyleDescription" placeholder="说明这个风格适合什么内容场景"></textarea>
+          </div>
+          <div class="field">
+            <label for="editStylePrompt">提示词<span class="required">必填</span></label>
+            <textarea class="textarea" id="editStylePrompt" placeholder="输入用于约束 AI 生成质量的提示词"></textarea>
+          </div>
+          <div class="toolbar">
+            <button class="btn primary" type="button" id="saveStyle">保存风格</button>
+            <button class="btn" type="button" id="cancelStyleEditor">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-backdrop" id="sourceEditorBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sourceEditorTitle">
+        <div class="surface-head">
+          <div>
+            <div class="eyebrow">Source Editor</div>
+            <h2 id="sourceEditorTitle">编辑信源</h2>
+            <p class="subtle">信源用于热点检索、素材来源追溯和后续采集范围控制。</p>
+          </div>
+          <button class="btn" type="button" id="closeSourceEditor">关闭</button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label for="editSourceName">信源名称<span class="required">必填</span></label>
+            <input class="input" id="editSourceName" placeholder="例如：科技媒体聚合" />
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="editSourceStatus">状态<span class="required">必填</span></label>
+              <select class="select" id="editSourceStatus">
+                <option value="active">启用</option>
+                <option value="disabled">停用</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="editSourceType">类型<span class="required">必填</span></label>
+              <select class="select" id="editSourceType">
+                <option value="media">媒体网站</option>
+                <option value="blog">博客 / 专栏</option>
+                <option value="social">社交平台</option>
+                <option value="rss">RSS</option>
+                <option value="manual">人工录入</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="editSourceUrl">信源地址</label>
+            <input class="input" id="editSourceUrl" placeholder="主页 URL、RSS 地址或人工来源说明" />
+          </div>
+          <div class="field">
+            <label for="editSourceReliability">可信度</label>
+            <input class="input" id="editSourceReliability" placeholder="例如：高、中、低" />
+          </div>
+          <div class="field">
+            <label for="editSourceDescription">说明</label>
+            <textarea class="textarea" id="editSourceDescription" placeholder="采集范围、适合主题、注意事项"></textarea>
+          </div>
+          <div class="toolbar">
+            <button class="btn primary" type="button" id="saveSource">保存信源</button>
+            <button class="btn" type="button" id="cancelSourceEditor">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-backdrop" id="modelEditorBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modelEditorTitle">
+        <div class="surface-head">
+          <div>
+            <div class="eyebrow">Model Editor</div>
+            <h2 id="modelEditorTitle">编辑模型</h2>
+            <p class="subtle">模型配置会被 AI 生成、摘要、素材提取等能力引用。</p>
+          </div>
+          <button class="btn" type="button" id="closeModelEditor">关闭</button>
+        </div>
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="field">
+              <label for="editModelProtocol">协议<span class="required">必填</span></label>
+              <select class="select" id="editModelProtocol">
+                <option value="openai-compatible">OpenAI Compatible</option>
+                <option value="anthropic">Anthropic</option>
+                <option value="custom-http">Custom HTTP</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="editModelStatus">状态<span class="required">必填</span></label>
+              <select class="select" id="editModelStatus">
+                <option value="active">启用</option>
+                <option value="disabled">停用</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="editModelName">模型名称<span class="required">必填</span></label>
+            <input class="input" id="editModelName" placeholder="例如：主力写作模型" />
+          </div>
+          <div class="field">
+            <label for="editModelId">模型 ID<span class="required">必填</span></label>
+            <input class="input" id="editModelId" placeholder="例如：gpt-4.1-mini / deepseek-chat" />
+          </div>
+          <div class="field">
+            <label for="editModelBaseUrl">baseUrl<span class="required">必填</span></label>
+            <input class="input" id="editModelBaseUrl" placeholder="例如：https://api.example.com/v1" />
+          </div>
+          <div class="field">
+            <label for="editModelApiKey">API key<span class="required">必填</span></label>
+            <input class="input" id="editModelApiKey" placeholder="列表中会脱敏展示完整密钥" />
+          </div>
+          <div class="field">
+            <label for="editModelPurpose">用途</label>
+            <input class="input" id="editModelPurpose" placeholder="例如：文章生成 / 摘要 / 素材提取" />
+          </div>
+          <div class="field">
+            <label for="editModelDescription">说明</label>
+            <textarea class="textarea" id="editModelDescription" placeholder="调用限制、质量特点或费用备注"></textarea>
+          </div>
+          <div class="toolbar">
+            <button class="btn primary" type="button" id="saveModel">保存模型</button>
+            <button class="btn" type="button" id="cancelModelEditor">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-backdrop" id="materialEditorBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="materialEditorTitle">
+        <div class="surface-head">
+          <div>
+            <div class="eyebrow">Material Editor</div>
+            <h2 id="materialEditorTitle">编辑文章素材</h2>
+            <p class="subtle">列表只展示信息，文章素材在这里修改。</p>
+          </div>
+          <button class="btn" type="button" id="closeMaterialEditor">关闭</button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="editMaterialType" />
+          <div class="field">
+            <label for="editMaterialTitle">标题<span class="required">必填</span></label>
+            <input class="input" id="editMaterialTitle" placeholder="输入素材标题" />
+          </div>
+          <div class="field">
+            <label for="editMaterialDescription">描述</label>
+            <textarea class="textarea" id="editMaterialDescription" placeholder="简要说明素材内容或使用场景"></textarea>
+          </div>
+          <div class="field article-only">
+            <label for="editMaterialAiSummary">AI 摘要</label>
+            <textarea class="textarea" id="editMaterialAiSummary" placeholder="可由 AI 生成，也可人工维护"></textarea>
+          </div>
+          <div class="field article-only">
+            <label for="editMaterialContent">正文<span class="required">文章素材必填</span></label>
+            <textarea class="textarea" id="editMaterialContent" placeholder="输入文章类素材正文"></textarea>
+          </div>
+          <div class="field article-only">
+            <label for="editMaterialThought">我的思考</label>
+            <textarea class="textarea" id="editMaterialThought" placeholder="记录你的判断、角度或可写方向"></textarea>
+          </div>
+          <div class="tag-editor">
+            <label class="subtle" for="editMaterialKeywordInput">关键词 / 标签</label>
+            <div class="tag-field" id="editMaterialKeywordField">
+              <div id="editMaterialKeywordTags"></div>
+              <input class="tag-inline-input" id="editMaterialKeywordInput" placeholder="输入后按 Enter，或点确定" />
+              <button class="tag-confirm" type="button" id="confirmMaterialKeyword">确定</button>
+            </div>
+          </div>
+          <div class="media-only media-pack-only">
+            <label class="subtle" for="editMediaPackFiles">上传图片 / 视频（至少 1 个）</label>
+            <input class="input" id="editMediaPackFiles" type="file" accept="image/*,video/*" multiple />
+            <div class="image-preview-strip" id="editMediaPreview"></div>
+          </div>
+          <p class="subtle" id="editMaterialMediaHint"></p>
+          <div class="toolbar">
+            <button class="btn primary" type="button" id="saveMaterialEditor">保存素材</button>
+            <button class="btn" type="button" id="cancelMaterialEditor">取消</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <div class="modal-backdrop" id="materialDetailBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="materialDetailTitle">
+        <div class="surface-head">
+          <div>
+            <div class="eyebrow">Material Detail</div>
+            <h2 id="materialDetailTitle">素材详情</h2>
+            <p class="subtle" id="materialDetailMeta"></p>
+          </div>
+          <button class="btn" type="button" id="closeMaterialDetail">关闭</button>
+        </div>
+        <div class="modal-body" id="materialDetailBody"></div>
+      </div>
+    </div>
+    <div class="modal-backdrop" id="hotspotDetailBackdrop" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="hotspotDetailTitle">
+        <div class="surface-head">
+          <div>
+            <div class="eyebrow">Hotspot Detail</div>
+            <h2 id="hotspotDetailTitle">热点详情</h2>
+            <p class="subtle" id="hotspotDetailMeta"></p>
+          </div>
+          <button class="btn" type="button" id="closeHotspotDetail">关闭</button>
+        </div>
+        <div class="modal-body" id="hotspotDetailBody"></div>
+      </div>
+    </div>
+    <a class="deerflow" href="https://deerflow.tech" target="_blank" rel="noreferrer">Created By Deerflow</a>
+    <div class="toast" id="toast"></div>
+
+    <script>
+      const storeKey = "vibe-scribe-core-loop-v1";
+
+      const seedRadar = [
+        {
+          id: "hot-001",
+          type: "article",
+          title: "AI 办公助手开始从单点工具转向流程代理",
+          keyword: "AI 办公",
+          source: "科技媒体 · 2 小时前",
+          summary: "多个办公工具更新了流程自动化能力，适合写“普通人怎么用 AI 减少重复劳动”。",
+          content: "近期 AI 办公产品从写作、表格、会议纪要等单点能力，逐步转向跨应用流程代理。用户关注点从“能不能生成”转向“能不能稳定完成一件事”。"
+        },
+        {
+          id: "hot-002",
+          type: "article",
+          title: "会议纪要自动变任务清单正在成为高频办公需求",
+          keyword: "会议纪要",
+          source: "行业报道 · 4 小时前",
+          summary: "多款工具强调从会议记录到任务分配的自动化链路，适合写办公提效教程。",
+          content: "会议纪要场景正在从记录文本转向自动拆解任务。用户真正需要的不是一份漂亮纪要，而是会议结束后责任人、截止时间和后续动作能被快速整理出来。"
+        },
+        {
+          id: "hot-003",
+          type: "article",
+          title: "效率工作流模板被大量收藏，用户开始关注可复制流程",
+          keyword: "效率工作流",
+          source: "社媒文章 · 6 小时前",
+          summary: "用户不只想看工具推荐，更想获得一套可以照着执行的工作流。",
+          content: "效率工具内容的关注点正在变化：单个工具已经不够吸引人，可复制的流程模板更容易被收藏和转发。"
+        },
+        {
+          id: "hot-004",
+          type: "article",
+          title: "知识库 + AI 搜索成为个人管理新入口",
+          keyword: "个人知识库",
+          source: "行业博客 · 1 天前",
+          summary: "文章讨论个人资料、收藏、截图如何被统一检索，适合做方法论内容。",
+          content: "个人知识库正在从“存资料”转向“随时可问”。对普通用户而言，关键不是收集更多资料，而是让资料在写作、决策和复盘时能被重新调用。"
+        },
+        {
+          id: "hot-005",
+          type: "article",
+          title: "三步工作流改造类文章在小红书持续获得收藏",
+          keyword: "工作流改造",
+          source: "内容观察 · 1 天前",
+          summary: "清晰步骤、前后对比和可复制模板，是此类文章高收藏的关键。",
+          content: "三步工作流改造内容之所以容易被收藏，是因为它把抽象效率提升拆成了明确动作：收集、整理、自动化。"
+        },
+        {
+          id: "hot-006",
+          type: "article",
+          title: "AI 表格自动填充教程搜索热度上升",
+          keyword: "AI 表格",
+          source: "教程文章 · 3 小时前",
+          summary: "适合生成“办公小白也能用”的教程文章。",
+          content: "表格自动填充是 AI 办公中最容易被普通用户感知的场景之一。教程内容需要降低术语密度，强调输入什么、检查什么、如何避免错误。"
+        }
+      ];
+
+      const defaultState = {
+        radarSelected: [],
+        radarView: "grid",
+        materialView: "grid",
+        materialPage: 1,
+        articleView: "list",
+        styleView: "list",
+        strategyView: "list",
+        sourceView: "list",
+        modelView: "list",
+        articlePage: 1,
+        stylePage: 1,
+        strategyPage: 1,
+        sourcePage: 1,
+        modelPage: 1,
+        sourceFilter: "all",
+        modelFilter: "all",
+        strategyFilter: "all",
+        coverPickingFromWorkbench: false,
+        articleFilter: "all",
+        selectedArticleId: "art-001",
+        selectedStyleId: "style-001",
+        selectedStrategyId: "strategy-001",
+        selectedSourceId: "source-001",
+        selectedModelId: "model-001",
+        sources: [
+          {
+            id: "source-001",
+            name: "科技媒体聚合",
+            status: "active",
+            type: "media",
+            url: "https://example.com/tech",
+            reliability: "高",
+            description: "用于发现 AI 工具、办公自动化和效率类文章热点。"
+          },
+          {
+            id: "source-002",
+            name: "效率创作者专栏",
+            status: "disabled",
+            type: "blog",
+            url: "https://example.com/productivity",
+            reliability: "中",
+            description: "适合补充个人工作流、知识管理和教程类素材。"
+          }
+        ],
+        models: [
+          {
+            id: "model-001",
+            protocol: "openai-compatible",
+            name: "主力写作模型",
+            modelId: "gpt-writing-main",
+            baseUrl: "https://api.example.com/v1",
+            apiKey: "sk-demo-main-key",
+            status: "active",
+            purpose: "文章生成 / 改写 / 摘要",
+            description: "默认用于创作工作台生成初稿和润色。"
+          },
+          {
+            id: "model-002",
+            protocol: "openai-compatible",
+            name: "素材提取模型",
+            modelId: "extractor-lite",
+            baseUrl: "https://api.example.com/v1",
+            apiKey: "sk-demo-extract-key",
+            status: "disabled",
+            purpose: "热点摘要 / 素材提取",
+            description: "用于热点雷达摘要和文章类素材 AI 摘要。"
+          }
+        ],
+        materials: [],
+        articles: [
+          {
+            id: "art-001",
+            status: "idea",
+            title: "AI 办公如何从工具变成流程助手",
+            summary: "从热点切入，解释普通用户如何用 AI 改造日常办公流程。",
+            body: "",
+            tags: ["AI 办公", "工作流"],
+            materialIds: [],
+            styleId: "style-001",
+            nextAction: "补充 2-3 条素材后生成初稿",
+            updatedAt: "今天 10:20"
+          },
+          {
+            id: "art-002",
+            status: "draft",
+            title: "把会议纪要变成行动清单的三步法",
+            summary: "已有初稿，需要压缩标题并补充例子。",
+            body: "先把会议记录按议题拆开，再把每个议题转换成负责人、截止时间和下一步。",
+            tags: ["会议纪要", "效率"],
+            materialIds: [],
+            styleId: "style-001",
+            nextAction: "继续润色正文并检查禁用表达",
+            updatedAt: "昨天 21:12"
+          },
+          {
+            id: "art-003",
+            status: "completed",
+            title: "个人知识库不是收藏夹，而是写作燃料库",
+            summary: "已完成，可作为后续风格样例。",
+            body: "个人知识库的价值不在于存得多，而在于需要表达时能被重新调用。",
+            tags: ["个人知识库"],
+            materialIds: [],
+            styleId: "style-002",
+            nextAction: "可归档或继续复制为新角度",
+            updatedAt: "3 天前"
+          }
+        ],
+        strategies: [
+          {
+            id: "strategy-001",
+            name: "AI 增长内容策略",
+            status: "active",
+            industry: "通用",
+            description: "面向希望用 AI 提效、获客和打造个人业务的创作者，强调可执行、可转化和低门槛表达。",
+            audience: "想用 AI 提升效率、获客或打造一人业务的创业者、运营和小团队负责人。",
+            businessGoal: "通过内容吸引目标用户，转化为咨询、服务、课程或社群成交。",
+            painPoints: "不会选题、内容太空泛、缺少转化钩子、担心被时代淘汰。",
+            angles: "趋势解读、痛点拆解、认知反转、实操方法、案例拆解。",
+            tone: "务实、带结论、强调具体价值，避免过度炫技。"
+          },
+          {
+            id: "strategy-002",
+            name: "效率工具教程策略",
+            status: "disabled",
+            industry: "效率工具",
+            description: "适合教程、清单和工作流模板类内容，突出收藏价值。",
+            audience: "希望用工具减少重复劳动的职场人和自由职业者。",
+            businessGoal: "沉淀可复用教程内容，提升信任和私域转化。",
+            painPoints: "工具太多不会选、流程割裂、看完教程仍无法落地。",
+            angles: "三步教程、前后对比、模板拆解、常见错误。",
+            tone: "清晰、克制、像朋友解释复杂工具。"
+          }
+        ],        styles: [
+          {
+            id: "style-001",
+            name: "清晰方法论",
+            status: "active",
+            description: "适合方法论、教程和效率工具类文章，强调清晰、克制和可执行。",
+            prompt: "请用克制、清晰、像朋友解释复杂工具的语气写作。文章先给结论，再解释原因，最后给三步行动建议。标题避免夸张，突出具体场景和可执行收益。"
+          },
+          {
+            id: "style-002",
+            name: "轻评论观察",
+            status: "draft",
+            description: "适合热点观察和轻评论，区分事实与观点，避免制造焦虑。",
+            prompt: "请用有判断但不过度煽动的方式写热点观察。结构为：热点现象、背后变化、对个人创作者的启发。保留来源线索，避免过度承诺。"
+          }
+        ],
+        article: {
+          status: "idea",
+          title: "",
+          body: "",
+          tags: [],
+          images: [],
+          selectedMaterialIds: [],
+          logs: []
+        }
+      };
+
+      let state = loadState();
+
+
+      function normalizeBinaryConfigStatuses(nextState) {
+        ["strategies", "sources", "models"].forEach((key) => {
+          nextState[key] = (nextState[key] || []).map((item) => ({
+            ...item,
+            status: item.status === "draft" ? "disabled" : (item.status || "disabled")
+          }));
+        });
+        ["strategyFilter", "sourceFilter", "modelFilter"].forEach((key) => {
+          if (nextState[key] === "draft") nextState[key] = "all";
+        });
+        return nextState;
+      }
+      function loadState() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(storeKey)) || {};
+          return normalizeBinaryConfigStatuses({
+            ...defaultState,
+            ...saved,
+            articles: saved.articles || defaultState.articles,
+            strategies: saved.strategies || defaultState.strategies,
+            styles: saved.styles || defaultState.styles,
+            sources: saved.sources || defaultState.sources,
+            models: saved.models || defaultState.models,
+            article: { ...defaultState.article, ...(saved.article || {}) }
+          });
+        } catch (error) {
+          return normalizeBinaryConfigStatuses(structuredClone(defaultState));
+        }
+      }
+
+      function persist() {
+        localStorage.setItem(storeKey, JSON.stringify(state));
+        updateCounts();
+      }
+
+      function showToast(message) {
+        const toast = document.querySelector("#toast");
+        toast.textContent = message;
+        toast.classList.add("show");
+        clearTimeout(showToast.timer);
+        showToast.timer = setTimeout(() => toast.classList.remove("show"), 2200);
+      }
+
+      function typeName(type) {
+        return { media_pack: "媒体包", image_group: "媒体包", video_group: "媒体包", article: "文章", image: "媒体包", video: "媒体包" }[type] || type;
+      }
+
+      function normalizeMaterialType(type) {
+        return ["image", "video", "image_group", "video_group"].includes(type) ? "media_pack" : type;
+      }
+
+      function materialKeywords(item) {
+        if (Array.isArray(item.keywords)) return item.keywords;
+        return String(item.keyword || "").split(/[，,]/).map((tag) => tag.trim()).filter(Boolean);
+      }
+
+      function materialKeywordText(item) {
+        const tags = materialKeywords(item);
+        return tags.length ? tags.join("、") : (item.keyword || "");
+      }
+
+      function renderBadge(type) {
+        return `<span class="badge ${normalizeMaterialType(type)}">${typeName(type)}</span>`;
+      }
+
+      function switchView(view) {
+        document.querySelectorAll(".nav-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.view === view);
+        });
+        document.querySelectorAll(".section").forEach((section) => {
+          section.classList.toggle("active", section.id === `view-${view}`);
+        });
+        render();
+      }
+
+      function updateCounts() {
+        document.querySelector("#materialCount").textContent = state.materials.length;
+        document.querySelector("#selectedCount").textContent = state.article.selectedMaterialIds.length;
+        document.querySelector("#radarCount").textContent = seedRadar.length;
+        document.querySelector("#articleCount").textContent = (state.articles || []).length;
+        document.querySelector("#opportunityCount").textContent = buildOpportunities().length;
+        document.querySelector("#strategyCount").textContent = (state.strategies || []).length;
+        document.querySelector("#styleCount").textContent = (state.styles || []).length;
+        document.querySelector("#sourceCount").textContent = (state.sources || []).length;
+        document.querySelector("#modelCount").textContent = (state.models || []).length;
+        document.querySelector("#radarSelectedBadge").textContent = `已选 ${state.radarSelected.length}`;
+        document.querySelector("#radarActionCount").textContent = `已选 ${state.radarSelected.length} 个热点`;
+      }
+
+      function renderRadar() {
+        const query = document.querySelector("#radarSearch").value.trim().toLowerCase();
+        const list = seedRadar.filter((item) => {
+          const matchQuery = !query || [item.title, item.keyword, item.summary].join(" ").toLowerCase().includes(query);
+          return matchQuery && item.type === "article";
+        });
+
+        const radarList = document.querySelector("#radarList");
+        radarList.classList.toggle("view-grid", state.radarView === "grid");
+        radarList.classList.toggle("view-list", state.radarView === "list");
+        document.querySelector("#radarSummary").textContent = `找到 ${list.length} 个文章类热点 · 已选 ${state.radarSelected.length} 个`;
+        radarList.innerHTML = list.map((item) => {
+          const selected = state.radarSelected.includes(item.id);
+          return `
+            <article class="record ${selected ? "selected" : ""}">
+              <div class="record-top">
+                <div>
+                  <div class="record-title">
+                    <label class="record-check" title="勾选热点">
+                      <input type="checkbox" data-toggle-radar="${item.id}" ${selected ? "checked" : ""} />
+                    </label>
+                    <button class="title-link" type="button" data-open-hotspot-detail="${item.id}">${escapeHtml(item.title)}</button>
+                  </div>
+                  <p class="subtle">${escapeHtml(item.summary)}</p>
+                </div>
+              </div>
+              <div class="meta">
+                <span>关键词：${escapeHtml(item.keyword)}</span>
+                <span>来源：${escapeHtml(item.source)}</span>
+                <span>转素材来源：hotspot_radar</span>
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      function openHotspotDetail(hotspotId) {
+        const item = seedRadar.find((hotspot) => hotspot.id === hotspotId);
+        if (!item) return;
+        document.querySelector("#hotspotDetailTitle").textContent = item.title;
+        document.querySelector("#hotspotDetailMeta").textContent = `${item.source} · 关键词：${item.keyword}`;
+        document.querySelector("#hotspotDetailBody").innerHTML = `
+          <div class="brief-row"><strong>热点摘要</strong><span>${escapeHtml(item.summary)}</span></div>
+          <div class="brief-row"><strong>热点正文</strong><span>${escapeHtml(item.content || "暂无正文")}</span></div>
+          <div class="brief-row"><strong>来源类型</strong><span>热点雷达 / 文章类热点</span></div>
+          <div class="brief-row"><strong>可创作角度</strong><span>${escapeHtml(item.keyword)}：可转为文章素材，或直接引用到创作工作台生成初稿。</span></div>
+        `;
+        document.querySelector("#hotspotDetailBackdrop").classList.add("show");
+        document.querySelector("#hotspotDetailBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      function closeHotspotDetail() {
+        document.querySelector("#hotspotDetailBackdrop").classList.remove("show");
+        document.querySelector("#hotspotDetailBackdrop").setAttribute("aria-hidden", "true");
+      }
+      function addRadarToMaterials() {
+        if (!state.radarSelected.length) {
+          showToast("请先选择至少一条文章类热点。");
+          return [];
+        }
+
+        const selectedItems = seedRadar.filter((item) => state.radarSelected.includes(item.id));
+        selectedItems.forEach((item) => {
+          const exists = state.materials.some((material) => material.hotspotId === item.id);
+          if (exists) return;
+          state.materials.push({
+            id: `mat-${Date.now()}-${item.id}`,
+            type: item.type,
+            title: item.title,
+            keyword: item.keyword,
+            sourceType: "hotspot_radar",
+            source: item.source,
+            hotspotId: item.id,
+            summary: item.summary,
+            content: item.content || item.summary,
+            status: "active",
+            collectedAt: sourceTimeText(item.source),
+            createdAt: "刚刚",
+            references: 0
+          });
+        });
+
+        const materialIds = state.materials
+          .filter((material) => selectedItems.some((item) => item.id === material.hotspotId))
+          .map((material) => material.id);
+        state.article.tags = [...new Set([...(state.article.tags || []), selectedItems[0].keyword])];
+        persist();
+        return materialIds;
+      }
+
+      function convertRadarToMaterials() {
+        const materialIds = addRadarToMaterials();
+        if (!materialIds.length) return;
+        showToast("已转为素材，可在素材管理中维护。");
+        switchView("materials");
+      }
+
+      function citeRadarToWorkbench() {
+        const materialIds = addRadarToMaterials();
+        if (!materialIds.length) return;
+        state.article.selectedMaterialIds = [...new Set([...state.article.selectedMaterialIds, ...materialIds])];
+        state.article.status = state.article.status === "idea" ? "ready_to_draft" : state.article.status;
+        persist();
+        showToast("已自动保存到素材库，并引用到工作台。");
+        switchView("workbench");
+      }
+
+      function sourceTimeText(source) {
+        const text = String(source || "").trim();
+        return text.includes(" · ") ? text.split(" · ").pop() : text;
+      }
+
+      function materialTimeText(material) {
+        if (material.collectedAt) return `采集时间：${sourceTimeText(material.collectedAt)}`;
+        if (material.createdAt) return `创建时间：${material.createdAt}`;
+        if (material.sourceType === "hotspot_radar" && material.source) return `采集时间：${sourceTimeText(material.source)}`;
+        return material.sourceType === "hotspot_radar" ? "采集时间：未记录" : "创建时间：未记录";
+      }
+
+      function renderMediaPackThumbs(material) {
+        const files = material.files || [];
+        if (!files.length) {
+          return `<div class="media-pack-thumbs"><div class="media-pack-thumb">暂无媒体</div></div>`;
+        }
+        const visible = files.slice(0, 4);
+        const more = Math.max(0, files.length - visible.length);
+        return `<div class="media-pack-thumbs">${visible.map((file, index) => {
+          const label = escapeHtml(file.name || `媒体 ${index + 1}`);
+          const isImage = file.kind === "image" || file.type?.startsWith?.("image/") || /\.(png|jpe?g|gif|webp|svg)$/i.test(file.name || "");
+          const preview = file.preview || file.thumbnailUrl || file.url || "";
+          const image = isImage && preview ? `<img src="${escapeAttr(preview)}" alt="${label}" />` : `<span>${isImage ? "图片" : "视频"}</span>`;
+          const overlay = index === visible.length - 1 && more ? `<span class="media-pack-more">+${more}</span>` : "";
+          return `<div class="media-pack-thumb">${image}${overlay}</div>`;
+        }).join("")}</div>`;
+      }
+
+      function renderMaterialCardPreview(material) {
+        if (normalizeMaterialType(material.type) === "media_pack") return renderMediaPackThumbs(material);
+        return `<div class="preview-block ${material.type}-preview">${escapeHtml(material.content || "")}</div>`;
+      }
+      function renderMaterials() {
+        const query = document.querySelector("#materialSearch").value.trim().toLowerCase();
+        const type = document.querySelector("#materialType").value;
+        const list = state.materials.filter((item) => {
+          const matchQuery = !query || [item.title, materialKeywordText(item), item.summary, item.description, item.aiSummary, item.content, item.thought].join(" ").toLowerCase().includes(query);
+          const normalizedType = normalizeMaterialType(item.type);
+          const matchType = type === "all" || normalizedType === type;
+          return matchQuery && matchType;
+        });
+
+        const materialList = document.querySelector("#materialList");
+        materialList.classList.toggle("view-grid", state.materialView === "grid");
+        materialList.classList.toggle("view-list", state.materialView === "list");
+        const pageData = paginate(list, state.materialPage);
+        state.materialPage = pageData.page;
+        materialList.innerHTML = list.length
+          ? pageData.items.map((item) => `
+              <article class="record material-card">
+                <div class="record-top">
+                  <div class="record-title">${renderBadge(item.type)}<strong>${item.title}</strong></div>
+                </div>
+                ${renderMaterialCardPreview(item)}
+                <p class="subtle">${escapeHtml(item.description || item.summary || "")}</p>
+                <div class="meta">
+                  <span>关键字：${escapeHtml(materialKeywordText(item))}</span>
+                  <span>来源：${escapeHtml(item.sourceType || "")}</span>
+                  <span>${escapeHtml(materialTimeText(item))}</span>
+                  <span>引用：${item.references || 0} 篇文章</span>
+                </div>
+                <div class="toolbar">
+                  <button class="btn" type="button" data-use-material="${item.id}">引用</button>
+                  ${state.coverPickingFromWorkbench && normalizeMaterialType(item.type) === "media_pack" ? `<button class="btn primary" type="button" data-pick-media-pack="${item.id}">选图</button>` : ""}
+                  <button class="btn" type="button" data-open-material-editor="${item.id}">编辑</button>
+                  <button class="btn warn" type="button" data-delete-material="${item.id}">删除</button>
+                </div>
+              </article>
+            `).join("")
+          : `<div class="surface"><div class="surface-body"><p class="subtle">暂无素材。可以从热点雷达转为素材、直接引用到工作台，或人工上传。</p></div></div>`;
+        renderPager("#materialPager", pageData.page, pageData.totalPages, "materialPage");
+      }
+
+      function escapeHtml(value) {
+        return String(value || "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      }
+
+      function escapeAttr(value) {
+        return escapeHtml(value).replaceAll('"', "&quot;");
+      }
+
+      function compactText(value, maxLength = 42) {
+        const text = String(value || "").trim();
+        return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+      }
+      let pickingMediaPackId = null;
+      let selectedMediaImageIndexes = [];
+
+      function mediaPackImageFiles(material) {
+        return (material.files || []).filter((file) => file.kind === "image" || file.type?.startsWith?.("image/") || /\.(png|jpe?g|gif|webp|svg)$/i.test(file.name || ""));
+      }
+
+      function jumpToMediaPackLibrary() {
+        closeCoverUploadOptions();
+        document.querySelector("#materialType").value = "media_pack";
+        state.materialView = "grid";
+        state.materialPage = 1;
+        state.coverPickingFromWorkbench = true;
+        persist();
+        switchView("materials");
+        renderMaterials();
+        showToast("已跳转到素材库，并筛选媒体包。请选择媒体包里的图片。");
+      }
+
+      function openMediaPackPicker(materialId) {
+        const material = state.materials.find((item) => item.id === materialId);
+        if (!material || normalizeMaterialType(material.type) !== "media_pack") return;
+        const images = mediaPackImageFiles(material);
+        if (!images.length) {
+          showToast("这个媒体包里没有可选图片。");
+          return;
+        }
+        pickingMediaPackId = materialId;
+        selectedMediaImageIndexes = [];
+        document.querySelector("#mediaPickerTitle").textContent = `选择图片：${material.title}`;
+        document.querySelector("#mediaPickerMeta").textContent = `从 ${images.length} 张图片中选择，可加入文章封面，最多 6 张。`;
+        renderMediaPickerImages();
+        document.querySelector("#mediaPickerBackdrop").classList.add("show");
+        document.querySelector("#mediaPickerBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      function renderMediaPickerImages() {
+        const material = state.materials.find((item) => item.id === pickingMediaPackId);
+        const images = material ? mediaPackImageFiles(material) : [];
+        document.querySelector("#mediaPickerImages").innerHTML = images.map((file, index) => {
+          const selected = selectedMediaImageIndexes.includes(index);
+          const label = escapeHtml(file.name || `图片 ${index + 1}`);
+          return `<button class="image-thumb ${selected ? "selected" : ""}" type="button" data-toggle-media-image="${index}">${file.preview ? `<img src="${escapeAttr(file.preview)}" alt="${label}" />` : ""}<span class="thumb-label">${label}</span></button>`;
+        }).join("");
+      }
+
+      function closeMediaPicker() {
+        pickingMediaPackId = null;
+        selectedMediaImageIndexes = [];
+        document.querySelector("#mediaPickerBackdrop").classList.remove("show");
+        document.querySelector("#mediaPickerBackdrop").setAttribute("aria-hidden", "true");
+      }
+
+      function confirmMediaPicker() {
+        const material = state.materials.find((item) => item.id === pickingMediaPackId);
+        if (!material) return;
+        const images = mediaPackImageFiles(material);
+        const picked = selectedMediaImageIndexes.map((index) => images[index]).filter(Boolean);
+        if (!picked.length) {
+          showToast("请先选择至少 1 张图片。");
+          return;
+        }
+        if (!canAddCoverImages(picked.length)) return;
+        state.article.images = [
+          ...(state.article.images || []),
+          ...picked.map((file) => ({ id: material.id, title: material.title, name: file.name, source: "material", preview: file.preview }))
+        ];
+        syncSelectedArticleFromWorkbench();
+        state.coverPickingFromWorkbench = false;
+        persist();
+        closeMediaPicker();
+        renderWorkbench();
+        switchView("workbench");
+        showToast("已添加媒体包图片到封面。");
+      }
+      function addManualMaterial() {
+        editingMaterialId = null;
+        clearMaterialEditor();
+        applyMaterialEditorMode(document.querySelector("#manualType").value);
+        document.querySelector("#materialEditorBackdrop").classList.add("show");
+        document.querySelector("#materialEditorBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      let editingMaterialId = null;
+      let editingMaterialKeywords = [];
+      let editingMediaFiles = [];
+
+      function applyMaterialEditorMode(type) {
+        const normalizedType = normalizeMaterialType(type);
+        document.querySelector("#editMaterialType").value = normalizedType;
+        document.querySelectorAll(".article-only").forEach((el) => el.style.display = normalizedType === "article" ? "block" : "none");
+        document.querySelectorAll(".media-only").forEach((el) => el.style.display = normalizedType === "article" ? "none" : "grid");
+        document.querySelectorAll(".media-pack-only").forEach((el) => el.style.display = normalizedType === "media_pack" ? "grid" : "none");
+        document.querySelector("#materialEditorTitle").textContent = editingMaterialId ? `编辑${typeName(normalizedType)}素材` : `新增${typeName(normalizedType)}素材`;
+        renderMaterialKeywordTags();
+        renderEditMediaPreview();
+      }
+
+      function renderMaterialKeywordTags() {
+        const list = document.querySelector("#editMaterialKeywordTags");
+        if (!list) return;
+        list.innerHTML = editingMaterialKeywords.map((tag) => `
+          <span class="tag-chip">
+            <span>${escapeHtml(tag)}</span>
+            <button type="button" aria-label="移除 ${escapeAttr(tag)}" data-remove-material-keyword="${escapeAttr(tag)}">×</button>
+          </span>
+        `).join("");
+      }
+
+      function addMaterialKeyword(tag) {
+        const clean = tag.trim().replace(/[，,]+$/, "");
+        if (!clean) return;
+        editingMaterialKeywords = [...new Set([...editingMaterialKeywords, clean])];
+        renderMaterialKeywordTags();
+      }
+
+      function confirmMaterialKeywordInput() {
+        const input = document.querySelector("#editMaterialKeywordInput");
+        addMaterialKeyword(input.value);
+        input.value = "";
+        input.focus();
+      }
+
+      function renderEditMediaPreview() {
+        const list = document.querySelector("#editMediaPreview");
+        if (!list) return;
+        list.innerHTML = editingMediaFiles.length
+          ? editingMediaFiles.map((file, index) => {
+              const label = escapeHtml(file.name || `媒体 ${index + 1}`);
+              const visual = file.kind === "image" && file.preview
+                ? `<img src="${escapeAttr(file.preview)}" alt="${label}" />`
+                : `<span class="thumb-label">${file.kind === "video" ? "视频" : "媒体"} · ${label}</span>`;
+              const name = file.kind === "image" && file.preview ? `<span class="thumb-label">${label}</span>` : "";
+              return `<span class="image-thumb">${visual}${name}<button type="button" data-remove-edit-media="${index}">×</button></span>`;
+            }).join("")
+          : `<span class="subtle">暂无媒体文件。</span>`;
+      }
+
+      function clearMaterialEditor() {
+        ["#editMaterialTitle", "#editMaterialDescription", "#editMaterialAiSummary", "#editMaterialContent", "#editMaterialThought", "#editMaterialKeywordInput"].forEach((selector) => {
+          document.querySelector(selector).value = "";
+        });
+        document.querySelector("#editMediaPackFiles").value = "";
+        document.querySelector("#editMaterialMediaHint").textContent = "";
+        editingMaterialKeywords = [];
+        editingMediaFiles = [];
+        renderMaterialKeywordTags();
+        renderEditMediaPreview();
+      }
+
+      function openMaterialEditor(materialId) {
+        const material = state.materials.find((item) => item.id === materialId);
+        if (!material) return;
+        editingMaterialId = materialId;
+        clearMaterialEditor();
+        applyMaterialEditorMode(material.type);
+        document.querySelector("#editMaterialTitle").value = material.title || "";
+        editingMaterialKeywords = materialKeywords(material);
+        document.querySelector("#editMaterialDescription").value = material.description || material.summary || "";
+        document.querySelector("#editMaterialAiSummary").value = material.aiSummary || "";
+        document.querySelector("#editMaterialContent").value = material.content || "";
+        document.querySelector("#editMaterialThought").value = material.thought || "";
+        editingMediaFiles = (material.files || []).map((file) => ({ ...file }));
+        const fileCount = editingMediaFiles.length;
+        document.querySelector("#editMaterialMediaHint").textContent = fileCount ? `当前已上传 ${fileCount} 个文件；重新选择文件会替换该包。` : "";
+        renderMaterialKeywordTags();
+        renderEditMediaPreview();
+        document.querySelector("#materialEditorBackdrop").classList.add("show");
+        document.querySelector("#materialEditorBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      function closeMaterialEditor() {
+        editingMaterialId = null;
+        document.querySelector("#materialEditorBackdrop").classList.remove("show");
+        document.querySelector("#materialEditorBackdrop").setAttribute("aria-hidden", "true");
+      }
+
+      function saveMaterialEditor() {
+        const type = document.querySelector("#editMaterialType").value;
+        const title = document.querySelector("#editMaterialTitle").value.trim();
+        const description = document.querySelector("#editMaterialDescription").value.trim();
+        const aiSummary = document.querySelector("#editMaterialAiSummary").value.trim();
+        const content = document.querySelector("#editMaterialContent").value.trim();
+        const thought = document.querySelector("#editMaterialThought").value.trim();
+        const existing = editingMaterialId ? state.materials.find((item) => item.id === editingMaterialId) : null;
+        if (!title) {
+          showToast("标题为必填项。");
+          return;
+        }
+        if (type === "article" && !content) {
+          showToast("文章类素材正文为必填项。");
+          return;
+        }
+        if (type === "media_pack" && !editingMediaFiles.length) {
+          showToast("媒体包至少上传 1 个图片或视频。");
+          return;
+        }
+        const keywordText = editingMaterialKeywords.join("、") || title;
+        const payload = {
+          id: existing?.id || `mat-manual-${Date.now()}`,
+          type,
+          title,
+          keyword: keywordText,
+          keywords: editingMaterialKeywords.length ? editingMaterialKeywords : [title],
+          description,
+          summary: description || aiSummary || thought || content.slice(0, 80),
+          aiSummary,
+          content,
+          thought,
+          files: type === "article" ? [] : editingMediaFiles,
+          sourceType: existing?.sourceType || "manual_upload",
+          source: existing?.source || "人工新建或录入",
+          status: existing?.status || "active",
+          createdAt: existing?.createdAt || "刚刚",
+          collectedAt: existing?.collectedAt || "",
+          updatedAt: "刚刚",
+          references: existing?.references || 0
+        };
+        if (existing) {
+          Object.assign(existing, payload);
+        } else {
+          state.materials.unshift(payload);
+        }
+        persist();
+        closeMaterialEditor();
+        render();
+        showToast(`${typeName(type)}素材已保存。`);
+      }
+      function renderWorkbench() {
+        const tray = document.querySelector("#workbenchMaterials");
+        const selectedMaterials = state.materials.filter((item) => state.article.selectedMaterialIds.includes(item.id));
+        tray.innerHTML = selectedMaterials.length
+          ? selectedMaterials.map((item) => `
+                <div class="source-row">
+                  <span>
+                    <strong data-open-material-detail="${item.id}">${item.title}</strong>
+                    <span class="meta"><span>${typeName(item.type)}</span><span>${escapeHtml(materialKeywordText(item))}</span></span>
+                    <p class="subtle">${item.summary}</p>
+                  </span>
+                  <button class="mini-remove" type="button" title="移除引用" data-remove-workbench-material="${item.id}">×</button>
+                </div>
+              `).join("")
+          : `<p class="subtle">当前文章还没有引用素材。可从热点雷达直接引用，或到素材管理中选择素材。</p>`;
+
+        document.querySelector("#articleTitle").value = state.article.title || "";
+        document.querySelector("#articleBody").value = state.article.body || "";
+        document.querySelector("#articleStatus").textContent = `状态：${statusName(state.article.status)} · 引用素材 ${state.article.selectedMaterialIds.length} 条 · 封面 ${(state.article.images || []).length} 张`;
+        renderImageMaterialSelect();
+        renderArticleTags();
+        renderArticleImages();
+      }
+
+      function renderImageMaterialSelect() {
+        const select = document.querySelector("#imageMaterialSelect");
+        if (!select) return;
+        const images = state.materials.filter((item) => normalizeMaterialType(item.type) === "media_pack" && ((item.files || []).some((file) => file.kind === "image" || file.type?.startsWith?.("image/") || /\.(png|jpe?g|gif|webp|svg)$/i.test(file.name || "")) || !(item.files || []).length));
+        select.innerHTML = images.length
+          ? images.map((item) => `<option value="${item.id}">${escapeHtml(item.title)} · ${escapeHtml(materialKeywordText(item))}</option>`).join("")
+          : `<option value="">素材库暂无图片</option>`;
+        select.disabled = !images.length;
+      }
+
+      function renderArticleTags() {
+        const list = document.querySelector("#articleTags");
+        const tags = state.article.tags || [];
+        list.innerHTML = tags.map((tag) => `
+          <span class="tag-chip">
+            <span>${escapeHtml(tag)}</span>
+            <button type="button" aria-label="移除 ${escapeAttr(tag)}" data-remove-tag="${escapeAttr(tag)}">×</button>
+          </span>
+        `).join("");
+      }
+
+      function renderArticleImages() {
+        const list = document.querySelector("#articleImages");
+        const images = state.article.images || [];
+        list.innerHTML = images.length
+          ? images.map((image, index) => {
+              const label = escapeHtml(image.name || image.title || `封面 ${index + 1}`);
+              const visual = image.preview
+                ? `<img src="${escapeAttr(image.preview)}" alt="${label}" />`
+                : `<span class="thumb-label">${label}</span>`;
+              const name = image.preview ? `<span class="thumb-label">${label}</span>` : "";
+              return `<span class="image-thumb">${visual}${name}<button type="button" data-remove-image="${index}">×</button></span>`;
+            }).join("")
+          : `<span class="subtle">暂无封面图片。</span>`;
+      }
+
+      function canAddCoverImages(count = 1) {
+        const current = (state.article.images || []).length;
+        if (current >= 6) {
+          showToast("封面图片最多 6 张，请先移除已有图片。");
+          return false;
+        }
+        if (current + count > 6) {
+          showToast(`最多还能添加 ${6 - current} 张封面图片。`);
+          return false;
+        }
+        return true;
+      }
+
+      function closeCoverUploadOptions() {
+        document.querySelector("#coverUploadOptions")?.classList.remove("show");
+      }
+
+      function addArticleTag(tag) {
+        const clean = tag.trim().replace(/[，,]+$/, "");
+        if (!clean) return;
+        state.article.tags = [...new Set([...(state.article.tags || []), clean])];
+        syncSelectedArticleFromWorkbench();
+        persist();
+        renderWorkbench();
+      }
+
+      function confirmTagInput() {
+        const input = document.querySelector("#tagInput");
+        addArticleTag(input.value);
+        input.value = "";
+        input.focus();
+      }
+
+      function openMaterialDetail(materialId) {
+        const material = state.materials.find((item) => item.id === materialId);
+        if (!material) return;
+        document.querySelector("#materialDetailTitle").textContent = material.title;
+        document.querySelector("#materialDetailMeta").textContent = `${typeName(material.type)} · ${materialKeywordText(material)} · ${material.sourceType}`;
+        const fileCount = (material.files || []).length;
+        const detailContent = material.type === "article"
+          ? `
+            <p class="subtle">描述：${escapeHtml(material.description || material.summary || "未填写")}</p>
+            <div class="preview-block article-preview">AI 摘要：${escapeHtml(material.aiSummary || "未生成")}</div>
+            <div class="preview-block article-preview">正文：${escapeHtml(material.content || "")}</div>
+            <p class="subtle">我的思考：${escapeHtml(material.thought || "未填写")}</p>
+          `
+          : `
+            <div class="preview-block ${material.type}-preview">${typeName(material.type)} · ${fileCount || 1} 个文件</div>
+            <p class="subtle">描述：${escapeHtml(material.description || material.summary || "未填写")}</p>
+          `;
+        document.querySelector("#materialDetailBody").innerHTML = `
+          ${detailContent}
+          <div class="meta"><span>来源：${escapeHtml(material.source || material.sourceType)}</span><span>引用：${material.references || 0} 篇文章</span></div>
+        `;
+        document.querySelector("#materialDetailBackdrop").classList.add("show");
+        document.querySelector("#materialDetailBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      function closeMaterialDetail() {
+        document.querySelector("#materialDetailBackdrop").classList.remove("show");
+        document.querySelector("#materialDetailBackdrop").setAttribute("aria-hidden", "true");
+      }
+
+      function chooseImageFromMaterials() {
+        jumpToMediaPackLibrary();
+      }
+      function statusName(status) {
+        return { idea: "灵感", ready_to_draft: "待起稿", draft: "草稿", completed: "已完成", archived: "已归档" }[status] || status;
+      }
+
+      function generateArticle() {
+        const selected = state.materials.filter((item) => state.article.selectedMaterialIds.includes(item.id));
+        if (!selected.length) {
+          showToast("请先引用至少一条素材。");
+          return;
+        }
+
+        const keyword = (state.article.tags && state.article.tags[0]) || materialKeywords(selected[0])[0];
+        const articleMaterials = selected.map((item) => `- ${typeName(item.type)}｜${item.title}：${item.summary}`).join("\\n");
+        const articleTitle = state.article.title || `${keyword}：把热点变成一篇可执行的内容`;
+        const articleBody = `先说结论：这组素材共同指向一个机会，${keyword} 已经不只是一个零散话题，而是可以被整理成清晰方法的内容切口。\\n\\n引用素材：\\n${articleMaterials}\\n\\n可以这样写：先用热点引出普通用户遇到的具体问题，再用素材里的案例说明变化，最后给出三步行动建议。这样既有热点的即时性，也不会只停留在搬运资讯。\\n\\n建议结构：\\n1. 这个热点为什么值得关注。\\n2. 从素材里提炼出的真实场景。\\n3. 用户今天就能执行的小步骤。`;
+
+        state.article.title = articleTitle;
+        state.article.tags = [...new Set([...(state.article.tags || []), keyword, ...selected.flatMap((item) => materialKeywords(item))])];
+        state.article.body = articleBody;
+        state.article.status = "draft";
+        selected.forEach((item) => {
+          item.references = (item.references || 0) + 1;
+        });
+        syncSelectedArticleFromWorkbench();
+        persist();
+        render();
+        showToast("已基于素材生成文章初稿。");
+      }
+
+      function saveArticleFromInputs() {
+        state.article.title = document.querySelector("#articleTitle").value.trim();
+        state.article.body = document.querySelector("#articleBody").value.trim();
+        if (state.article.body) state.article.status = "draft";
+        syncSelectedArticleFromWorkbench();
+        persist();
+      }
+
+      function articleStatusName(status) {
+        return statusName(status);
+      }
+
+      function articleTagsText(article) {
+        return (article.tags || []).join("、") || "暂无标签";
+      }
+
+      function syncWorkbenchFromArticle(article) {
+        state.selectedArticleId = article.id;
+        state.article.status = article.status;
+        state.article.title = article.title || "";
+        state.article.body = article.body || "";
+        state.article.tags = article.tags || [];
+        state.article.selectedMaterialIds = article.materialIds || [];
+        persist();
+      }
+
+      function syncSelectedArticleFromWorkbench() {
+        const article = state.articles.find((item) => item.id === state.selectedArticleId);
+        if (!article) return;
+        article.status = state.article.status;
+        article.title = state.article.title || article.title;
+        article.body = state.article.body || article.body;
+        article.tags = state.article.tags || [];
+        article.materialIds = state.article.selectedMaterialIds || [];
+        article.updatedAt = "刚刚";
+      }
+
+
+      function activeStrategy() {
+        return (state.strategies || []).find((item) => item.id === state.selectedStrategyId)
+          || (state.strategies || []).find((item) => item.status === "active")
+          || (state.strategies || [])[0]
+          || null;
+      }
+
+      function buildOpportunities() {
+        const strategy = activeStrategy();
+        const angles = (strategy?.angles || "趋势解读、痛点拆解、实操方法").split(/[、,，]/).map((item) => item.trim()).filter(Boolean);
+        return seedRadar.slice(0, 4).map((hot, index) => {
+          const angle = angles[index % angles.length] || "热点解读";
+          return {
+            id: `opp-${hot.id}`,
+            hotId: hot.id,
+            title: `${angle}：${hot.title}`,
+            topic: hot.keyword,
+            score: 92 - index * 5,
+            reason: `匹配策略「${strategy?.name || "默认策略"}」中的目标人群与切入角度，同时当前热点来源为 ${hot.source}。`,
+            materialHint: hot.summary,
+            suggestedTitle: `${hot.keyword}：普通人今天就能用上的${angle}`,
+            bodySeed: `这篇文章可以从「${angle}」切入。先用热点说明为什么现在值得关注，再结合目标人群的核心痛点：${strategy?.painPoints || "效率、选题和转化问题"}，最后给出可执行建议。`
+          };
+        });
+      }
+
+      function renderHome() {
+        if (!document.querySelector("#opportunityList")) return;
+        const strategy = activeStrategy();
+        const opportunities = buildOpportunities();
+        document.querySelector("#activeStrategyBadge").textContent = strategy ? `当前策略：${strategy.name}` : "未选择策略";
+        document.querySelector("#homeStats").innerHTML = `
+          <div class="stat-card"><span>当前策略</span><strong>${strategy ? escapeHtml(strategy.name) : "未设置"}</strong></div>
+          <div class="stat-card"><span>热点候选</span><strong>${seedRadar.length}</strong></div>
+          <div class="stat-card"><span>AI 推荐角度</span><strong>${opportunities.length}</strong></div>
+          <div class="stat-card"><span>可用素材</span><strong>${state.materials.length}</strong></div>
+        `;
+        document.querySelector("#opportunityList").innerHTML = opportunities.map((item) => `
+          <article class="record">
+            <div class="record-top">
+              <div>
+                <div class="record-title"><span class="badge article">${escapeHtml(item.topic)}</span><h3>${escapeHtml(item.title)}</h3></div>
+                <p class="subtle">${escapeHtml(item.reason)}</p>
+              </div>
+              <div class="opportunity-score">${item.score}</div>
+            </div>
+            <div class="meta">
+              <span>素材依据：${escapeHtml(compactText(item.materialHint, 48))}</span>
+              <span>关联热点：${escapeHtml(item.topic)}</span>
+              <span>当前策略：${escapeHtml(strategy?.name || "默认策略")}</span>
+            </div>
+            <div class="toolbar">
+              <button class="btn primary" type="button" data-start-opportunity="${item.id}">开始创作</button>
+              <button class="btn" type="button" data-view-hotspot="${item.hotId}">查看热点依据</button>
+            </div>
+          </article>
+        `).join("") || `<p class="subtle">暂无推荐角度，请先添加内容策略或热点。</p>`;
+        document.querySelector("#homeStrategyBrief").innerHTML = strategy ? `
+          <div class="strategy-brief">
+            <div class="brief-row"><strong>所属行业</strong><span>${escapeHtml(strategy.industry || "未填写")}</span></div>
+            <div class="brief-row"><strong>目标人群</strong><span>${escapeHtml(strategy.audience || "未填写")}</span></div>
+            <div class="brief-row"><strong>商业目标</strong><span>${escapeHtml(strategy.businessGoal || "未填写")}</span></div>
+            <div class="brief-row"><strong>核心痛点</strong><span>${escapeHtml(strategy.painPoints || "未填写")}</span></div>
+            <div class="brief-row"><strong>建议切入角度</strong><span>${escapeHtml(strategy.angles || "未填写")}</span></div>
+            <div class="brief-row"><strong>语气与风格</strong><span>${escapeHtml(strategy.tone || "未填写")}</span></div>
+          </div>
+        ` : `<p class="subtle">暂无内容策略，请先新建策略。</p>`;
+      }
+
+      function renderStrategies() {
+        if (!document.querySelector("#strategyList")) return;
+        const query = document.querySelector("#strategySearch")?.value.trim().toLowerCase() || "";
+        const status = document.querySelector("#strategyStatusFilter")?.value || state.strategyFilter || "all";
+        state.strategyFilter = status;
+        const filtered = (state.strategies || []).filter((strategy) => {
+          const text = [strategy.name, strategy.industry, strategy.description, strategy.audience, strategy.businessGoal, strategy.painPoints, strategy.angles, strategy.tone].join(" ").toLowerCase();
+          return (!query || text.includes(query)) && (status === "all" || strategy.status === status);
+        });
+        const pageData = paginate(filtered, state.strategyPage);
+        state.strategyPage = pageData.page;
+        const strategyList = document.querySelector("#strategyList");
+        strategyList.classList.toggle("view-list", state.strategyView === "list");
+        strategyList.classList.toggle("view-grid", state.strategyView === "grid");
+        strategyList.innerHTML = pageData.items.map((strategy) => `
+          <article class="record ${strategy.id === state.selectedStrategyId ? "selected" : ""}">
+            <div class="record-top">
+              <div>
+                <div class="record-title"><span class="badge ${strategy.status === "active" ? "article" : ""}">${configStatusName(strategy.status)}</span><h3>${escapeHtml(strategy.name)}</h3></div>
+                <p class="subtle">${escapeHtml(strategy.description || "暂无策略说明")}</p>
+              </div>
+            </div>
+            <div class="meta">
+              <span>行业：${escapeHtml(strategy.industry || "未填写")}</span>
+              <span>目标人群：${escapeHtml(compactText(strategy.audience || "未填写"))}</span>
+              <span>商业目标：${escapeHtml(compactText(strategy.businessGoal || "未填写"))}</span>
+              <span>建议切入：${escapeHtml(compactText(strategy.angles || "未填写"))}</span>
+              <span>语气：${escapeHtml(compactText(strategy.tone || "未填写"))}</span>
+            </div>
+            <div class="toolbar">
+              <button class="btn primary" type="button" data-select-strategy="${strategy.id}">设为当前</button>
+              <button class="btn" type="button" data-open-strategy-editor="${strategy.id}">编辑</button>
+              <button class="btn" type="button" data-toggle-strategy="${strategy.id}">${strategy.status === "active" ? "停用" : "启用"}</button>
+              <button class="btn warn" type="button" data-delete-strategy="${strategy.id}">删除</button>
+            </div>
+          </article>
+        `).join("") || `<p class="subtle">暂无匹配内容策略。</p>`;
+        renderPager("#strategyPager", pageData.page, pageData.totalPages, "strategyPage");
+      }
+
+      let editingStrategyId = null;
+
+      function openStrategyEditor(strategyId) {
+        editingStrategyId = strategyId || null;
+        const strategy = strategyId ? state.strategies.find((item) => item.id === strategyId) : null;
+        document.querySelector("#strategyEditorTitle").textContent = strategy ? "编辑内容策略" : "新建内容策略";
+        document.querySelector("#editStrategyName").value = strategy?.name || "";
+        document.querySelector("#editStrategyIndustry").value = strategy?.industry || "通用";
+        document.querySelector("#editStrategyDescription").value = strategy?.description || "";
+        document.querySelector("#editStrategyAudience").value = strategy?.audience || "";
+        document.querySelector("#editStrategyBusinessGoal").value = strategy?.businessGoal || "";
+        document.querySelector("#editStrategyPainPoints").value = strategy?.painPoints || "";
+        document.querySelector("#editStrategyAngles").value = strategy?.angles || "";
+        document.querySelector("#editStrategyTone").value = strategy?.tone || "";
+        document.querySelector("#editStrategyStatus").value = strategy?.status || "active";
+        document.querySelector("#strategyEditorBackdrop").classList.add("show");
+        document.querySelector("#strategyEditorBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      function closeStrategyEditor() {
+        editingStrategyId = null;
+        document.querySelector("#strategyEditorBackdrop").classList.remove("show");
+        document.querySelector("#strategyEditorBackdrop").setAttribute("aria-hidden", "true");
+      }
+
+      function saveStrategyFromEditor() {
+        const name = document.querySelector("#editStrategyName").value.trim();
+        const industry = document.querySelector("#editStrategyIndustry").value.trim();
+        const audience = document.querySelector("#editStrategyAudience").value.trim();
+        if (!name || !industry || !audience) {
+          showToast("策略名称、所属行业和目标人群为必填项。");
+          return;
+        }
+        const existing = editingStrategyId ? state.strategies.find((item) => item.id === editingStrategyId) : null;
+        const payload = {
+          id: existing?.id || `strategy-${Date.now()}`,
+          name,
+          industry,
+          status: document.querySelector("#editStrategyStatus").value,
+          description: document.querySelector("#editStrategyDescription").value.trim(),
+          audience,
+          businessGoal: document.querySelector("#editStrategyBusinessGoal").value.trim(),
+          painPoints: document.querySelector("#editStrategyPainPoints").value.trim(),
+          angles: document.querySelector("#editStrategyAngles").value.trim(),
+          tone: document.querySelector("#editStrategyTone").value.trim()
+        };
+        if (existing) Object.assign(existing, payload);
+        else {
+          state.strategies.unshift(payload);
+          state.selectedStrategyId = payload.id;
+          state.strategyPage = 1;
+        }
+        persist();
+        closeStrategyEditor();
+        render();
+        showToast("内容策略已保存。");
+      }
+
+      function startOpportunity(opportunityId) {
+        const opportunity = buildOpportunities().find((item) => item.id === opportunityId);
+        if (!opportunity) return;
+        const article = {
+          id: `art-${Date.now()}`,
+          status: "idea",
+          title: opportunity.suggestedTitle,
+          summary: opportunity.reason,
+          body: opportunity.bodySeed,
+          tags: [opportunity.topic, "AI 推荐"],
+          materialIds: [],
+          styleId: state.selectedStyleId,
+          nextAction: "根据推荐角度补充素材并扩写正文",
+          updatedAt: "刚刚"
+        };
+        state.articles.unshift(article);
+        syncWorkbenchFromArticle(article);
+        persist();
+        render();
+        switchView("workbench");
+        showToast("已根据推荐角度创建文章并打开工作台。");
+      }
+      const pageSize = 5;
+
+      function paginate(list, page) {
+        const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+        const safePage = Math.min(Math.max(1, page || 1), totalPages);
+        return {
+          totalPages,
+          page: safePage,
+          items: list.slice((safePage - 1) * pageSize, safePage * pageSize)
+        };
+      }
+
+      function renderPager(targetSelector, page, totalPages, pageKey) {
+        const target = document.querySelector(targetSelector);
+        if (!target) return;
+        target.innerHTML = `
+          <button class="btn" type="button" data-page-key="${pageKey}" data-page-dir="prev" ${page <= 1 ? "disabled" : ""}>上一页</button>
+          <span class="badge">${page} / ${totalPages}</span>
+          <button class="btn" type="button" data-page-key="${pageKey}" data-page-dir="next" ${page >= totalPages ? "disabled" : ""}>下一页</button>
+        `;
+      }
+      function renderArticleStats() {
+        const statuses = ["idea", "ready_to_draft", "draft", "completed", "archived"];
+        document.querySelector("#articleStats").innerHTML = statuses.map((status) => {
+          const count = state.articles.filter((item) => item.status === status).length;
+          return `<div class="stat-card"><strong>${count}</strong><span>${articleStatusName(status)}</span></div>`;
+        }).join("");
+      }
+
+      function renderArticleStatusTabs() {
+        const tabs = [["all", "全部"], ["idea", "灵感"], ["ready_to_draft", "待起稿"], ["draft", "草稿"], ["completed", "已完成"], ["archived", "已归档"]];
+        document.querySelector("#articleStatusTabs").innerHTML = tabs.map(([value, label]) => `
+          <button class="status-tab ${state.articleFilter === value ? "active" : ""}" type="button" data-article-filter="${value}">${label}</button>
+        `).join("");
+      }
+
+      function renderArticles() {
+        if (!document.querySelector("#articleList")) return;
+        renderArticleStats();
+        renderArticleStatusTabs();
+        const query = document.querySelector("#articleSearch")?.value.trim().toLowerCase() || "";
+        const selectValue = document.querySelector("#articleStatusFilter")?.value || state.articleFilter || "all";
+        const activeFilter = state.articleFilter === "all" ? selectValue : state.articleFilter;
+        const filtered = state.articles.filter((article) => {
+          const text = [article.title, article.summary, article.body, articleTagsText(article), article.nextAction].join(" ").toLowerCase();
+          const matchQuery = !query || text.includes(query);
+          const matchStatus = activeFilter === "all" || article.status === activeFilter;
+          return matchQuery && matchStatus;
+        });
+        const pageData = paginate(filtered, state.articlePage);
+        state.articlePage = pageData.page;
+        const articleList = document.querySelector("#articleList");
+        articleList.classList.toggle("view-list", state.articleView === "list");
+        articleList.classList.toggle("view-grid", state.articleView === "grid");
+        articleList.innerHTML = pageData.items.length ? pageData.items.map((article) => `
+          <article class="record ${article.id === state.selectedArticleId ? "selected" : ""}">
+            <div class="record-top">
+              <div>
+                <div class="record-title">${renderBadge("article")}<h3>${escapeHtml(article.title || "未命名文章")}</h3></div>
+                <p class="subtle">${escapeHtml(article.summary || "暂无摘要")}</p>
+              </div>
+              <span class="badge">${articleStatusName(article.status)}</span>
+            </div>
+            <div class="meta"><span>标签：${escapeHtml(articleTagsText(article))}</span><span>引用素材：${(article.materialIds || []).length}</span><span>更新：${escapeHtml(article.updatedAt || "刚刚")}</span></div>
+            <div class="toolbar">
+              <button class="btn primary" type="button" data-open-article="${article.id}">详情 / 编辑</button>
+              <button class="btn" type="button" data-archive-article="${article.id}">${article.status === "archived" ? "恢复" : "归档"}</button><button class="btn warn" type="button" data-delete-article="${article.id}">删除</button>
+            </div>
+          </article>
+        `).join("") : `<p class="subtle">暂无匹配文章。</p>`;
+        renderPager("#articlePager", pageData.page, pageData.totalPages, "articlePage");
+      }
+      function stylePrompt(style) {
+        return style.prompt || style.structure || "";
+      }
+
+      function styleDescription(style) {
+        return style.description || style.tone || "";
+      }
+
+      function styleStatusName(status) {
+        return { active: "启用", disabled: "停用", draft: "草稿", archived: "归档" }[status] || status || "草稿";
+      }
+
+      function renderStyles() {
+        if (!document.querySelector("#styleList")) return;
+        const query = document.querySelector("#styleSearch")?.value.trim().toLowerCase() || "";
+        const filtered = state.styles.filter((style) => !query || [style.name, styleDescription(style), stylePrompt(style)].join(" ").toLowerCase().includes(query));
+        const pageData = paginate(filtered, state.stylePage);
+        state.stylePage = pageData.page;
+        const styleList = document.querySelector("#styleList");
+        styleList.classList.toggle("view-list", state.styleView === "list");
+        styleList.classList.toggle("view-grid", state.styleView === "grid");
+        styleList.innerHTML = pageData.items.map((style) => `
+          <article class="record ${style.id === state.selectedStyleId ? "selected" : ""}">
+            <div class="record-top">
+              <div>
+                <div class="record-title"><span class="badge ${style.status === "active" ? "article" : ""}">${styleStatusName(style.status)}</span><h3>${escapeHtml(style.name)}</h3></div>
+                <p class="subtle">${escapeHtml(styleDescription(style) || "暂无描述")}</p>
+              </div>
+            </div>
+            <div class="meta">
+              <span>提示词：${escapeHtml(compactText(stylePrompt(style) || "暂无提示词", 56))}</span>
+            </div>
+            <div class="toolbar">
+              <button class="btn primary" type="button" data-open-style-editor="${style.id}">编辑</button>
+              <button class="btn" type="button" data-toggle-style="${style.id}">${style.status === "active" ? "停用" : "启用"}</button><button class="btn warn" type="button" data-delete-style="${style.id}">删除</button>
+            </div>
+          </article>
+        `).join("") || `<p class="subtle">暂无匹配风格。</p>`;
+        renderPager("#stylePager", pageData.page, pageData.totalPages, "stylePage");
+      }
+
+      let editingStyleId = null;
+
+      function openStyleEditor(styleId) {
+        editingStyleId = styleId || null;
+        const style = styleId ? state.styles.find((item) => item.id === styleId) : null;
+        document.querySelector("#styleEditorTitle").textContent = style ? "编辑风格" : "新建风格";
+        document.querySelector("#editStyleName").value = style?.name || "";
+        document.querySelector("#editStyleDescription").value = styleDescription(style || {}) || "";
+        document.querySelector("#editStylePrompt").value = stylePrompt(style || {}) || "";
+        document.querySelector("#styleEditorBackdrop").classList.add("show");
+        document.querySelector("#styleEditorBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      function closeStyleEditor() {
+        editingStyleId = null;
+        document.querySelector("#styleEditorBackdrop").classList.remove("show");
+        document.querySelector("#styleEditorBackdrop").setAttribute("aria-hidden", "true");
+      }
+
+      function saveStyleFromEditor() {
+        const name = document.querySelector("#editStyleName").value.trim();
+        const description = document.querySelector("#editStyleDescription").value.trim();
+        const prompt = document.querySelector("#editStylePrompt").value.trim();
+        if (!name) {
+          showToast("风格名称为必填项。");
+          return;
+        }
+        if (!prompt) {
+          showToast("风格提示词为必填项。");
+          return;
+        }
+        const existing = editingStyleId ? state.styles.find((item) => item.id === editingStyleId) : null;
+        const payload = {
+          id: existing?.id || `style-${Date.now()}`,
+          name,
+          description,
+          prompt,
+          status: existing?.status || "draft"
+        };
+        if (existing) {
+          Object.assign(existing, payload);
+        } else {
+          state.styles.unshift(payload);
+          state.selectedStyleId = payload.id;
+          state.stylePage = 1;
+        }
+        persist();
+        closeStyleEditor();
+        renderStyles();
+        showToast("风格已保存。");
+      }
+
+      function configStatusName(status) {
+        return { active: "启用", disabled: "停用" }[status] || status || "停用";
+      }
+
+      function sourceTypeName(type) {
+        return { media: "媒体网站", blog: "博客 / 专栏", social: "社交平台", rss: "RSS", manual: "人工录入" }[type] || type || "未分类";
+      }
+
+      function maskApiKey(value) {
+        if (!value) return "未填写";
+        if (value.length <= 8) return "••••";
+        return `${value.slice(0, 4)}••••${value.slice(-4)}`;
+      }
+
+      function renderSources() {
+        if (!document.querySelector("#sourceList")) return;
+        const query = document.querySelector("#sourceSearch")?.value.trim().toLowerCase() || "";
+        const status = document.querySelector("#sourceStatusFilter")?.value || state.sourceFilter || "all";
+        state.sourceFilter = status;
+        const filtered = (state.sources || []).filter((source) => {
+          const matchQuery = !query || [source.name, source.type, source.url, source.reliability, source.description].join(" ").toLowerCase().includes(query);
+          const matchStatus = status === "all" || source.status === status;
+          return matchQuery && matchStatus;
+        });
+        const pageData = paginate(filtered, state.sourcePage);
+        state.sourcePage = pageData.page;
+        const sourceList = document.querySelector("#sourceList");
+        sourceList.classList.toggle("view-list", state.sourceView === "list");
+        sourceList.classList.toggle("view-grid", state.sourceView === "grid");
+        sourceList.innerHTML = pageData.items.map((source) => `
+          <article class="record ${source.id === state.selectedSourceId ? "selected" : ""}">
+            <div class="record-top">
+              <div>
+                <div class="record-title"><span class="badge ${source.status === "active" ? "article" : ""}">${configStatusName(source.status)}</span><h3>${escapeHtml(source.name)}</h3></div>
+                <p class="subtle">${escapeHtml(source.description || "暂无说明")}</p>
+              </div>
+            </div>
+            <div class="meta"><span>类型：${sourceTypeName(source.type)}</span><span>可信度：${escapeHtml(source.reliability || "未填写")}</span><span>地址：${escapeHtml(source.url || "未填写")}</span></div>
+            <div class="toolbar">
+              <button class="btn primary" type="button" data-open-source-editor="${source.id}">编辑</button>
+              <button class="btn" type="button" data-toggle-source="${source.id}">${source.status === "active" ? "停用" : "启用"}</button>
+              <button class="btn warn" type="button" data-delete-source="${source.id}">删除</button>
+            </div>
+          </article>
+        `).join("") || `<p class="subtle">暂无匹配信源。</p>`;
+        renderPager("#sourcePager", pageData.page, pageData.totalPages, "sourcePage");
+      }
+
+      function renderModels() {
+        if (!document.querySelector("#modelList")) return;
+        const query = document.querySelector("#modelSearch")?.value.trim().toLowerCase() || "";
+        const status = document.querySelector("#modelStatusFilter")?.value || state.modelFilter || "all";
+        state.modelFilter = status;
+        const filtered = (state.models || []).filter((model) => {
+          const matchQuery = !query || [model.protocol, model.name, model.modelId, model.baseUrl, model.purpose, model.description].join(" ").toLowerCase().includes(query);
+          const matchStatus = status === "all" || model.status === status;
+          return matchQuery && matchStatus;
+        });
+        const pageData = paginate(filtered, state.modelPage);
+        state.modelPage = pageData.page;
+        const modelList = document.querySelector("#modelList");
+        modelList.classList.toggle("view-list", state.modelView === "list");
+        modelList.classList.toggle("view-grid", state.modelView === "grid");
+        modelList.innerHTML = pageData.items.map((model) => `
+          <article class="record ${model.id === state.selectedModelId ? "selected" : ""}">
+            <div class="record-top">
+              <div>
+                <div class="record-title"><span class="badge ${model.status === "active" ? "article" : ""}">${configStatusName(model.status)}</span><h3>${escapeHtml(model.name)}</h3></div>
+                <p class="subtle">${escapeHtml(model.description || model.purpose || "暂无说明")}</p>
+              </div>
+            </div>
+            <div class="meta">
+              <span>协议：${escapeHtml(model.protocol || "未填写")}</span>
+              <span>模型 ID：${escapeHtml(model.modelId || "未填写")}</span>
+              <span>API Key：${maskApiKey(model.apiKey)}</span>
+              <span>baseUrl：${escapeHtml(model.baseUrl || "未填写")}</span>
+              <span>用途：${escapeHtml(model.purpose || "未填写")}</span>
+            </div>
+            <div class="toolbar">
+              <button class="btn primary" type="button" data-open-model-editor="${model.id}">编辑</button>
+              <button class="btn" type="button" data-toggle-model="${model.id}">${model.status === "active" ? "停用" : "启用"}</button>
+              <button class="btn warn" type="button" data-delete-model="${model.id}">删除</button>
+            </div>
+          </article>
+        `).join("") || `<p class="subtle">暂无匹配模型。</p>`;
+        renderPager("#modelPager", pageData.page, pageData.totalPages, "modelPage");
+      }
+
+      let editingSourceId = null;
+      let editingModelId = null;
+
+      function openSourceEditor(sourceId) {
+        editingSourceId = sourceId || null;
+        const source = sourceId ? state.sources.find((item) => item.id === sourceId) : null;
+        document.querySelector("#sourceEditorTitle").textContent = source ? "编辑信源" : "新建信源";
+        document.querySelector("#editSourceName").value = source?.name || "";
+        document.querySelector("#editSourceStatus").value = source?.status || "active";
+        document.querySelector("#editSourceType").value = source?.type || "media";
+        document.querySelector("#editSourceUrl").value = source?.url || "";
+        document.querySelector("#editSourceReliability").value = source?.reliability || "";
+        document.querySelector("#editSourceDescription").value = source?.description || "";
+        document.querySelector("#sourceEditorBackdrop").classList.add("show");
+        document.querySelector("#sourceEditorBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      function closeSourceEditor() {
+        editingSourceId = null;
+        document.querySelector("#sourceEditorBackdrop").classList.remove("show");
+        document.querySelector("#sourceEditorBackdrop").setAttribute("aria-hidden", "true");
+      }
+
+      function saveSourceFromEditor() {
+        const name = document.querySelector("#editSourceName").value.trim();
+        if (!name) {
+          showToast("信源名称为必填项。");
+          return;
+        }
+        const existing = editingSourceId ? state.sources.find((item) => item.id === editingSourceId) : null;
+        const payload = {
+          id: existing?.id || `source-${Date.now()}`,
+          name,
+          status: document.querySelector("#editSourceStatus").value,
+          type: document.querySelector("#editSourceType").value,
+          url: document.querySelector("#editSourceUrl").value.trim(),
+          reliability: document.querySelector("#editSourceReliability").value.trim(),
+          description: document.querySelector("#editSourceDescription").value.trim()
+        };
+        if (existing) Object.assign(existing, payload);
+        else {
+          state.sources.unshift(payload);
+          state.selectedSourceId = payload.id;
+          state.sourcePage = 1;
+        }
+        persist();
+        closeSourceEditor();
+        renderSources();
+        updateCounts();
+        showToast("信源已保存。");
+      }
+
+      function openModelEditor(modelId) {
+        editingModelId = modelId || null;
+        const model = modelId ? state.models.find((item) => item.id === modelId) : null;
+        document.querySelector("#modelEditorTitle").textContent = model ? "编辑模型" : "新建模型";
+        document.querySelector("#editModelProtocol").value = model?.protocol || "openai-compatible";
+        document.querySelector("#editModelStatus").value = model?.status || "active";
+        document.querySelector("#editModelName").value = model?.name || "";
+        document.querySelector("#editModelId").value = model?.modelId || "";
+        document.querySelector("#editModelBaseUrl").value = model?.baseUrl || "";
+        document.querySelector("#editModelApiKey").value = model?.apiKey || "";
+        document.querySelector("#editModelPurpose").value = model?.purpose || "";
+        document.querySelector("#editModelDescription").value = model?.description || "";
+        document.querySelector("#modelEditorBackdrop").classList.add("show");
+        document.querySelector("#modelEditorBackdrop").setAttribute("aria-hidden", "false");
+      }
+
+      function closeModelEditor() {
+        editingModelId = null;
+        document.querySelector("#modelEditorBackdrop").classList.remove("show");
+        document.querySelector("#modelEditorBackdrop").setAttribute("aria-hidden", "true");
+      }
+
+      function saveModelFromEditor() {
+        const name = document.querySelector("#editModelName").value.trim();
+        const modelId = document.querySelector("#editModelId").value.trim();
+        const baseUrl = document.querySelector("#editModelBaseUrl").value.trim();
+        const apiKey = document.querySelector("#editModelApiKey").value.trim();
+        if (!name || !modelId || !baseUrl || !apiKey) {
+          showToast("模型名称、模型 ID、baseUrl 和 API key 都是必填项。");
+          return;
+        }
+        const existing = editingModelId ? state.models.find((item) => item.id === editingModelId) : null;
+        const payload = {
+          id: existing?.id || `model-${Date.now()}`,
+          protocol: document.querySelector("#editModelProtocol").value,
+          name,
+          modelId,
+          baseUrl,
+          apiKey,
+          status: document.querySelector("#editModelStatus").value,
+          purpose: document.querySelector("#editModelPurpose").value.trim(),
+          description: document.querySelector("#editModelDescription").value.trim()
+        };
+        if (existing) Object.assign(existing, payload);
+        else {
+          state.models.unshift(payload);
+          state.selectedModelId = payload.id;
+          state.modelPage = 1;
+        }
+        persist();
+        closeModelEditor();
+        renderModels();
+        updateCounts();
+        showToast("模型已保存。");
+      }
+      function render() {
+        renderHome();
+        renderRadar();
+        renderMaterials();
+        renderWorkbench();
+        renderArticles();
+        renderStrategies();
+        renderStyles();
+        renderSources();
+        renderModels();
+        document.querySelectorAll(`[data-view-mode="radar"]`).forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === state.radarView));
+        document.querySelectorAll(`[data-view-mode="materials"]`).forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === state.materialView));
+        document.querySelectorAll(`[data-view-mode="articles"]`).forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === state.articleView));
+        document.querySelectorAll(`[data-view-mode="strategies"]`).forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === state.strategyView));
+        document.querySelectorAll(`[data-view-mode="styles"]`).forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === state.styleView));
+        document.querySelectorAll(`[data-view-mode="sources"]`).forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === state.sourceView));
+        document.querySelectorAll(`[data-view-mode="models"]`).forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === state.modelView));
+        updateCounts();
+      }
+
+      document.querySelectorAll(".nav-btn").forEach((button) => {
+        button.addEventListener("click", () => {
+          state.coverPickingFromWorkbench = false;
+          persist();
+          switchView(button.dataset.view);
+        });
+      });
+
+      document.querySelector("#radarSearch").addEventListener("input", renderRadar);
+      document.querySelector("#materialSearch").addEventListener("input", () => { state.materialPage = 1; renderMaterials(); });
+      document.querySelector("#materialType").addEventListener("change", () => { state.materialPage = 1; renderMaterials(); });
+      document.querySelector("#articleSearch").addEventListener("input", () => { state.articlePage = 1; renderArticles(); });
+      document.querySelector("#articleStatusFilter").addEventListener("change", (event) => {
+        state.articleFilter = event.target.value;
+        state.articlePage = 1;
+        persist();
+        renderArticles();
+      });
+      document.querySelector("#createArticle").addEventListener("click", () => {
+        const article = {
+          id: `art-${Date.now()}`,
+          status: "idea",
+          title: "未命名文章",
+          summary: "新建文章，可先保存为灵感，再补素材或生成初稿。",
+          body: "",
+          tags: [],
+          materialIds: [],
+          styleId: state.selectedStyleId,
+          nextAction: "填写标题、标签或引用素材",
+          updatedAt: "刚刚"
+        };
+        state.articles.unshift(article);
+        syncWorkbenchFromArticle(article);
+        render();
+        switchView("workbench");
+        showToast("已新建文章并打开工作台。");
+      });
+      document.querySelector("#refreshOpportunities").addEventListener("click", () => { renderHome(); showToast("已根据当前策略和热点刷新推荐。"); });
+      document.querySelector("#strategySearch").addEventListener("input", () => { state.strategyPage = 1; renderStrategies(); });
+      document.querySelector("#strategyStatusFilter").addEventListener("change", (event) => { state.strategyFilter = event.target.value; state.strategyPage = 1; persist(); renderStrategies(); });
+      document.querySelector("#createStrategy").addEventListener("click", () => openStrategyEditor());
+      document.querySelector("#saveStrategy").addEventListener("click", saveStrategyFromEditor);
+      document.querySelector("#closeStrategyEditor").addEventListener("click", closeStrategyEditor);
+      document.querySelector("#cancelStrategyEditor").addEventListener("click", closeStrategyEditor);
+      document.querySelector("#styleSearch").addEventListener("input", () => { state.stylePage = 1; renderStyles(); });
+      document.querySelector("#createStyle").addEventListener("click", () => openStyleEditor());
+      document.querySelector("#saveStyle").addEventListener("click", saveStyleFromEditor);
+      document.querySelector("#closeStyleEditor").addEventListener("click", closeStyleEditor);
+      document.querySelector("#cancelStyleEditor").addEventListener("click", closeStyleEditor);
+      document.querySelector("#sourceSearch").addEventListener("input", () => { state.sourcePage = 1; renderSources(); });
+      document.querySelector("#sourceStatusFilter").addEventListener("change", (event) => { state.sourceFilter = event.target.value; state.sourcePage = 1; persist(); renderSources(); });
+      document.querySelector("#createSource").addEventListener("click", () => openSourceEditor());
+      document.querySelector("#saveSource").addEventListener("click", saveSourceFromEditor);
+      document.querySelector("#closeSourceEditor").addEventListener("click", closeSourceEditor);
+      document.querySelector("#cancelSourceEditor").addEventListener("click", closeSourceEditor);
+      document.querySelector("#modelSearch").addEventListener("input", () => { state.modelPage = 1; renderModels(); });
+      document.querySelector("#modelStatusFilter").addEventListener("change", (event) => { state.modelFilter = event.target.value; state.modelPage = 1; persist(); renderModels(); });
+      document.querySelector("#createModel").addEventListener("click", () => openModelEditor());
+      document.querySelector("#saveModel").addEventListener("click", saveModelFromEditor);
+      document.querySelector("#closeModelEditor").addEventListener("click", closeModelEditor);
+      document.querySelector("#cancelModelEditor").addEventListener("click", closeModelEditor);
+      document.querySelectorAll("[data-view-mode]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const target = button.dataset.viewMode;
+          const mode = button.dataset.mode;
+          if (target === "radar") state.radarView = mode;
+          if (target === "materials") {
+            state.materialView = mode;
+            state.materialPage = 1;
+          }
+          if (target === "articles") state.articleView = mode;
+          if (target === "strategies") {
+            state.strategyView = mode;
+            state.strategyPage = 1;
+          }
+          if (target === "styles") state.styleView = mode;
+          if (target === "sources") {
+            state.sourceView = mode;
+            state.sourcePage = 1;
+          }
+          if (target === "models") {
+            state.modelView = mode;
+            state.modelPage = 1;
+          }
+          document.querySelectorAll(`[data-view-mode="${target}"]`).forEach((btn) => btn.classList.toggle("active", btn.dataset.mode === mode));
+          persist();
+          render();
+        });
+      });
+      document.querySelector("#createFromRadar").addEventListener("click", convertRadarToMaterials);
+      document.querySelector("#citeRadarToWorkbench").addEventListener("click", citeRadarToWorkbench);
+      document.querySelector("#closeHotspotDetail").addEventListener("click", closeHotspotDetail);
+      document.querySelector("#openMaterialPicker").addEventListener("click", () => { state.coverPickingFromWorkbench = false; persist(); switchView("materials"); });
+      document.querySelector("#addManualMaterial").addEventListener("click", addManualMaterial);
+      document.querySelector("#generateArticle").addEventListener("click", generateArticle);
+      document.querySelector("#closeMaterialEditor").addEventListener("click", closeMaterialEditor);
+      document.querySelector("#cancelMaterialEditor").addEventListener("click", closeMaterialEditor);
+      document.querySelector("#saveMaterialEditor").addEventListener("click", saveMaterialEditor);
+      document.querySelector("#editMaterialKeywordField").addEventListener("click", () => document.querySelector("#editMaterialKeywordInput").focus());
+      document.querySelector("#confirmMaterialKeyword").addEventListener("click", confirmMaterialKeywordInput);
+      document.querySelector("#editMaterialKeywordInput").addEventListener("keydown", (event) => {
+        if (!["Enter", ","].includes(event.key) && event.key !== "，") return;
+        event.preventDefault();
+        confirmMaterialKeywordInput();
+      });
+      document.querySelector("#editMediaPackFiles").addEventListener("change", (event) => {
+        const files = Array.from(event.target.files || []);
+        if (!files.length) return;
+        editingMediaFiles = [];
+        let remaining = files.length;
+        files.forEach((file) => {
+          const kind = file.type.startsWith("image/") ? "image" : "video";
+          const reader = new FileReader();
+          reader.onload = () => {
+            editingMediaFiles.push({ name: file.name, type: file.type, kind, source: "local", preview: reader.result });
+            remaining -= 1;
+            if (remaining === 0) {
+              document.querySelector("#editMaterialMediaHint").textContent = `已选择 ${editingMediaFiles.length} 个媒体文件。`;
+              renderEditMediaPreview();
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+      });
+      document.querySelector("#closeMaterialDetail").addEventListener("click", closeMaterialDetail);
+      document.querySelector("#closeMediaPicker").addEventListener("click", closeMediaPicker);
+      document.querySelector("#cancelMediaPicker").addEventListener("click", closeMediaPicker);
+      document.querySelector("#confirmMediaPicker").addEventListener("click", confirmMediaPicker);
+      document.querySelector("#openCoverUpload").addEventListener("click", (event) => {
+        event.stopPropagation();
+        document.querySelector("#coverUploadOptions").classList.toggle("show");
+      });
+      document.querySelector("#triggerLocalImage").addEventListener("click", () => {
+        if (!canAddCoverImages()) return;
+        state.coverPickingFromWorkbench = false;
+        persist();
+        document.querySelector("#localImageInput").click();
+      });
+      document.querySelector("#chooseImageFromMaterials").addEventListener("click", chooseImageFromMaterials);
+      document.querySelector("#localImageInput").addEventListener("change", (event) => {
+        const files = Array.from(event.target.files || []);
+        if (!files.length || !canAddCoverImages(files.length)) return;
+        let remaining = files.length;
+        files.forEach((file) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            state.article.images = [...(state.article.images || []), { name: file.name, source: "local", preview: reader.result }];
+            remaining -= 1;
+            if (remaining === 0) {
+              persist();
+              renderWorkbench();
+              closeCoverUploadOptions();
+              showToast("已添加本地封面图片。");
+              event.target.value = "";
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+      });
+      document.querySelector("#tagField").addEventListener("click", () => document.querySelector("#tagInput").focus());
+      document.querySelector("#confirmTag").addEventListener("click", confirmTagInput);
+      document.querySelector("#tagInput").addEventListener("keydown", (event) => {
+        if (!["Enter", ","].includes(event.key) && event.key !== "，") return;
+        event.preventDefault();
+        confirmTagInput();
+      });
+      document.querySelector("#saveDraft").addEventListener("click", () => {
+        saveArticleFromInputs();
+        showToast("草稿已保存。");
+        render();
+      });
+      document.querySelector("#completeArticle").addEventListener("click", () => {
+        saveArticleFromInputs();
+        if (!state.article.body) {
+          showToast("正文为空，不能标记已完成。");
+          return;
+        }
+        state.article.status = "completed";
+        syncSelectedArticleFromWorkbench();
+        persist();
+        render();
+        showToast("文章已标记为完成。");
+      });
+
+      ["#articleTitle", "#articleBody"].forEach((selector) => {
+        document.querySelector(selector).addEventListener("input", () => {
+          saveArticleFromInputs();
+          document.querySelector("#articleStatus").textContent = `状态：${statusName(state.article.status)} · 引用素材 ${state.article.selectedMaterialIds.length} 条 · 封面 ${(state.article.images || []).length} 张`;
+        });
+      });
+
+      document.addEventListener("click", (event) => {
+        const articleFilter = event.target.dataset.articleFilter;
+        if (articleFilter) {
+          state.articleFilter = articleFilter;
+          state.articlePage = 1;
+          document.querySelector("#articleStatusFilter").value = articleFilter;
+          persist();
+          renderArticles();
+        }
+
+
+        const openArticleId = event.target.dataset.openArticle;
+        if (openArticleId) {
+          const article = state.articles.find((item) => item.id === openArticleId);
+          if (article) {
+            syncWorkbenchFromArticle(article);
+            switchView("workbench");
+            showToast("已打开文章到创作工作台。");
+          }
+        }
+
+        const archiveArticleId = event.target.dataset.archiveArticle;
+        if (archiveArticleId) {
+          const article = state.articles.find((item) => item.id === archiveArticleId);
+          if (article) {
+            if (article.status === "archived") {
+              article.status = article.archivedFromStatus || "draft";
+            } else {
+              article.archivedFromStatus = article.status;
+              article.status = "archived";
+            }
+            if (article.id === state.selectedArticleId) syncWorkbenchFromArticle(article);
+            persist();
+            renderArticles();
+            showToast(article.status === "archived" ? "文章已归档。" : "文章已恢复。");
+          }
+        }
+
+        const pageKey = event.target.dataset.pageKey;
+        if (pageKey) {
+          const direction = event.target.dataset.pageDir === "next" ? 1 : -1;
+          state[pageKey] = Math.max(1, (state[pageKey] || 1) + direction);
+          persist();
+          if (pageKey === "materialPage") renderMaterials();
+          if (pageKey === "articlePage") renderArticles();
+          if (pageKey === "strategyPage") renderStrategies();
+          if (pageKey === "stylePage") renderStyles();
+          if (pageKey === "sourcePage") renderSources();
+          if (pageKey === "modelPage") renderModels();
+        }
+
+
+        const jumpView = event.target.dataset.jumpView;
+        if (jumpView) {
+          switchView(jumpView);
+        }
+
+        const startOpportunityId = event.target.dataset.startOpportunity;
+        if (startOpportunityId) {
+          startOpportunity(startOpportunityId);
+        }
+
+        const openHotspotDetailId = event.target.dataset.openHotspotDetail;
+        if (openHotspotDetailId) {
+          openHotspotDetail(openHotspotDetailId);
+        }
+
+        const viewHotspotId = event.target.dataset.viewHotspot;
+        if (viewHotspotId) {
+          state.radarSelected = [viewHotspotId];
+          persist();
+          switchView("radar");
+          renderRadar();
+          openHotspotDetail(viewHotspotId);
+        }
+
+        const selectStrategyId = event.target.dataset.selectStrategy;
+        if (selectStrategyId) {
+          state.selectedStrategyId = selectStrategyId;
+          persist();
+          render();
+          showToast("已设为当前内容策略。首页推荐会使用该策略。");
+        }
+
+        const openStrategyEditorId = event.target.dataset.openStrategyEditor;
+        if (openStrategyEditorId) {
+          state.selectedStrategyId = openStrategyEditorId;
+          persist();
+          openStrategyEditor(openStrategyEditorId);
+        }
+
+        const toggleStrategyId = event.target.dataset.toggleStrategy;
+        if (toggleStrategyId) {
+          const strategy = state.strategies.find((item) => item.id === toggleStrategyId);
+          if (strategy) {
+            strategy.status = strategy.status === "active" ? "disabled" : "active";
+            persist();
+            render();
+            showToast(strategy.status === "active" ? "内容策略已启用。" : "内容策略已停用。");
+          }
+        }
+        const openStyleEditorId = event.target.dataset.openStyleEditor;
+        if (openStyleEditorId) {
+          state.selectedStyleId = openStyleEditorId;
+          persist();
+          openStyleEditor(openStyleEditorId);
+        }
+
+        const toggleStyleId = event.target.dataset.toggleStyle;
+        if (toggleStyleId) {
+          const style = state.styles.find((item) => item.id === toggleStyleId);
+          if (style) {
+            style.status = style.status === "active" ? "disabled" : "active";
+            persist();
+            renderStyles();
+            showToast(style.status === "active" ? "风格已启用。" : "风格已停用。");
+          }
+        }
+
+
+        const openSourceEditorId = event.target.dataset.openSourceEditor;
+        if (openSourceEditorId) {
+          state.selectedSourceId = openSourceEditorId;
+          persist();
+          openSourceEditor(openSourceEditorId);
+        }
+
+        const toggleSourceId = event.target.dataset.toggleSource;
+        if (toggleSourceId) {
+          const source = state.sources.find((item) => item.id === toggleSourceId);
+          if (source) {
+            source.status = source.status === "active" ? "disabled" : "active";
+            persist();
+            renderSources();
+            showToast(source.status === "active" ? "信源已启用。" : "信源已停用。");
+          }
+        }
+
+        const openModelEditorId = event.target.dataset.openModelEditor;
+        if (openModelEditorId) {
+          state.selectedModelId = openModelEditorId;
+          persist();
+          openModelEditor(openModelEditorId);
+        }
+
+        const toggleModelId = event.target.dataset.toggleModel;
+        if (toggleModelId) {
+          const model = state.models.find((item) => item.id === toggleModelId);
+          if (model) {
+            model.status = model.status === "active" ? "disabled" : "active";
+            persist();
+            renderModels();
+            showToast(model.status === "active" ? "模型已启用。" : "模型已停用。");
+          }
+        }
+        const pickMediaPackId = event.target.dataset.pickMediaPack;
+        if (pickMediaPackId) {
+          openMediaPackPicker(pickMediaPackId);
+        }
+
+        const toggleMediaImage = event.target.closest("[data-toggle-media-image]")?.dataset.toggleMediaImage;
+        if (toggleMediaImage !== undefined) {
+          const index = Number(toggleMediaImage);
+          selectedMediaImageIndexes = selectedMediaImageIndexes.includes(index)
+            ? selectedMediaImageIndexes.filter((item) => item !== index)
+            : [...selectedMediaImageIndexes, index];
+          renderMediaPickerImages();
+        }
+
+        const deleteArticleId = event.target.dataset.deleteArticle;
+        if (deleteArticleId) {
+          if (confirm("确定删除这篇文章吗？原型中会直接从列表移除。")) {
+            state.articles = state.articles.filter((item) => item.id !== deleteArticleId);
+            if (state.selectedArticleId === deleteArticleId) state.selectedArticleId = state.articles[0]?.id || "";
+            persist();
+            renderArticles();
+            showToast("文章已删除。");
+          }
+        }
+
+        const deleteMaterialId = event.target.dataset.deleteMaterial;
+        if (deleteMaterialId) {
+          if (confirm("确定删除这个素材吗？已引用文章会同步移除引用关系。")) {
+            state.materials = state.materials.filter((item) => item.id !== deleteMaterialId);
+            state.article.selectedMaterialIds = state.article.selectedMaterialIds.filter((id) => id !== deleteMaterialId);
+            state.articles.forEach((article) => {
+              article.materialIds = (article.materialIds || []).filter((id) => id !== deleteMaterialId);
+            });
+            const visibleMaterials = state.materials.filter((item) => {
+              const query = document.querySelector("#materialSearch").value.trim().toLowerCase();
+              const type = document.querySelector("#materialType").value;
+              const matchQuery = !query || [item.title, materialKeywordText(item), item.summary, item.description, item.aiSummary, item.content, item.thought].join(" ").toLowerCase().includes(query);
+              const matchType = type === "all" || normalizeMaterialType(item.type) === type;
+              return matchQuery && matchType;
+            });
+            state.materialPage = Math.min(state.materialPage, Math.max(1, Math.ceil(visibleMaterials.length / pageSize)));
+            persist();
+            render();
+            showToast("素材已删除。");
+          }
+        }
+
+
+        const deleteStrategyId = event.target.dataset.deleteStrategy;
+        if (deleteStrategyId) {
+          if (confirm("确定删除这个内容策略吗？已创建文章不会被删除。")) {
+            state.strategies = state.strategies.filter((item) => item.id !== deleteStrategyId);
+            if (state.selectedStrategyId === deleteStrategyId) state.selectedStrategyId = state.strategies[0]?.id || "";
+            state.strategyPage = Math.min(state.strategyPage, Math.max(1, Math.ceil((state.strategies || []).length / pageSize)));
+            persist();
+            render();
+            showToast("内容策略已删除。");
+          }
+        }
+        const deleteStyleId = event.target.dataset.deleteStyle;
+        if (deleteStyleId) {
+          if (confirm("确定删除这个风格吗？引用它的文章会保留文章内容。")) {
+            state.styles = state.styles.filter((item) => item.id !== deleteStyleId);
+            if (state.selectedStyleId === deleteStyleId) state.selectedStyleId = state.styles[0]?.id || "";
+            state.articles.forEach((article) => {
+              if (article.styleId === deleteStyleId) article.styleId = "";
+            });
+            persist();
+            renderStyles();
+            updateCounts();
+            showToast("风格已删除。");
+          }
+        }
+
+
+        const deleteSourceId = event.target.dataset.deleteSource;
+        if (deleteSourceId) {
+          if (confirm("确定删除这个信源吗？已入库素材会保留已有来源文本。")) {
+            state.sources = state.sources.filter((item) => item.id !== deleteSourceId);
+            if (state.selectedSourceId === deleteSourceId) state.selectedSourceId = state.sources[0]?.id || "";
+            state.sourcePage = Math.min(state.sourcePage, Math.max(1, Math.ceil((state.sources || []).length / pageSize)));
+            persist();
+            renderSources();
+            updateCounts();
+            showToast("信源已删除。");
+          }
+        }
+
+        const deleteModelId = event.target.dataset.deleteModel;
+        if (deleteModelId) {
+          if (confirm("确定删除这个模型配置吗？历史生成记录会保留模型快照。")) {
+            state.models = state.models.filter((item) => item.id !== deleteModelId);
+            if (state.selectedModelId === deleteModelId) state.selectedModelId = state.models[0]?.id || "";
+            state.modelPage = Math.min(state.modelPage, Math.max(1, Math.ceil((state.models || []).length / pageSize)));
+            persist();
+            renderModels();
+            updateCounts();
+            showToast("模型已删除。");
+          }
+        }
+        const radarId = event.target.dataset.toggleRadar;
+        if (radarId) {
+          state.radarSelected = state.radarSelected.includes(radarId)
+            ? state.radarSelected.filter((id) => id !== radarId)
+            : [...state.radarSelected, radarId];
+          persist();
+          renderRadar();
+        }
+
+        const useMaterialId = event.target.dataset.useMaterial;
+        if (useMaterialId) {
+          state.article.selectedMaterialIds = [...new Set([...state.article.selectedMaterialIds, useMaterialId])];
+          persist();
+          showToast("已引用到创作工作台。");
+          switchView("workbench");
+        }
+
+        const editMaterialId = event.target.dataset.openMaterialEditor;
+        if (editMaterialId) {
+          openMaterialEditor(editMaterialId);
+        }
+
+        const detailMaterialId = event.target.dataset.openMaterialDetail;
+        if (detailMaterialId) {
+          openMaterialDetail(detailMaterialId);
+        }
+
+        const removeWorkbenchMaterial = event.target.dataset.removeWorkbenchMaterial;
+        if (removeWorkbenchMaterial) {
+          state.article.selectedMaterialIds = state.article.selectedMaterialIds.filter((id) => id !== removeWorkbenchMaterial);
+          persist();
+          renderWorkbench();
+          showToast("已移除引用素材。");
+        }
+
+        const removeMaterialKeyword = event.target.dataset.removeMaterialKeyword;
+        if (removeMaterialKeyword) {
+          editingMaterialKeywords = editingMaterialKeywords.filter((tag) => tag !== removeMaterialKeyword);
+          renderMaterialKeywordTags();
+        }
+
+        const removeEditMedia = event.target.dataset.removeEditMedia;
+        if (removeEditMedia !== undefined) {
+          editingMediaFiles = editingMediaFiles.filter((_, index) => index !== Number(removeEditMedia));
+          document.querySelector("#editMaterialMediaHint").textContent = editingMediaFiles.length ? `当前 ${editingMediaFiles.length} 个媒体文件。` : "";
+          renderEditMediaPreview();
+        }
+
+        const removeTag = event.target.dataset.removeTag;
+        if (removeTag) {
+          state.article.tags = (state.article.tags || []).filter((tag) => tag !== removeTag);
+          persist();
+          renderWorkbench();
+        }
+
+        const removeImage = event.target.dataset.removeImage;
+        if (removeImage !== undefined) {
+          state.article.images = (state.article.images || []).filter((_, index) => index !== Number(removeImage));
+          persist();
+          renderWorkbench();
+        }
+      });
+
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest(".upload-menu")) closeCoverUploadOptions();
+      });
+
+      render();
+    </script>
+  </body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
