@@ -7,6 +7,9 @@ import { PrismaModule } from './prisma/prisma.module'
 import { SecurityModule } from './security/security.module'
 import { FilesModule } from './modules/files/files.module'
 import { ContentStrategiesModule } from './modules/content-strategies/content-strategies.module'
+import { StylesModule } from './modules/styles/styles.module'
+import { SourcesModule } from './modules/sources/sources.module'
+import { ModelsModule } from './modules/models/models.module'
 
 @Module({
   imports: [
@@ -22,6 +25,9 @@ import { ContentStrategiesModule } from './modules/content-strategies/content-st
     SecurityModule,
     FilesModule,
     ContentStrategiesModule,
+    StylesModule,
+    SourcesModule,
+    ModelsModule,
   ],
   controllers: [AppController],
 })
