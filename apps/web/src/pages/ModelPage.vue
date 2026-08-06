@@ -103,7 +103,12 @@ async function submit() {
 async function testConnection(item: ModelConfig) {
   try {
     const res = await modelApi.test(item.id)
-    message.success(`连接成功，延迟 ${(res.data as { latencyMs: number }).latencyMs}ms`)
+    const data = res.data as { success: boolean; latencyMs: number; message?: string }
+    if (data.success) {
+      message.success(`连接成功，延迟 ${data.latencyMs}ms`)
+    } else {
+      message.error(data.message ?? '连接失败')
+    }
   } catch (e) {
     message.error((e as Error).message)
   }

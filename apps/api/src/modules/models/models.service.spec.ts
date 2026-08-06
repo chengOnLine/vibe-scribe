@@ -112,4 +112,47 @@ describe('ModelsService', () => {
     prisma.modelConfig.findUnique.mockResolvedValue(null)
     await expect(service.findOne('nope')).rejects.toBeInstanceOf(NotFoundException)
   })
+
+  describe('testConnection 真实连通性测试', () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch')
+
+    afterEach(() => fetchSpy.mockReset())
+
+    it('测试占位 key：不发起请求，诚实返回失败', async () => {
+      const testModel = {
+        ...modelRecord,
+        apiKeyEncrypted: crypto.encrypt('sk-test-placeholder'),
+      }
+      prisma.modelConfig.findUnique.mockResolvedValue(testModel)
+      const result = await service.testConnection('model-1')
+      expect(result.success).toBe(false)
+      expect(result.message).toContain('测试占位 Key')
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('真实 key 且 API 200：返回成功与延迟', async () => {
+      const realModel = {
+        ...modelRecord,
+        apiKeyEncrypted: crypto.encrypt('sk-real-abcdef1234567890'),
+      }
+      prisma.modelConfig.findUnique.mockResolvedValue(realModel)
+      fetchSpy.mockResolvedValue({ ok: true, status: 200, text: async () => '{}' } as never)
+      const result = await service.testConnection('model-1')
+      expect(result.success).toBe(true)
+      expect(result.latencyMs).toBeGreaterThanOrEqual(0)
+      expect(fetchSpy).toHaveBeenCalled()
+    })
+
+    it('真实 key 但 HTTP 401：返回失败与状态码', async () => {
+      const realModel = {
+        ...modelRecord,
+        apiKeyEncrypted: crypto.encrypt('sk-real-abcdef1234567890'),
+      }
+      prisma.modelConfig.findUnique.mockResolvedValue(realModel)
+      fetchSpy.mockResolvedValue({ ok: false, status: 401, text: async () => 'Invalid key' } as never)
+      const result = await service.testConnection('model-1')
+      expect(result.success).toBe(false)
+      expect(result.message).toContain('401')
+    })
+  })
 })

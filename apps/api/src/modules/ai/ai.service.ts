@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
+import { isTestPlaceholderKey } from '../../security/key-utils'
 import { GenerationAction, GenerationTargetType } from '@vibe-scribe/shared'
 
 export interface GenerateArticleContext {
@@ -162,8 +163,7 @@ export class AIService {
    */
   private isRealKey(encrypted: string): boolean {
     try {
-      const decrypted = this.crypto.decrypt(encrypted)
-      return !decrypted.toLowerCase().includes('test') && decrypted.length > 8
+      return !isTestPlaceholderKey(this.crypto.decrypt(encrypted))
     } catch {
       return false
     }

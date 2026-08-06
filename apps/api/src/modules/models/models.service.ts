@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import { CommonConfigStatus } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
+import { isTestPlaceholderKey } from '../../security/key-utils'
 import type { PageResult } from '../../common/response'
 import type { CreateModelDto } from './dto/create-model.dto'
 import type { UpdateModelDto } from './dto/update-model.dto'
@@ -106,10 +107,69 @@ export class ModelsService {
     return toViewModel(updated, this.crypto)
   }
 
-  /** 测试模型连通性（MVP mock：根据存在性返回结果） */
+  /**
+   * 测试模型连通性（真实探测）：
+   * - 测试占位 key：诚实返回失败并提示无法验证
+   * - 真实 key：实际请求模型 API（openai: GET /models；anthropic: GET /models），报告真实延迟
+   */
   async testConnection(id: string) {
-    await this.findOne(id)
-    // 第三期接真实探测；当前返回模拟结果
-    return { success: true, latencyMs: 120, modelId: id }
+    const record = await this.prisma.modelConfig.findUnique({ where: { id } })
+    if (!record) throw new NotFoundException('模型配置不存在')
+
+    let apiKey: string
+    try {
+      apiKey = this.crypto.decrypt(record.apiKeyEncrypted)
+    } catch {
+      return { success: false, latencyMs: 0, modelId: id, message: 'API Key 解密失败，请重新保存' }
+    }
+
+    if (isTestPlaceholderKey(apiKey)) {
+      return {
+        success: false,
+        latencyMs: 0,
+        modelId: id,
+        message: '当前为测试占位 Key，无法验证真实连通性。请填写真实 API Key 后再测试',
+      }
+    }
+
+    const url =
+      record.protocol === 'anthropic'
+        ? `${record.baseUrl.replace(/\/$/, '')}/models`
+        : `${record.baseUrl.replace(/\/$/, '')}/models`
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    }
+    if (record.protocol === 'anthropic') {
+      headers['x-api-key'] = apiKey
+      headers['anthropic-version'] = '2023-06-01'
+    } else {
+      headers.Authorization = `Bearer ${apiKey}`
+    }
+
+    const started = Date.now()
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        headers,
+        signal: AbortSignal.timeout(10000),
+      })
+      const latencyMs = Date.now() - started
+      if (!res.ok) {
+        return {
+          success: false,
+          latencyMs,
+          modelId: id,
+          message: `连接失败 HTTP ${res.status}：${(await res.text()).slice(0, 120)}`,
+        }
+      }
+      return { success: true, latencyMs, modelId: id, message: '连接成功' }
+    } catch (e) {
+      return {
+        success: false,
+        latencyMs: Date.now() - started,
+        modelId: id,
+        message: e instanceof Error ? e.message : '连接失败',
+      }
+    }
   }
 }
