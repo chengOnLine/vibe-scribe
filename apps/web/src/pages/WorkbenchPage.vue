@@ -300,7 +300,7 @@ onBeforeUnmount(() => {
                 :class="['cover-item', selectedCoverIds.includes(img.id) ? 'is-selected' : '']"
                 @click="toggleCover(img.id)"
               >
-                <n-image :src="img.url" width="90" height="70" object-fit="cover" />
+                <n-image :src="img.url" width="90" height="70" object-fit="cover" preview-disabled />
               </div>
               <n-empty v-if="!pack.images.length" description="该媒体包无图片" size="small" />
             </div>

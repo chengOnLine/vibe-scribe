@@ -32,3 +32,7 @@ Thumbs.db
 
 # superpowers artifacts
 .superpowers/
+
+# Playwright
+test-results/
+playwright-report/

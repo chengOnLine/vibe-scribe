@@ -14,10 +14,14 @@
     "test": "npm run test --workspaces --if-present",
     "test:web": "npm run test --workspace @vibe-scribe/web",
     "test:api": "npm run test --workspace @vibe-scribe/api",
+    "test:e2e": "playwright test",
     "prisma:migrate": "npm run prisma:migrate --workspace @vibe-scribe/api",
     "prisma:seed": "npm run prisma:seed --workspace @vibe-scribe/api"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1"
   }
 }
