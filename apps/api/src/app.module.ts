@@ -11,6 +11,8 @@ import { StylesModule } from './modules/styles/styles.module'
 import { SourcesModule } from './modules/sources/sources.module'
 import { ModelsModule } from './modules/models/models.module'
 import { MaterialsModule } from './modules/materials/materials.module'
+import { ArticlesModule } from './modules/articles/articles.module'
+import { WorkbenchModule } from './modules/workbench/workbench.module'
 
 @Module({
   imports: [
@@ -30,6 +32,8 @@ import { MaterialsModule } from './modules/materials/materials.module'
     SourcesModule,
     ModelsModule,
     MaterialsModule,
+    ArticlesModule,
+    WorkbenchModule,
   ],
   controllers: [AppController],
 })

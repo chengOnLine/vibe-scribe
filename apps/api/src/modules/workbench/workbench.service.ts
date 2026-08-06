@@ -1,0 +1,293 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import {
+  ArticleStatus,
+  ArticleVersionSource,
+  GenerationAction,
+  GenerationStatus,
+  GenerationTargetType,
+} from '@vibe-scribe/shared'
+import { PrismaService } from '../../prisma/prisma.service'
+import { transitionArticleStatus } from '../articles/article-status'
+import type { SaveWorkbenchDto } from './dto/save-workbench.dto'
+import type { AddWorkbenchMaterialDto } from './dto/add-workbench-material.dto'
+import type { UpdateCoverImagesDto } from './dto/cover-images.dto'
+import type { GenerateDraftDto } from './dto/generate-draft.dto'
+
+/** 工作台关联数据 */
+const workbenchInclude = {
+  materials: {
+    include: {
+      material: {
+        include: { files: { orderBy: { sortOrder: 'asc' as const } } },
+      },
+    },
+  },
+}
+
+@Injectable()
+export class WorkbenchService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** 打开工作台文章 */
+  async getArticle(articleId: string) {
+    const article = await this.prisma.article.findUnique({
+      where: { id: articleId },
+      include: workbenchInclude,
+    })
+    if (!article) throw new NotFoundException('文章不存在')
+    return this.resolveView(article)
+  }
+
+  /** 创建空文章（工作台新建） */
+  async createArticle(payload: { title?: string; summary?: string }) {
+    const article = await this.prisma.article.create({
+      data: {
+        title: payload.title ?? null,
+        summary: payload.summary ?? null,
+        status: ArticleStatus.Idea,
+      },
+    })
+    return { articleId: article.id }
+  }
+
+  /** 自动保存：按状态机推进状态 */
+  async save(articleId: string, dto: SaveWorkbenchDto) {
+    const existing = await this.prisma.article.findUnique({ where: { id: articleId } })
+    if (!existing) throw new NotFoundException('文章不存在')
+
+    const hasBody = typeof dto.body === 'string' && dto.body.trim().length > 0
+    const nextStatus = dto.status
+      ? (dto.status as ArticleStatus)
+      : transitionArticleStatus(existing.status, 'save', hasBody)
+
+    const updated = await this.prisma.article.update({
+      where: { id: articleId },
+      data: {
+        title: dto.title !== undefined ? dto.title : existing.title,
+        body: dto.body !== undefined ? dto.body : existing.body,
+        summary: dto.summary !== undefined ? dto.summary : existing.summary,
+        tags:
+          dto.tags !== undefined
+            ? dto.tags
+            : (existing.tags as string[] | null) ?? undefined,
+        coverImageIds:
+          dto.coverImageIds !== undefined
+            ? dto.coverImageIds
+            : (existing.coverImageIds as string[] | null) ?? undefined,
+        status: nextStatus,
+      },
+      include: workbenchInclude,
+    })
+    return this.resolveView(updated)
+  }
+
+  /** 保存为草稿 */
+  async saveDraft(articleId: string, dto: SaveWorkbenchDto) {
+    return this.save(articleId, { ...dto, status: ArticleStatus.Draft })
+  }
+
+  /** 标记完成：校验标题与正文非空 */
+  async complete(articleId: string, dto: SaveWorkbenchDto) {
+    const title = dto.title?.trim()
+    const body = dto.body?.trim()
+    if (!title) {
+      throw new BadRequestException({ message: '标记完成前请填写标题', field: 'title' })
+    }
+    if (!body) {
+      throw new BadRequestException({ message: '标记完成前正文不能为空', field: 'body' })
+    }
+    const updated = await this.prisma.article.update({
+      where: { id: articleId },
+      data: {
+        title,
+        body: dto.body,
+        summary: dto.summary ?? undefined,
+        tags: dto.tags ?? undefined,
+        coverImageIds: dto.coverImageIds ?? undefined,
+        status: ArticleStatus.Completed,
+      },
+      include: workbenchInclude,
+    })
+    return this.resolveView(updated)
+  }
+
+  /** 添加引用素材 */
+  async addMaterials(articleId: string, dto: AddWorkbenchMaterialDto) {
+    await this.getArticle(articleId)
+    await this.prisma.$transaction(
+      dto.materialIds.map((materialId) =>
+        this.prisma.articleMaterial.upsert({
+          where: {
+            articleId_materialId_usageType: {
+              articleId,
+              materialId,
+              usageType: 'reference',
+            },
+          },
+          update: {},
+          create: { articleId, materialId, usageType: 'reference' },
+        }),
+      ),
+    )
+    return this.getArticle(articleId)
+  }
+
+  /** 移除引用素材 */
+  async removeMaterial(articleId: string, materialId: string) {
+    await this.prisma.articleMaterial.deleteMany({
+      where: { articleId, materialId, usageType: 'reference' },
+    })
+    return { removed: true }
+  }
+
+  /** 设置封面图片：最多 6 张，且必须为图片类型 */
+  async setCoverImages(articleId: string, dto: UpdateCoverImagesDto) {
+    if (dto.mediaFileIds.length > 6) {
+      throw new BadRequestException({ message: '封面图片最多 6 张', field: 'mediaFileIds' })
+    }
+    const files = await this.prisma.mediaFile.findMany({
+      where: { id: { in: dto.mediaFileIds } },
+    })
+    if (files.length !== dto.mediaFileIds.length) {
+      throw new BadRequestException({ message: '存在无效的媒体文件', field: 'mediaFileIds' })
+    }
+    const hasVideo = files.some((f) => f.kind === 'video')
+    if (hasVideo) {
+      throw new BadRequestException({ message: '封面必须是图片，不能包含视频', field: 'mediaFileIds' })
+    }
+    const updated = await this.prisma.article.update({
+      where: { id: articleId },
+      data: { coverImageIds: dto.mediaFileIds },
+      include: workbenchInclude,
+    })
+    return this.resolveView(updated)
+  }
+
+  /**
+   * AI 根据素材生成初稿（Phase 3 前为 mock）：
+   * 返回标题/正文/摘要/关键词，写入 GenerationTrace，不覆盖用户未确认内容
+   */
+  async generateDraft(articleId: string, dto: GenerateDraftDto) {
+    const view = await this.getArticle(articleId)
+    const article = view.article as unknown as {
+      title?: string | null
+      status: ArticleStatus
+      summary?: string | null
+      tags?: string[]
+    }
+    const referencedMaterials = view.referencedMaterials as
+      | { title: string }[]
+      | undefined
+    const materialTitles = (referencedMaterials ?? [])
+      .map((m) => m.title)
+      .join('、')
+
+    const trace = await this.prisma.generationTrace.create({
+      data: {
+        targetType: GenerationTargetType.Article,
+        targetId: articleId,
+        action: GenerationAction.GenerateDraft,
+        modelConfigId: dto.modelId ?? null,
+        requestSnapshot: {
+          strategyId: dto.strategyId ?? null,
+          styleId: dto.styleId ?? null,
+          instruction: dto.instruction ?? null,
+          materialTitles,
+        },
+        status: GenerationStatus.Success,
+      },
+    })
+
+    const title = article.title ?? (materialTitles ? `${materialTitles}的创作灵感` : '新文章初稿')
+    const body = [
+      `# ${title}`,
+      '',
+      `基于引用素材${materialTitles ? `（${materialTitles}）` : ''}生成的内容草稿。`,
+      '',
+      '这里是 AI 生成的正文占位内容。接入真实模型后，将根据素材、策略与风格生成完整正文。',
+      dto.instruction ? `\n用户补充要求：${dto.instruction}` : '',
+    ].join('\n')
+
+    // 记录版本
+    await this.prisma.articleVersion.create({
+      data: {
+        articleId,
+        title,
+        body,
+        source: ArticleVersionSource.AiGenerate,
+        generationTraceId: trace.id,
+      },
+    })
+
+    // AI 生成成功后进入草稿（正文非空）
+    if (article.status === ArticleStatus.Idea || article.status === ArticleStatus.ReadyToDraft) {
+      await this.prisma.article.update({
+        where: { id: articleId },
+        data: { status: ArticleStatus.Draft, title },
+      })
+    }
+
+    return {
+      title,
+      body,
+      summary: article.summary ?? '',
+      keywords: article.tags ?? [],
+      generationTraceId: trace.id,
+    }
+  }
+
+  /** 填充封面图片详情（coverImageIds → media_files 记录）后再转视图 */
+  private async resolveView(
+    record: Record<string, unknown> & { coverImageIds?: unknown },
+  ) {
+    const ids = (Array.isArray(record.coverImageIds)
+      ? record.coverImageIds
+      : []) as string[]
+    const files = ids.length
+      ? await this.prisma.mediaFile.findMany({ where: { id: { in: ids } } })
+      : []
+    return this.toViewModel({ ...record, coverImages: files })
+  }
+
+  private toViewModel(
+    record: Record<string, unknown> & {
+      tags?: unknown
+      coverImageIds?: unknown
+      coverImages?: unknown[]
+      materials?: {
+        usageType: string
+        material: {
+          id: string
+          title: string
+          type: string
+          description?: string | null
+          files?: unknown[]
+        }
+      }[]
+    },
+  ) {
+    const { tags, coverImageIds, materials, coverImages, ...rest } = record
+    return {
+      article: {
+        ...rest,
+        tags: Array.isArray(tags) ? tags : [],
+        coverImageIds: Array.isArray(coverImageIds) ? coverImageIds : [],
+        referencedMaterialCount: materials?.length ?? 0,
+      },
+      referencedMaterials: (materials ?? []).map((m) => ({
+        id: m.material.id,
+        materialId: m.material.id,
+        title: m.material.title,
+        type: m.material.type,
+        summary: m.material.description ?? null,
+        usageType: m.usageType,
+        mediaFiles: m.material.files ?? [],
+      })),
+      coverImages: coverImages ?? [],
+    }
+  }
+}

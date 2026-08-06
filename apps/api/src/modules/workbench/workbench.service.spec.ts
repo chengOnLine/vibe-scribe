@@ -1,0 +1,151 @@
+import { Test, TestingModule } from '@nestjs/testing'
+import { BadRequestException, NotFoundException } from '@nestjs/common'
+import { WorkbenchService } from './workbench.service'
+import { PrismaService } from '../../prisma/prisma.service'
+import { ArticleStatus } from '@vibe-scribe/shared'
+
+const articleRecord = {
+  id: 'a1',
+  title: null,
+  topic: null,
+  angle: null,
+  summary: null,
+  body: null,
+  status: 'idea',
+  tags: [],
+  coverImageIds: [],
+  strategyId: null,
+  styleId: null,
+  sourceMode: 'manual',
+  archivedFromStatus: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  coverImages: [],
+  materials: [],
+}
+
+function createMockPrisma() {
+  const mock = {
+    article: {
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
+    mediaFile: { findMany: jest.fn() },
+    articleMaterial: {
+      upsert: jest.fn(),
+      deleteMany: jest.fn(),
+    },
+    generationTrace: { create: jest.fn() },
+    articleVersion: { create: jest.fn() },
+    $transaction: jest.fn(),
+  }
+  mock.$transaction.mockImplementation((items) =>
+    Array.isArray(items) ? Promise.all(items) : items(mock),
+  )
+  return mock
+}
+
+describe('WorkbenchService', () => {
+  let service: WorkbenchService
+  let prisma: ReturnType<typeof createMockPrisma>
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [WorkbenchService, { provide: PrismaService, useValue: createMockPrisma() }],
+    }).compile()
+
+    service = module.get<WorkbenchService>(WorkbenchService)
+    prisma = module.get(PrismaService)
+  })
+
+  it('getArticle 不存在抛 NotFound', async () => {
+    prisma.article.findUnique.mockResolvedValue(null)
+    await expect(service.getArticle('nope')).rejects.toBeInstanceOf(NotFoundException)
+  })
+
+  it('save 灵感输入正文自动转草稿', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      body: '正文内容',
+      status: ArticleStatus.Draft,
+    })
+    const result = await service.save('a1', { body: '正文内容' })
+    expect(result.article.status).toBe(ArticleStatus.Draft)
+    expect(prisma.article.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: ArticleStatus.Draft }),
+      }),
+    )
+  })
+
+  it('save 无正文的灵感保持灵感', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    prisma.article.update.mockResolvedValue({ ...articleRecord, title: '只有标题' })
+    const result = await service.save('a1', { title: '只有标题' })
+    expect(result.article.status).toBe(ArticleStatus.Idea)
+  })
+
+  it('complete 无正文抛 BadRequest', async () => {
+    await expect(service.complete('a1', { title: 't' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    )
+  })
+
+  it('complete 有标题正文 → completed', async () => {
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      title: '标题',
+      body: '正文',
+      status: ArticleStatus.Completed,
+    })
+    const result = await service.complete('a1', { title: '标题', body: '正文' })
+    expect(result.article.status).toBe(ArticleStatus.Completed)
+  })
+
+  it('setCoverImages 超过 6 张抛 BadRequest', async () => {
+    const ids = Array.from({ length: 7 }, (_, i) => `f${i}`)
+    await expect(service.setCoverImages('a1', { mediaFileIds: ids })).rejects.toBeInstanceOf(
+      BadRequestException,
+    )
+  })
+
+  it('setCoverImages 含视频抛 BadRequest', async () => {
+    prisma.mediaFile.findMany.mockResolvedValue([
+      { id: 'f1', kind: 'video' },
+      { id: 'f2', kind: 'image' },
+    ])
+    await expect(
+      service.setCoverImages('a1', { mediaFileIds: ['f1', 'f2'] }),
+    ).rejects.toBeInstanceOf(BadRequestException)
+  })
+
+  it('setCoverImages 合法图片更新封面', async () => {
+    prisma.mediaFile.findMany.mockResolvedValue([
+      { id: 'f1', kind: 'image' },
+    ])
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      coverImageIds: ['f1'],
+    })
+    const result = await service.setCoverImages('a1', { mediaFileIds: ['f1'] })
+    expect(result.article.coverImageIds).toEqual(['f1'])
+  })
+
+  it('generateDraft 生成初稿并创建 GenerationTrace 与版本，灵感转草稿', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    prisma.generationTrace.create.mockResolvedValue({ id: 'trace-1' })
+    prisma.articleVersion.create.mockResolvedValue({})
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      status: ArticleStatus.Draft,
+    })
+    const result = await service.generateDraft('a1', {})
+    expect(result.generationTraceId).toBe('trace-1')
+    expect(result.body).toContain('AI 生成的正文')
+    expect(prisma.articleVersion.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ source: 'ai_generate', generationTraceId: 'trace-1' }),
+    })
+  })
+})
