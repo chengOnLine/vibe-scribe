@@ -15,6 +15,12 @@ enum ArticleStatus {
   archived
 }
 
+enum ArticleSourceMode {
+  manual
+  strategy_hotspot
+  radar_selected
+}
+
 enum MaterialType {
   article
   media_pack
@@ -101,14 +107,15 @@ model Article {
   angle              String?       @db.VarChar(255)
   summary            String?       @db.Text
   body               String?       @db.LongText
-  status             ArticleStatus @default(idea)
+  status             ArticleStatus      @default(idea)
+  sourceMode         ArticleSourceMode  @default(manual) @map("source_mode")
   tags               Json?
-  coverImageIds      Json?         @map("cover_image_ids")
-  strategyId         String?       @map("strategy_id")
-  styleId            String?       @map("style_id")
-  archivedFromStatus String?       @map("archived_from_status") @db.VarChar(32)
-  createdAt          DateTime      @default(now()) @map("created_at")
-  updatedAt          DateTime      @updatedAt @map("updated_at")
+  coverImageIds      Json?              @map("cover_image_ids")
+  strategyId         String?            @map("strategy_id")
+  styleId            String?            @map("style_id")
+  archivedFromStatus String?            @map("archived_from_status") @db.VarChar(32)
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
 
   strategy           ContentStrategy?  @relation(fields: [strategyId], references: [id], onDelete: SetNull)
   style              StyleProfile?     @relation(fields: [styleId], references: [id], onDelete: SetNull)
