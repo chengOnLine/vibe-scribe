@@ -3,7 +3,6 @@ import { onMounted, reactive } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NButton,
-  NCard,
   NEmpty,
   NForm,
   NFormItem,
@@ -11,14 +10,13 @@ import {
   NModal,
   NPopconfirm,
   NSelect,
-  NSpace,
   NSpin,
 } from 'naive-ui'
 import MainLayout from '@/layouts/MainLayout.vue'
 import ModuleHeader from '@/components/common/ModuleHeader.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
-import PaginationBar from '@/components/common/PaginationBar.vue'
 import { styleApi } from '@/services/config.api'
 import { useConfigModule } from '@/composables/useConfigModule'
 import type { StyleProfile } from '@vibe-scribe/shared'
@@ -71,78 +69,76 @@ onMounted(() => mod.fetchList())
 
 <template>
   <MainLayout>
-    <ModuleHeader
-      index="06"
-      title="风格管理"
-      description="管控 AI 生成文章的表达质量"
-    >
-      <template #actions>
-        <n-button type="primary" @click="openCreate">新建风格</n-button>
-      </template>
-    </ModuleHeader>
+    <div class="page-top">
+      <ModuleHeader
+        index="06"
+        title="风格管理"
+        description="管控 AI 生成文章的表达质量"
+      >
+        <template #actions>
+          <n-button type="primary" @click="openCreate">新建风格</n-button>
+        </template>
+      </ModuleHeader>
 
-    <n-space class="toolbar" align="center" :wrap="true">
-      <n-input
-        v-model:value="mod.query.keyword"
-        placeholder="搜索名称 / 描述 / 提示词"
-        clearable
-        style="width: 240px"
-        @keydown.enter="mod.search"
-      />
-      <n-select
-        v-model:value="mod.query.status"
-        :options="[
-          { label: '全部状态', value: undefined },
-          { label: '草稿', value: 'draft' },
-          { label: '启用', value: 'active' },
-          { label: '停用', value: 'disabled' },
-          { label: '归档', value: 'archived' },
-        ]"
-        style="width: 120px"
-        @update:value="mod.search"
-      />
-      <view-toggle v-model:model-value="mod.viewMode" />
-      <n-button size="small" @click="mod.search">搜索</n-button>
-    </n-space>
+      <div class="toolbar">
+        <div class="toolbar-row">
+          <n-input
+            v-model:value="mod.query.keyword"
+            placeholder="搜索名称 / 描述 / 提示词"
+            clearable
+            style="width: 240px"
+            @keydown.enter="mod.search"
+          />
+          <view-toggle v-model:model-value="mod.viewMode" />
+          <n-button class="btn-outline" size="small" @click="mod.search">搜索</n-button>
+        </div>
+        <div class="filter-tabs">
+          <button :class="['filter-tab', { active: mod.query.status === undefined }]" @click="mod.query.status = undefined; mod.search()">全部状态</button>
+          <button :class="['filter-tab', { active: mod.query.status === 'draft' }]" @click="mod.query.status = 'draft'; mod.search()">草稿</button>
+          <button :class="['filter-tab', { active: mod.query.status === 'active' }]" @click="mod.query.status = 'active'; mod.search()">启用</button>
+          <button :class="['filter-tab', { active: mod.query.status === 'disabled' }]" @click="mod.query.status = 'disabled'; mod.search()">停用</button>
+          <button :class="['filter-tab', { active: mod.query.status === 'archived' }]" @click="mod.query.status = 'archived'; mod.search()">归档</button>
+        </div>
+      </div>
+    </div>
 
+    <div class="page-scroll">
     <n-spin :show="mod.loading">
       <n-empty v-if="!mod.items.length && !mod.loading" description="暂无风格" />
       <div v-else :class="['record-grid', mod.viewMode === 'list' ? 'is-list' : '']">
-        <n-card v-for="item in mod.items" :key="item.id" size="small" class="record-card">
-          <div class="card-head">
-            <div class="card-title">
-              <span>{{ item.name }}</span>
-              <status-badge :status="item.status" />
-            </div>
+        <article v-for="item in mod.items" :key="item.id" class="record-card">
+          <div class="card-title">
+            <span class="card-name">{{ item.name }}</span>
+            <status-badge :status="item.status" />
           </div>
           <p v-if="item.description" class="card-desc">{{ item.description }}</p>
           <p class="card-prompt">{{ item.prompt }}</p>
           <div class="card-actions">
-            <n-button size="tiny" quaternary @click="openEdit(item)">编辑</n-button>
+            <n-button class="btn-outline" size="medium" @click="openEdit(item)">编辑</n-button>
             <n-button
               v-if="item.status !== 'archived'"
-              size="tiny"
-              quaternary
+              class="btn-outline"
+              size="medium"
               @click="mod.toggleStatus(item)"
             >
               {{ item.status === 'active' ? '停用' : '启用' }}
             </n-button>
             <n-button
               v-if="item.status === 'active' || item.status === 'disabled'"
-              size="tiny"
-              quaternary
+              class="btn-outline"
+              size="medium"
               @click="styleApi.archive(item.id).then(() => { message.success('已归档'); mod.fetchList() })"
             >
               归档
             </n-button>
             <n-popconfirm @positive-click="mod.removeItem(item.id)">
               <template #trigger>
-                <n-button size="tiny" quaternary type="error">删除</n-button>
+                <n-button class="btn-danger" size="medium">删除</n-button>
               </template>
               删除后已引用文章保留内容，确认删除？
             </n-popconfirm>
           </div>
-        </n-card>
+        </article>
       </div>
     </n-spin>
 
@@ -151,7 +147,9 @@ onMounted(() => mod.fetchList())
       :page-size="mod.query.pageSize"
       :total="mod.total"
       @update:page="(p: number) => { mod.query.page = p; mod.fetchList() }"
+      @update:page-size="(s: number) => { mod.query.pageSize = s; mod.query.page = 1; mod.fetchList() }"
     />
+    </div>
 
     <n-modal
       v-model:show="mod.modalVisible"
@@ -191,28 +189,51 @@ onMounted(() => mod.fetchList())
 </template>
 
 <style scoped>
-.toolbar {
-  margin-bottom: 16px;
-}
+.toolbar { margin-bottom: 16px; }
+.toolbar-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.filter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .record-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 12px;
+  gap: 10px;
+  margin-bottom: 16px;
 }
 .record-grid.is-list {
   grid-template-columns: 1fr;
+}
+
+.record-card {
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border-card);
+  border-radius: var(--vs-radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 200px;
+  overflow: hidden;
 }
 .card-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
-  margin-bottom: 6px;
+}
+.card-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--vs-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .card-desc {
   font-size: 12px;
   color: var(--vs-text-secondary);
-  margin-bottom: 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .card-prompt {
   font-size: 12px;
@@ -225,9 +246,16 @@ onMounted(() => mod.fetchList())
 .card-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 4px;
-  margin-top: 12px;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
 }
+
+:deep(.btn-outline.n-button) { background: #fff; border: 1px solid var(--vs-border); color: var(--vs-text); border-radius: var(--vs-radius); }
+:deep(.btn-outline.n-button:hover) { border-color: var(--vs-primary); color: var(--vs-primary); }
+:deep(.btn-danger.n-button) { background: #FFF4DF; border: 1px solid #C59860; color: #815219; border-radius: var(--vs-radius); }
+:deep(.btn-danger.n-button:hover) { background: #FFE8C0; }
+
 .modal-footer {
   display: flex;
   justify-content: flex-end;

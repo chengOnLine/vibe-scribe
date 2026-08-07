@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { MaterialSourceType, MaterialStatus, MaterialType } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { AIService } from '../ai/ai.service'
 import { COLLECTORS } from './collectors'
 import type { PageResult } from '../../common/response'
 import type { HotspotQueryDto } from './dto/hotspot-query.dto'
@@ -14,7 +15,10 @@ const hotspotInclude = {
 
 @Injectable()
 export class HotspotsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ai: AIService,
+  ) {}
 
   async findPage(query: HotspotQueryDto): Promise<PageResult<unknown>> {
     const { page = 1, pageSize = 20, keyword, sourceId, timeRange, sort } = query
@@ -69,9 +73,15 @@ export class HotspotsService {
     return this.toViewModel(record, material?.id ?? null)
   }
 
+  /** AI 补全单个热点（摘要/关键词），返回最新视图 */
+  async enrichHotspot(id: string) {
+    await this.ai.enrichHotspot(id)
+    return this.findOne(id)
+  }
+
   /**
-   * 真实采集热点：按启用信源匹配采集器 → 拉取真实数据 → 按 sourceUrl 去重入库
-   * 不伪造摘要/正文/热度，缺失字段留空。
+   * 真实采集热点：按启用信源匹配采集器 → 拉取真实数据 → 按 sourceUrl 去重入库。
+   * 摘要/正文取自来源（不伪造），缺失的摘要/关键词入库后由 AI 富化补全。
    */
   async collect(dto: CollectHotspotsDto) {
     const sources = await this.prisma.sourceConfig.findMany({
@@ -86,6 +96,7 @@ export class HotspotsService {
 
     let collectedCount = 0
     let skippedCount = 0
+    const createdIds: string[] = []
     for (const source of sources) {
       const collector = COLLECTORS.find((c) => c.supports(source))
       if (!collector) continue
@@ -106,14 +117,20 @@ export class HotspotsService {
           skippedCount += 1
           continue
         }
-        await this.prisma.hotspot.create({
+        const created = await this.prisma.hotspot.create({
           data: {
             type: 'article',
             title: item.title,
             keyword: item.keyword ?? this.fallbackKeyword(item.title),
-            keywords: [item.keyword, item.author].filter(
-              (k): k is string => Boolean(k),
-            ),
+            keywords: Array.from(
+              new Set(
+                [item.keyword, ...(item.keywords ?? []), item.author].filter(
+                  (k): k is string => Boolean(k),
+                ),
+              ),
+            ).slice(0, 5),
+            summary: item.summary ?? null,
+            content: item.body ?? null,
             sourceId: source.id,
             sourceText: item.sourceText,
             sourceUrl: item.sourceUrl,
@@ -122,10 +139,34 @@ export class HotspotsService {
             status: 'active',
           },
         })
+        createdIds.push(created.id)
         collectedCount += 1
       }
     }
+    // AI 富化缺失摘要/关键词的热点（并发 3，失败静默降级，不阻断采集）
+    await this.enrichInBatches(createdIds)
     return { collectedCount, skippedCount }
+  }
+
+  /** 并发富化热点：enrichHotspot 内部对已完整的热点早退，不重复写库 */
+  private async enrichInBatches(ids: string[], concurrency = 3) {
+    if (!ids.length) return
+    let index = 0
+    const workers = Array.from(
+      { length: Math.min(concurrency, ids.length) },
+      async () => {
+        while (index < ids.length) {
+          const id = ids[index]
+          index += 1
+          try {
+            await this.ai.enrichHotspot(id)
+          } catch {
+            // AI 失败静默降级，不影响采集结果
+          }
+        }
+      },
+    )
+    await Promise.all(workers)
   }
 
   /** 热点转素材：按 hotspotId 去重，命中复用 */

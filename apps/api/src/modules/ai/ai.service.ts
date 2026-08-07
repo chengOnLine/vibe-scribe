@@ -191,6 +191,113 @@ export class AIService {
     return this.mockOpportunities(hotspots, strategy)
   }
 
+  /**
+   * 热点富化：为缺失摘要/关键词的热点生成 summary + keywords，写回并记录 trace。
+   * - 文本来源 content ?? title（截 4000 字）
+   * - 已有摘要（如少数派真实摘要）不覆盖；keywords 与已有标签合并去重
+   * - 无可用模型降级 mock，不中断
+   */
+  async enrichHotspot(hotspotId: string): Promise<{ summary: string; keywords: string[] }> {
+    const hotspot = await this.prisma.hotspot.findUnique({ where: { id: hotspotId } })
+    if (!hotspot) throw new NotFoundException('热点不存在')
+
+    // hotspot.keywords 在 Prisma 中是 Json 字段，元素需窄化为 string[]
+    const existingKeywords: string[] = Array.isArray(hotspot.keywords)
+      ? hotspot.keywords.filter((k): k is string => typeof k === 'string')
+      : hotspot.keywords
+        ? [String(hotspot.keywords)]
+        : []
+    // 摘要缺失或关键词不足才需要富化
+    if (hotspot.summary && existingKeywords.length >= 2) {
+      return { summary: hotspot.summary, keywords: existingKeywords }
+    }
+
+    const text = (hotspot.content ?? hotspot.title ?? '').trim().slice(0, 4000)
+    const fallback = {
+      summary: hotspot.summary ?? this.mockSummary(text),
+      keywords: [...existingKeywords, ...this.mockKeywords(text)],
+    }
+
+    const model = await this.pickModel(ModelPurpose.Summarize)
+    let summary = hotspot.summary ?? ''
+    let keywords: string[] = existingKeywords
+    if (model && this.isRealKey(model.apiKeyEncrypted)) {
+      try {
+        const prompt = [
+          '请根据以下热点信息生成创作素材：',
+          text,
+          '',
+          '输出要求，每行一个：',
+          '摘要：不超过 80 字的一句话摘要',
+          '关键词：3-5 个中文关键词，用逗号分隔',
+        ].join('\n')
+        const parsed = this.parseEnrich(await this.callModelText(model, prompt, 400), fallback)
+        summary = parsed.summary
+        keywords = parsed.keywords
+      } catch {
+        summary = fallback.summary
+        keywords = fallback.keywords
+      }
+    } else {
+      summary = fallback.summary
+      keywords = fallback.keywords
+    }
+
+    const merged = Array.from(new Set([...existingKeywords, ...keywords])).slice(0, 6)
+    await this.prisma.hotspot.update({
+      where: { id: hotspotId },
+      data: { ...(hotspot.summary ? {} : { summary }), keywords: merged },
+    })
+
+    await this.prisma.generationTrace.create({
+      data: {
+        targetType: GenerationTargetType.Hotspot,
+        targetId: hotspotId,
+        action: GenerationAction.Summarize,
+        modelConfigId: model?.id ?? null,
+        requestSnapshot: { textLength: text.length },
+        responseSnapshot: { summaryLength: summary.length, keywordCount: merged.length },
+        status: GenerationStatus.Success,
+      },
+    })
+    return { summary: hotspot.summary ?? summary, keywords: merged }
+  }
+
+  /** 解析「摘要：… / 关键词：…」格式的富化结果，缺失时回退 fallback */
+  private parseEnrich(
+    text: string,
+    fallback: { summary: string; keywords: string[] },
+  ): { summary: string; keywords: string[] } {
+    let summary = ''
+    const keywords: string[] = []
+    for (const line of text.split('\n')) {
+      const s = line.trim()
+      if (/^摘要[:：]?/.test(s)) summary = s.replace(/^摘要[:：]?\s*/, '').trim()
+      if (/^关键词[:：]?/.test(s)) {
+        keywords.push(
+          ...s
+            .replace(/^关键词[:：]?\s*/, '')
+            .split(/[,，]/)
+            .map((k) => k.trim())
+            .filter(Boolean),
+        )
+      }
+    }
+    return {
+      summary: summary || fallback.summary,
+      keywords: keywords.length ? keywords.slice(0, 6) : fallback.keywords,
+    }
+  }
+
+  /** mock 关键词：标题首个语义段 + 标题前段兜底 */
+  private mockKeywords(text: string): string[] {
+    const t = text.trim()
+    if (!t) return []
+    const seg = t.split(/[丨|,，。！？!?：:\s]/)[0]?.trim()
+    const kw = seg && seg.length >= 2 ? seg.slice(0, 20) : t.slice(0, 20)
+    return Array.from(new Set([kw, t.slice(0, 12)].filter(Boolean)))
+  }
+
   /** 真实模型单文本调用，返回原始文本 */
   private async callModelText(
     model: {
@@ -276,17 +383,16 @@ export class AIService {
   ): GenerateArticleResult {
     const title = this.fallbackTitle(ctx)
     const body = [
-      `# ${title}`,
-      '',
-      `基于引用素材${ctx.materialTitles ? `（${ctx.materialTitles}）` : ''}生成的内容草稿。`,
-      '',
-      ctx.strategyPrompt ? `内容策略：${ctx.strategyPrompt}\n` : '',
-      ctx.stylePrompt ? `风格要求：${ctx.stylePrompt}\n` : '',
-      '这里是 AI 生成的正文。接入真实模型后，将根据素材、策略与风格生成完整正文。',
-      ctx.instruction ? `\n用户补充要求：${ctx.instruction}` : '',
+      `<h1>${title}</h1>`,
+      `<p>基于引用素材${ctx.materialTitles ? `（${ctx.materialTitles}）` : ''}生成的内容草稿。</p>`,
+      '<h2>正文</h2>',
+      ctx.strategyPrompt ? `<p>内容策略：${ctx.strategyPrompt}</p>` : '',
+      ctx.stylePrompt ? `<p>风格要求：${ctx.stylePrompt}</p>` : '',
+      '<p>这里是 AI 生成的正文。接入真实模型后，将根据素材、策略与风格生成完整正文。</p>',
+      ctx.instruction ? `<p>用户补充要求：${ctx.instruction}</p>` : '',
     ]
       .filter(Boolean)
-      .join('\n')
+      .join('')
     return {
       title,
       body,
@@ -343,7 +449,7 @@ export class AIService {
       ctx.strategyPrompt ? `内容策略要求：${ctx.strategyPrompt}` : '',
       ctx.stylePrompt ? `风格要求：${ctx.stylePrompt}` : '',
       ctx.instruction ? `用户补充要求：${ctx.instruction}` : '',
-      '输出要求：返回完整正文，包含标题与小节。',
+      '输出要求：返回 HTML 片段格式的完整正文，仅使用 <h2>/<h3>/<p>/<ul>/<li>/<strong> 等标签，禁止使用任何 Markdown 标记（如 #、*、-、>），不要包含 <html>/<head>/<body> 外层标签。',
     ]
       .filter(Boolean)
       .join('\n')

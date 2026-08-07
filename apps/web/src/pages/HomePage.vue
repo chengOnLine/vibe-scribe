@@ -45,7 +45,7 @@ async function startWriting(rec: Opportunity) {
   try {
     const res = await dashboardApi.startWriting(rec.id)
     const data2 = res.data as { articleId: string }
-    router.push(`/workbench/${data2.articleId}`)
+    window.open(`/workbench/${data2.articleId}`, '_blank')
   } catch (e) {
     message.error((e as Error).message)
   }
@@ -56,28 +56,32 @@ onMounted(fetchDashboard)
 
 <template>
   <MainLayout>
-    <ModuleHeader index="00" title="首页" description="基于当前内容策略与热点推荐创作角度">
-      <template #actions>
-        <n-button size="small" :loading="refreshing" @click="refresh">刷新推荐</n-button>
-        <n-button size="small" @click="router.push('/strategies')">管理内容策略</n-button>
-        <n-button size="small" @click="router.push('/hotspots')">查看热点雷达</n-button>
-      </template>
-    </ModuleHeader>
+    <div class="page-top">
+      <ModuleHeader index="00" title="首页" description="基于当前内容策略与热点推荐创作角度">
+        <template #actions>
+          <n-button size="small" type="primary" :loading="refreshing" @click="refresh">刷新推荐</n-button>
+          <n-button size="small" class="btn-outline" @click="router.push('/strategies')">管理内容策略</n-button>
+          <n-button size="small" class="btn-outline" @click="router.push('/hotspots')">查看热点雷达</n-button>
+        </template>
+      </ModuleHeader>
+    </div>
 
+    <div class="page-scroll">
     <n-spin :show="loading">
       <template v-if="data">
-        <div class="stats-row">
-          <n-statistic label="当前策略" :value="data.currentStrategyName ?? '未设置'">
-            <template #suffix>
-              <n-tag v-if="!data.currentStrategyName" size="small" type="warning">请到内容策略设置</n-tag>
-            </template>
-          </n-statistic>
-          <n-statistic label="热点候选" :value="data.hotspotCount" />
-          <n-statistic label="推荐角度" :value="data.opportunityCount" />
-          <n-statistic label="可用素材" :value="data.materialCount" />
-        </div>
+        <div class="surface-card">
+          <div class="stats-row">
+            <n-statistic label="当前策略" :value="data.currentStrategyName ?? '未设置'">
+              <template #suffix>
+                <n-tag v-if="!data.currentStrategyName" size="small" type="warning">请到内容策略设置</n-tag>
+              </template>
+            </n-statistic>
+            <n-statistic label="热点候选" :value="data.hotspotCount" />
+            <n-statistic label="推荐角度" :value="data.opportunityCount" />
+            <n-statistic label="可用素材" :value="data.materialCount" />
+          </div>
 
-        <div class="rec-section">
+          <div class="rec-section">
           <h3>推荐创作角度</h3>
           <n-empty v-if="!data.recommendations.length" description="暂无推荐，点击刷新推荐" />
           <div v-else class="rec-list">
@@ -98,17 +102,25 @@ onMounted(fetchDashboard)
             </div>
           </div>
         </div>
+        </div>
       </template>
     </n-spin>
+    </div>
   </MainLayout>
 </template>
 
 <style scoped>
+.surface-card {
+  padding: 16px;
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-lg);
+}
 .stats-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 16px;
-  margin-bottom: 28px;
+  margin-bottom: 20px;
 }
 .rec-section h3 {
   font-size: 16px;
@@ -120,8 +132,8 @@ onMounted(fetchDashboard)
   gap: 10px;
 }
 .rec-item {
-  border: 1px solid var(--vs-border);
-  border-radius: 8px;
+  border: 1px solid var(--vs-border-card);
+  border-radius: var(--vs-radius);
   padding: 14px;
   background: var(--vs-surface);
 }
@@ -150,4 +162,7 @@ onMounted(fetchDashboard)
 .rec-actions {
   margin-top: 10px;
 }
+
+:deep(.btn-outline.n-button) { background: #fff; border: 1px solid var(--vs-border); color: var(--vs-text); border-radius: var(--vs-radius); }
+:deep(.btn-outline.n-button:hover) { border-color: var(--vs-primary); color: var(--vs-primary); }
 </style>

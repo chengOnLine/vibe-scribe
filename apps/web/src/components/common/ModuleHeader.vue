@@ -12,7 +12,7 @@ defineProps<{
     <div class="module-header-main">
       <div class="module-header-title">
         <span v-if="index" class="module-index">{{ index }}</span>
-        <h2>{{ title }}</h2>
+        <h1>{{ title }}</h1>
       </div>
       <p v-if="description" class="module-desc">{{ description }}</p>
       <div v-if="meta?.length" class="module-meta">
@@ -31,46 +31,68 @@ defineProps<{
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  padding: 15.8px;
+  margin-bottom: 16px;
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-lg);
 }
+
 .module-header-title {
   display: flex;
   align-items: center;
   gap: 10px;
 }
+
 .module-index {
-  font-size: 12px;
-  color: var(--vs-primary);
-  background: var(--vs-primary-soft);
-  border-radius: 4px;
-  padding: 2px 6px;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vs-primary);
+  border-radius: var(--vs-radius);
   font-family: ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--vs-surface);
+  flex-shrink: 0;
 }
-.module-header h2 {
-  font-size: 22px;
+
+.module-header h1 {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
   color: var(--vs-text);
 }
+
 .module-desc {
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--vs-text-secondary);
 }
+
 .module-meta {
   margin-top: 8px;
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
+
 .module-meta-item {
   font-size: 12px;
+  font-weight: 400;
   color: var(--vs-text-secondary);
   background: var(--vs-bg);
   border: 1px solid var(--vs-border);
-  border-radius: 4px;
+  border-radius: var(--vs-radius);
   padding: 2px 8px;
 }
+
 .module-header-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-shrink: 0;
 }

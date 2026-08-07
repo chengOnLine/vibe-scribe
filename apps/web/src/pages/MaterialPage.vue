@@ -3,7 +3,6 @@ import { onMounted, reactive, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NButton,
-  NCard,
   NDropdown,
   NEmpty,
   NForm,
@@ -12,18 +11,14 @@ import {
   NInput,
   NModal,
   NPopconfirm,
-  NSelect,
-  NSpace,
   NSpin,
-  NTag,
   NUpload,
   type UploadFileInfo,
 } from 'naive-ui'
 import MainLayout from '@/layouts/MainLayout.vue'
-import ModuleHeader from '@/components/common/ModuleHeader.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import TagInput from '@/components/common/TagInput.vue'
-import PaginationBar from '@/components/common/PaginationBar.vue'
 import { materialApi, uploadApi } from '@/services/material.api'
 import { aiApi } from '@/services/ai.api'
 import type { Material } from '@vibe-scribe/shared'
@@ -49,7 +44,7 @@ const packForm = reactive({
   title: '',
   description: '',
   keywords: [] as string[],
-  files: [] as string[],
+  files: [] as { id: string; url: string; kind: string }[],
 })
 
 async function fetchList() {
@@ -99,7 +94,7 @@ function openEdit(item: Material) {
       title: item.title,
       description: item.description ?? '',
       keywords: item.keywords ?? [],
-      files: item.mediaFiles?.map((f) => f.id) ?? [],
+      files: item.mediaFiles?.map((f) => ({ id: f.id, url: f.url, kind: f.kind })) ?? [],
     })
   }
 }
@@ -122,10 +117,10 @@ async function submit() {
           title: packForm.title,
           description: packForm.description,
           keywords: packForm.keywords,
-          mediaFileIds: packForm.files,
+          mediaFileIds: packForm.files.map((f) => f.id),
         })
       } else {
-        await materialApi.createMediaPack({ ...packForm, mediaFileIds: packForm.files })
+        await materialApi.createMediaPack({ ...packForm, mediaFileIds: packForm.files.map((f) => f.id) })
       }
     }
     message.success('已保存')
@@ -147,24 +142,13 @@ async function removeItem(item: Material) {
   }
 }
 
-async function citeToWorkbench(item: Material) {
-  try {
-    const res = await materialApi.citeToWorkbench(item.id)
-    const { articleId } = res.data as { articleId: string }
-    message.success('已引用到工作台')
-    window.location.href = `/workbench/${articleId}`
-  } catch (e) {
-    message.error((e as Error).message)
-  }
-}
-
 async function handleUpload(files: UploadFileInfo[]) {
   const file = files[files.length - 1]?.file
   if (!file) return
   try {
     const res = await uploadApi.upload(file)
     const data = res.data as { id: string; url: string; kind: string }
-    packForm.files = [...packForm.files, data.id]
+    packForm.files = [...packForm.files, data]
     message.success('上传成功')
   } catch (e) {
     message.error((e as Error).message)
@@ -196,98 +180,111 @@ onMounted(fetchList)
 
 <template>
   <MainLayout>
-    <ModuleHeader
-      index="03"
-      title="素材管理"
-      description="管理媒体包与文章素材，维护关键词、来源与引用关系"
-    >
-      <template #actions>
-        <n-dropdown
-          trigger="click"
-          :options="[
-            { label: '新建文章素材', key: 'article' },
-            { label: '新建媒体包', key: 'media_pack' },
-          ]"
-          @select="(key: string) => openCreate(key as 'article' | 'media_pack')"
-        >
-          <n-button type="primary">新建素材</n-button>
-        </n-dropdown>
-      </template>
-    </ModuleHeader>
+    <div class="page-top">
+    <!-- Figma 模块栏：78% 毛玻璃 + 集成搜索栏 -->
+    <div class="module-bar">
+      <div class="module-bar-row">
+        <div class="module-bar-title">
+          <span class="module-index">02</span>
+          <div class="module-bar-text">
+            <h1>素材管理</h1>
+            <p class="module-bar-desc">媒体包、文章两类素材；列表只展示，编辑进弹窗。</p>
+          </div>
+        </div>
+        <div class="module-bar-actions">
+          <n-dropdown
+            trigger="click"
+            :options="[
+              { label: '新建文章素材', key: 'article' },
+              { label: '新建媒体包', key: 'media_pack' },
+            ]"
+            @select="(key: string) => openCreate(key as 'article' | 'media_pack')"
+          >
+            <n-button type="primary">＋ 新增</n-button>
+          </n-dropdown>
+        </div>
+      </div>
+      <div class="searchbar">
+        <n-input v-model:value="query.keyword" placeholder="搜索素材关键词、标题或正文摘要" clearable class="search-input" @keydown.enter="search" />
+        <view-toggle v-model:model-value="viewMode" />
+        <n-button class="btn-outline" size="small" @click="search">搜索</n-button>
+      </div>
+      <div class="filter-tabs" style="margin-top: 10px">
+        <button :class="['filter-tab', { active: query.type === undefined }]" @click="query.type = undefined; search()">全部类型</button>
+        <button :class="['filter-tab', { active: query.type === 'article' }]" @click="query.type = 'article'; search()">文章素材</button>
+        <button :class="['filter-tab', { active: query.type === 'media_pack' }]" @click="query.type = 'media_pack'; search()">媒体包</button>
+      </div>
+      <div class="filter-tabs" style="margin-top: 10px">
+        <button :class="['filter-tab', { active: query.source === undefined }]" @click="query.source = undefined; search()">全部来源</button>
+        <button :class="['filter-tab', { active: query.source === 'manual_upload' }]" @click="query.source = 'manual_upload'; search()">人工上传</button>
+        <button :class="['filter-tab', { active: query.source === 'hotspot_radar' }]" @click="query.source = 'hotspot_radar'; search()">热点雷达</button>
+      </div>
+    </div>
+    </div>
 
-    <n-space class="toolbar" align="center" :wrap="true">
-      <n-input v-model:value="query.keyword" placeholder="搜索标题 / 关键词 / 正文" clearable style="width: 240px" @keydown.enter="search" />
-      <n-select
-        v-model:value="query.type"
-        :options="[
-          { label: '全部类型', value: undefined },
-          { label: '文章素材', value: 'article' },
-          { label: '媒体包', value: 'media_pack' },
-        ]"
-        style="width: 130px"
-        @update:value="search"
-      />
-      <n-select
-        v-model:value="query.source"
-        :options="[
-          { label: '全部来源', value: undefined },
-          { label: '人工上传', value: 'manual_upload' },
-          { label: '热点雷达', value: 'hotspot_radar' },
-        ]"
-        style="width: 130px"
-        @update:value="search"
-      />
-      <view-toggle v-model:model-value="viewMode" />
-      <n-button size="small" @click="search">搜索</n-button>
-    </n-space>
-
+    <div class="page-scroll">
     <n-spin :show="loading">
       <n-empty v-if="!items.length && !loading" description="暂无素材" />
       <div v-else :class="['material-grid', viewMode === 'list' ? 'is-list' : '']">
-        <n-card v-for="item in items" :key="item.id" size="small" class="material-card">
-          <div v-if="item.type === 'media_pack'" class="thumb-row">
-            <n-image
-              v-for="f in (item.mediaFiles ?? []).slice(0, 4)"
-              :key="f.id"
-              :src="f.url"
-              width="72"
-              height="72"
-              object-fit="cover"
-              class="thumb"
-            />
-            <div v-if="(item.mediaFiles?.length ?? 0) > 4" class="more-thumbs">
-              +{{ (item.mediaFiles?.length ?? 0) - 4 }}
+        <!-- 素材卡片 -->
+        <article v-for="item in items" :key="item.id" class="record-card">
+          <!-- 标题 -->
+          <div class="record-title">
+            <strong>{{ item.title }}</strong>
+          </div>
+
+          <!-- 媒体包：缩略图区 -->
+          <div v-if="item.type === 'media_pack' && (item.mediaFiles?.length ?? 0) > 0" class="preview-block preview-media">
+            <div class="media-thumbs">
+              <div v-for="f in (item.mediaFiles ?? []).slice(0, 4)" :key="f.id" class="media-thumb">
+                <n-image :src="f.url" width="100%" height="100%" object-fit="cover" preview-disabled />
+              </div>
+              <div v-if="(item.mediaFiles?.length ?? 0) > 4" class="media-thumb more">
+                +{{ (item.mediaFiles?.length ?? 0) - 4 }}
+              </div>
             </div>
           </div>
-          <div class="card-title">
-            <n-tag size="small" round>{{ item.type === 'article' ? '文章素材' : '媒体包' }}</n-tag>
-            <span>{{ item.title }}</span>
+
+          <!-- 文章：正文预览块 -->
+          <div v-if="item.type === 'article' && item.body" class="preview-block preview-article">
+            {{ item.body.slice(0, 200) }}{{ item.body.length > 200 ? '…' : '' }}
           </div>
-          <p v-if="item.aiSummary" class="card-desc">{{ item.aiSummary }}</p>
-          <p v-else-if="item.description" class="card-desc">{{ item.description }}</p>
-          <div class="card-meta">
-            <span>来源：{{ item.sourceType === 'manual_upload' ? '人工上传' : '热点雷达' }}</span>
-            <span>{{ item.createdAt.slice(0, 10) }} 创建</span>
-            <span v-if="item.referencedCount">被引用 {{ item.referencedCount }} 次</span>
+
+          <!-- 描述/AI摘要 -->
+          <div v-if="item.aiSummary || item.description" class="record-desc">
+            {{ item.aiSummary || item.description }}
           </div>
-          <div v-if="item.keywords?.length" class="keyword-row">
-            <n-tag v-for="k in item.keywords.slice(0, 4)" :key="k" size="tiny" bordered>{{ k }}</n-tag>
+
+          <!-- 元信息 -->
+          <div class="record-meta">
+            <span v-if="item.keywords?.length">关键字：{{ item.keywords.slice(0, 3).join('、') }}</span>
+            <span>来源：{{ item.sourceType === 'manual_upload' ? 'manual_upload' : 'hotspot_radar' }}</span>
+            <span>创建时间：{{ item.createdAt.slice(0, 10) }}</span>
+            <span>引用：{{ item.referencedCount ?? 0 }} 篇文章</span>
           </div>
-          <div class="card-actions">
-            <n-button size="tiny" quaternary type="primary" @click="citeToWorkbench(item)">引用</n-button>
-            <n-button size="tiny" quaternary @click="openEdit(item)">编辑</n-button>
+
+          <!-- 底部工具栏 -->
+          <div class="record-toolbar">
+            <n-button class="btn-outline" size="medium" @click="openEdit(item)">编辑</n-button>
             <n-popconfirm @positive-click="removeItem(item)">
               <template #trigger>
-                <n-button size="tiny" quaternary type="error">删除</n-button>
+                <n-button class="btn-danger" size="medium">删除</n-button>
               </template>
               若素材已被引用将无法删除，确认删除？
             </n-popconfirm>
           </div>
-        </n-card>
+        </article>
       </div>
     </n-spin>
 
-    <pagination-bar :page="query.page" :page-size="query.pageSize" :total="total" @update:page="(p: number) => { query.page = p; fetchList() }" />
+    <pagination-bar
+      :page="query.page"
+      :page-size="query.pageSize"
+      :total="total"
+      @update:page="(p: number) => { query.page = p; fetchList() }"
+      @update:page-size="(s: number) => { query.pageSize = s; query.page = 1; fetchList() }"
+    />
+    </div>
 
     <!-- 文章素材弹窗 -->
     <n-modal
@@ -303,9 +300,7 @@ onMounted(fetchList)
         <n-form-item label="AI 摘要">
           <div class="ai-summary-row">
             <n-input v-model:value="articleForm.aiSummary" type="textarea" :rows="2" />
-            <n-button size="tiny" :loading="summarizing" @click="generateSummary">
-              AI 生成摘要
-            </n-button>
+            <n-button size="tiny" :loading="summarizing" @click="generateSummary">AI 生成摘要</n-button>
           </div>
         </n-form-item>
         <n-form-item label="正文（必填）" required><n-input v-model:value="articleForm.body" type="textarea" :rows="5" /></n-form-item>
@@ -334,13 +329,14 @@ onMounted(fetchList)
         <n-form-item label="标题（必填）" required><n-input v-model:value="packForm.title" /></n-form-item>
         <n-form-item label="描述"><n-input v-model:value="packForm.description" type="textarea" :rows="2" /></n-form-item>
         <n-form-item label="媒体文件（至少 1 个）" required>
-          <n-upload multiple :show-file-list="false" @update:file-list="handleUpload">
-            <n-button size="small">上传文件</n-button>
-          </n-upload>
-          <div v-if="packForm.files.length" class="uploaded-files">
-            <n-tag v-for="f in packForm.files" :key="f" closable @close="packForm.files = packForm.files.filter((x) => x !== f)">
-              {{ f.slice(0, 8) }}
-            </n-tag>
+          <div class="uploaded-files">
+            <div v-for="f in packForm.files" :key="f.id" class="upload-thumb-wrap">
+              <n-image :src="f.url" width="64" height="64" object-fit="cover" class="upload-thumb" />
+              <button class="upload-thumb-remove" @click="packForm.files = packForm.files.filter((x) => x.id !== f.id)" title="移除">&times;</button>
+            </div>
+            <n-upload multiple :show-file-list="false" @update:file-list="handleUpload">
+              <div class="upload-add-btn" title="上传文件">+</div>
+            </n-upload>
           </div>
         </n-form-item>
         <n-form-item label="关键词（必填）" required>
@@ -358,19 +354,321 @@ onMounted(fetchList)
 </template>
 
 <style scoped>
-.toolbar { margin-bottom: 16px; }
-.material-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.material-grid.is-list { grid-template-columns: 1fr; }
-.thumb-row { display: flex; gap: 6px; margin-bottom: 10px; }
-.thumb { border-radius: 4px; }
-.more-thumbs { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; background: var(--vs-bg); border-radius: 4px; color: var(--vs-text-secondary); font-size: 12px; }
-.card-title { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; }
-.card-desc { font-size: 12px; color: var(--vs-text-secondary); margin-bottom: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.card-meta { display: flex; gap: 10px; font-size: 12px; color: var(--vs-text-secondary); flex-wrap: wrap; }
-.keyword-row { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
-.card-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 12px; }
-.modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
-.uploaded-files { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.ai-summary-row { display: flex; align-items: flex-start; gap: 8px; width: 100%; }
-.ai-summary-row .n-input { flex: 1; }
+/* ============================================
+   模块栏 — Figma: 78% 毛玻璃 + 集成搜索栏
+   ============================================ */
+.module-bar {
+  margin-bottom: 16px;
+  padding: 15.8px;
+  background: var(--vs-glass-78);
+  backdrop-filter: var(--vs-glass-blur);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-lg);
+  box-shadow: var(--vs-shadow-sm);
+}
+
+.module-bar-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.module-bar-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.module-index {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vs-primary);
+  border-radius: var(--vs-radius);
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.module-bar-text h1 {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--vs-text);
+  line-height: 1.2;
+}
+
+.module-bar-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--vs-text-secondary);
+}
+
+.module-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 搜索栏 — Figma: searchbar row inside module bar */
+.searchbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.search-select {
+  width: 130px;
+}
+
+/* ============================================
+   卡片网格
+   ============================================ */
+.material-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.material-grid.is-list {
+  grid-template-columns: 1fr;
+}
+
+/* ============================================
+   素材卡片
+   ============================================ */
+.record-card {
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border-card);
+  border-radius: var(--vs-radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 400px;
+  overflow: hidden;
+}
+
+/* 标题 */
+.record-title strong {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--vs-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 预览块 */
+.preview-block {
+  border-radius: var(--vs-radius);
+  overflow: hidden;
+}
+
+.preview-media {
+  border: 1px solid #DED7CA;
+  background: #FBF8F0;
+}
+
+.media-thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 9px;
+}
+
+.media-thumb {
+  aspect-ratio: 1;
+  border: 1px solid #E0D8CA;
+  border-radius: 7px;
+  overflow: hidden;
+  background: radial-gradient(circle at 70% 25%, rgba(99, 118, 99, 0.16) 0%, rgba(99, 118, 99, 0) 42%), #F6F1E7;
+}
+
+.media-thumb.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--vs-bg);
+  color: var(--vs-text-secondary);
+  font-size: 12px;
+}
+
+.preview-article {
+  border: 1px solid #DED7CA;
+  background: linear-gradient(149deg, rgba(99, 118, 99, 0.16) 0%, rgba(183, 117, 46, 0.12) 100%), #FAF7EF;
+  padding: 12px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #625C50;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 描述 */
+.record-desc {
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--vs-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 元信息 — Figma: 双列网格 */
+.record-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--vs-text-secondary);
+  line-height: 1.33;
+}
+
+.record-meta span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 底部工具栏 */
+.record-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+/* 编辑按钮 — 白底 + Moon Mist 边框 */
+:deep(.btn-outline.n-button) {
+  background: #fff;
+  border: 1px solid var(--vs-border);
+  color: var(--vs-text);
+  border-radius: var(--vs-radius);
+}
+
+:deep(.btn-outline.n-button:hover) {
+  border-color: var(--vs-primary);
+  color: var(--vs-primary);
+}
+
+/* 删除按钮 — Sazerac 底 + Twine 边框 + Russet 文字 */
+:deep(.btn-danger.n-button) {
+  background: #FFF4DF;
+  border: 1px solid #C59860;
+  color: #815219;
+  border-radius: var(--vs-radius);
+}
+
+:deep(.btn-danger.n-button:hover) {
+  background: #FFE8C0;
+}
+
+/* ============================================
+   弹窗
+   ============================================ */
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.uploaded-files {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.upload-thumb-wrap {
+  position: relative;
+  display: inline-flex;
+  border-radius: 6px;
+  overflow: visible;
+}
+
+.upload-thumb {
+  border-radius: 6px;
+  border: 1px solid var(--vs-border-card);
+}
+
+.upload-thumb-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--vs-border);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--vs-text-secondary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+
+.upload-thumb-remove:hover {
+  background: #e74c3c;
+  border-color: #e74c3c;
+  color: #fff;
+}
+
+.upload-add-btn {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--vs-border);
+  border-radius: 6px;
+  color: var(--vs-text-muted);
+  font-size: 28px;
+  font-weight: 300;
+  cursor: pointer;
+  transition: all 0.15s;
+  background: transparent;
+}
+
+.upload-add-btn:hover {
+  border-color: var(--vs-primary);
+  color: var(--vs-primary);
+  background: var(--vs-primary-soft);
+}
+
+.ai-summary-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.ai-summary-row .n-input {
+  flex: 1;
+}
 </style>

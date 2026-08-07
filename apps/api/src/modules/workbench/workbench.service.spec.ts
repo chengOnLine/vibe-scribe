@@ -148,6 +148,27 @@ describe('WorkbenchService', () => {
     expect(result.article.coverImageIds).toEqual(['f1'])
   })
 
+  it('setCoverImages 拖拽排序后 coverImages 按 coverImageIds 顺序返回（不被 findMany 顺序打乱）', async () => {
+    // 模拟 Prisma findMany 不按 in 参数顺序返回（按 id 字典序），服务端需按 coverImageIds 重排
+    prisma.mediaFile.findMany.mockResolvedValue([
+      { id: 'c1', kind: 'image' },
+      { id: 'c3', kind: 'image' },
+      { id: 'c2', kind: 'image' },
+    ])
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      coverImageIds: ['c1', 'c2', 'c3'],
+    })
+    const result = await service.setCoverImages('a1', {
+      mediaFileIds: ['c1', 'c2', 'c3'],
+    })
+    expect(result.coverImages.map((f: { id: string }) => f.id)).toEqual([
+      'c1',
+      'c2',
+      'c3',
+    ])
+  })
+
   it('generateDraft 生成初稿并创建 GenerationTrace 与版本，灵感转草稿', async () => {
     prisma.article.findUnique.mockResolvedValue(articleRecord)
     prisma.generationTrace.create.mockResolvedValue({ id: 'trace-1' })

@@ -15,6 +15,12 @@ export interface CollectedHotspot {
   keyword?: string
   /** 作者/来源展示 */
   author?: string
+  /** 摘要（来源提供或 AI 生成，可为空） */
+  summary?: string
+  /** 关键词标签数组（来源提供，可为空） */
+  keywords?: string[]
+  /** 正文（来源详情可抓取时提供，best-effort，可为空） */
+  body?: string
 }
 
 /** 信源采集器接口 */

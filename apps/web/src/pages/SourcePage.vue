@@ -3,7 +3,6 @@ import { onMounted, reactive } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NButton,
-  NCard,
   NEmpty,
   NForm,
   NFormItem,
@@ -11,14 +10,13 @@ import {
   NModal,
   NPopconfirm,
   NSelect,
-  NSpace,
   NSpin,
 } from 'naive-ui'
 import MainLayout from '@/layouts/MainLayout.vue'
 import ModuleHeader from '@/components/common/ModuleHeader.vue'
+import PaginationBar from '@/components/common/PaginationBar.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
-import PaginationBar from '@/components/common/PaginationBar.vue'
 import { sourceApi } from '@/services/config.api'
 import { useConfigModule } from '@/composables/useConfigModule'
 import type { SourceConfig } from '@vibe-scribe/shared'
@@ -94,50 +92,48 @@ onMounted(() => mod.fetchList())
 
 <template>
   <MainLayout>
-    <ModuleHeader
-      index="07"
-      title="信源管理"
-      description="管理信源名称、状态、类型、地址与可信度"
-    >
-      <template #actions>
-        <n-button type="primary" @click="openCreate">新建信源</n-button>
-      </template>
-    </ModuleHeader>
+    <div class="page-top">
+      <ModuleHeader
+        index="07"
+        title="信源管理"
+        description="管理信源名称、状态、类型、地址与可信度"
+      >
+        <template #actions>
+          <n-button type="primary" @click="openCreate">新建信源</n-button>
+        </template>
+      </ModuleHeader>
 
-    <n-space class="toolbar" align="center" :wrap="true">
-      <n-input
-        v-model:value="mod.query.keyword"
-        placeholder="搜索名称 / 描述 / 地址"
-        clearable
-        style="width: 240px"
-        @keydown.enter="mod.search"
-      />
-      <n-select
-        v-model:value="mod.query.status"
-        :options="[
-          { label: '全部状态', value: undefined },
-          { label: '启用', value: 'active' },
-          { label: '停用', value: 'disabled' },
-        ]"
-        style="width: 120px"
-        @update:value="mod.search"
-      />
-      <n-select
-        v-model:value="mod.query.type"
-        :options="[{ label: '全部类型', value: undefined }, ...typeOptions]"
-        style="width: 140px"
-        @update:value="mod.search"
-      />
-      <view-toggle v-model:model-value="mod.viewMode" />
-      <n-button size="small" @click="mod.search">搜索</n-button>
-    </n-space>
+      <div class="toolbar">
+        <div class="toolbar-row">
+          <n-input
+            v-model:value="mod.query.keyword"
+            placeholder="搜索名称 / 描述 / 地址"
+            clearable
+            style="width: 240px"
+            @keydown.enter="mod.search"
+          />
+          <view-toggle v-model:model-value="mod.viewMode" />
+          <n-button class="btn-outline" size="small" @click="mod.search">搜索</n-button>
+        </div>
+        <div class="filter-tabs">
+          <button :class="['filter-tab', { active: mod.query.status === undefined }]" @click="mod.query.status = undefined; mod.search()">全部状态</button>
+          <button :class="['filter-tab', { active: mod.query.status === 'active' }]" @click="mod.query.status = 'active'; mod.search()">启用</button>
+          <button :class="['filter-tab', { active: mod.query.status === 'disabled' }]" @click="mod.query.status = 'disabled'; mod.search()">停用</button>
+        </div>
+        <div class="filter-tabs" style="margin-top: 8px">
+          <button :class="['filter-tab', { active: mod.query.type === undefined }]" @click="mod.query.type = undefined; mod.search()">全部类型</button>
+          <button v-for="opt in typeOptions" :key="opt.value" :class="['filter-tab', { active: mod.query.type === opt.value }]" @click="mod.query.type = opt.value; mod.search()">{{ opt.label }}</button>
+        </div>
+      </div>
+    </div>
 
+    <div class="page-scroll">
     <n-spin :show="mod.loading">
       <n-empty v-if="!mod.items.length && !mod.loading" description="暂无信源" />
       <div v-else :class="['record-grid', mod.viewMode === 'list' ? 'is-list' : '']">
-        <n-card v-for="item in mod.items" :key="item.id" size="small" class="record-card">
+        <article v-for="item in mod.items" :key="item.id" class="record-card">
           <div class="card-title">
-            <span>{{ item.name }}</span>
+            <span class="card-name">{{ item.name }}</span>
             <status-badge :status="item.status" />
           </div>
           <div class="card-meta">
@@ -147,18 +143,18 @@ onMounted(() => mod.fetchList())
             <span v-if="item.description">{{ item.description }}</span>
           </div>
           <div class="card-actions">
-            <n-button size="tiny" quaternary @click="openEdit(item)">编辑</n-button>
-            <n-button size="tiny" quaternary @click="mod.toggleStatus(item)">
+            <n-button class="btn-outline" size="medium" @click="openEdit(item)">编辑</n-button>
+            <n-button class="btn-outline" size="medium" @click="mod.toggleStatus(item)">
               {{ item.status === 'active' ? '停用' : '启用' }}
             </n-button>
             <n-popconfirm @positive-click="mod.removeItem(item.id)">
               <template #trigger>
-                <n-button size="tiny" quaternary type="error">删除</n-button>
+                <n-button class="btn-danger" size="medium">删除</n-button>
               </template>
               已入库素材保留来源文本，确认删除该信源？
             </n-popconfirm>
           </div>
-        </n-card>
+        </article>
       </div>
     </n-spin>
 
@@ -167,7 +163,9 @@ onMounted(() => mod.fetchList())
       :page-size="mod.query.pageSize"
       :total="mod.total"
       @update:page="(p: number) => { mod.query.page = p; mod.fetchList() }"
+      @update:page-size="(s: number) => { mod.query.pageSize = s; mod.query.page = 1; mod.fetchList() }"
     />
+    </div>
 
     <n-modal
       v-model:show="mod.modalVisible"
@@ -219,23 +217,43 @@ onMounted(() => mod.fetchList())
 </template>
 
 <style scoped>
-.toolbar {
-  margin-bottom: 16px;
-}
+.toolbar { margin-bottom: 16px; }
+.toolbar-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.filter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .record-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 12px;
+  gap: 10px;
+  margin-bottom: 16px;
 }
 .record-grid.is-list {
   grid-template-columns: 1fr;
+}
+
+.record-card {
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border-card);
+  border-radius: var(--vs-radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 220px;
+  overflow: hidden;
 }
 .card-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
-  margin-bottom: 8px;
+}
+.card-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--vs-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .card-meta {
   display: flex;
@@ -243,13 +261,23 @@ onMounted(() => mod.fetchList())
   gap: 4px;
   font-size: 12px;
   color: var(--vs-text-secondary);
+  overflow: hidden;
 }
+.card-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 4px;
-  margin-top: 12px;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
 }
+
+
+:deep(.btn-outline.n-button) { background: #fff; border: 1px solid var(--vs-border); color: var(--vs-text); border-radius: var(--vs-radius); }
+:deep(.btn-outline.n-button:hover) { border-color: var(--vs-primary); color: var(--vs-primary); }
+:deep(.btn-danger.n-button) { background: #FFF4DF; border: 1px solid #C59860; color: #815219; border-radius: var(--vs-radius); }
+:deep(.btn-danger.n-button:hover) { background: #FFE8C0; }
+
 .modal-footer {
   display: flex;
   justify-content: flex-end;

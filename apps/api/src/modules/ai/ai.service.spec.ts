@@ -16,7 +16,7 @@ function createMockPrisma() {
     },
     generationTrace: { create: jest.fn() },
     contentStrategy: { findUnique: jest.fn(), findFirst: jest.fn() },
-    hotspot: { findMany: jest.fn() },
+    hotspot: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
   }
 }
 
@@ -102,6 +102,14 @@ describe('AIService 模型调用与 mock 降级', () => {
     const result = await service.generateArticle(ctx)
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(result.modelConfigId).toBeNull()
+  })
+
+  it('mock 初稿为富文本 HTML（非 markdown）：含 <h1>/<p>，无 # 标记', async () => {
+    prisma.modelConfig.findFirst.mockResolvedValue(null)
+    const result = await service.generateArticle(ctx)
+    expect(result.body).toContain('<h1>')
+    expect(result.body).toContain('<p>')
+    expect(result.body).not.toMatch(/#\s/)
   })
 
   it('按用途路由：优先初稿生成/通用模型，而非任意启用模型', async () => {
@@ -228,6 +236,63 @@ describe('AIService 模型调用与 mock 降级', () => {
           }),
         }),
       )
+    })
+  })
+
+  describe('enrichHotspot 热点富化', () => {
+    it('已有摘要且关键词充足时直接返回，不写库不调模型', async () => {
+      prisma.hotspot.findUnique.mockResolvedValue({
+        id: 'h1',
+        title: '某热点标题',
+        summary: '真实摘要',
+        keywords: ['标签A', '标签B'],
+        content: null,
+      })
+      const result = await service.enrichHotspot('h1')
+      expect(result).toEqual({ summary: '真实摘要', keywords: ['标签A', '标签B'] })
+      expect(prisma.hotspot.update).not.toHaveBeenCalled()
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('测试 key 走 mock：基于标题生成关键词并写回，保留已有摘要', async () => {
+      prisma.hotspot.findUnique.mockResolvedValue({
+        id: 'h2',
+        title: 'AI 写作工具实测，从选题到成稿',
+        summary: '少数派真实摘要',
+        keywords: [],
+        content: null,
+      })
+      prisma.modelConfig.findFirst.mockResolvedValue({
+        id: 'm-sum',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-sum',
+        baseUrl: 'https://x.com',
+        apiKeyEncrypted: crypto.encrypt('sk-test-summary-key'),
+        purposes: ['summarize'],
+      })
+      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-h' })
+      prisma.hotspot.update.mockResolvedValue({})
+
+      const result = await service.enrichHotspot('h2')
+      // 保留已有真实摘要
+      expect(result.summary).toBe('少数派真实摘要')
+      expect(result.keywords.length).toBeGreaterThan(0)
+      expect(prisma.hotspot.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'h2' },
+          data: expect.objectContaining({
+            keywords: expect.any(Array),
+          }),
+        }),
+      )
+      // 已有摘要不覆盖
+      expect(prisma.hotspot.update.mock.calls[0][0].data.summary).toBeUndefined()
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('热点不存在抛 NotFound', async () => {
+      prisma.hotspot.findUnique.mockResolvedValue(null)
+      await expect(service.enrichHotspot('nope')).rejects.toThrow('热点不存在')
     })
   })
 })

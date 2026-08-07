@@ -24,6 +24,11 @@ export class HotspotsController {
     return this.service.collect(dto ?? {})
   }
 
+  @Post(':id/enrich')
+  enrich(@Param('id') id: string) {
+    return this.service.enrichHotspot(id)
+  }
+
   @Post('convert-to-materials')
   convert(@Body() dto: ConvertHotspotsDto) {
     return this.service.convertToMaterials(dto)

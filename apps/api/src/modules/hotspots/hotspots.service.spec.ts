@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { NotFoundException } from '@nestjs/common'
 import { HotspotsService } from './hotspots.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { AIService } from '../ai/ai.service'
 import { MaterialSourceType, MaterialType } from '@vibe-scribe/shared'
 
 const hotspotRecord = {
@@ -46,12 +47,19 @@ function createMockPrisma() {
 describe('HotspotsService', () => {
   let service: HotspotsService
   let prisma: ReturnType<typeof createMockPrisma>
+  const aiMock = { enrichHotspot: jest.fn() }
 
   beforeEach(async () => {
+    aiMock.enrichHotspot.mockReset()
+    aiMock.enrichHotspot.mockResolvedValue({ summary: 'AI 摘要', keywords: ['AI'] })
     const mock = createMockPrisma()
     mock.$transaction.mockImplementation((fn) => fn(mock))
     const module: TestingModule = await Test.createTestingModule({
-      providers: [HotspotsService, { provide: PrismaService, useValue: mock }],
+      providers: [
+        HotspotsService,
+        { provide: PrismaService, useValue: mock },
+        { provide: AIService, useValue: aiMock },
+      ],
     }).compile()
 
     service = module.get<HotspotsService>(HotspotsService)
@@ -136,7 +144,7 @@ describe('HotspotsService', () => {
       expect(result.message).toContain('没有启用的信源')
     })
 
-    it('采集 36kr 信源并按 sourceUrl 去重入库', async () => {
+    it('采集 36kr 信源并按 sourceUrl 去重入库，新条目触发 AI 富化', async () => {
       prisma.sourceConfig.findMany.mockResolvedValue([
         { id: 'source-36kr', name: '36氪', url: 'https://36kr.com', type: 'media_site', status: 'active' },
       ])
@@ -154,8 +162,65 @@ describe('HotspotsService', () => {
           title: '另一条热点',
           sourceUrl: 'https://36kr.com/p/9002',
           sourceId: 'source-36kr',
+          summary: null,
+          content: null,
         }),
       })
+      // 新入库条目交给 AI 富化补摘要/关键词
+      expect(aiMock.enrichHotspot).toHaveBeenCalledWith('new-hotspot')
+    })
+
+    it('采集少数派信源落库真实摘要/正文/关键词并触发 AI 富化', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'source-sspai', name: '少数派', url: 'https://sspai.com', type: 'media_site', status: 'active' },
+      ])
+      prisma.hotspot.findFirst.mockResolvedValue(null)
+      prisma.hotspot.create.mockResolvedValue({ id: 'sspai-hotspot' })
+      fetchSpy.mockImplementation(async (url: string) => {
+        if (String(url).includes('/api/v1/articles')) {
+          return {
+            ok: true,
+            json: async () => ({
+              list: [
+                {
+                  id: 113157,
+                  title: '写给不会编程的人',
+                  summary: '真实摘要',
+                  released_at: 1786066337,
+                  author: { nickname: '作者A' },
+                  custom_tags: ['AI'],
+                  views_count: 0,
+                },
+              ],
+            }),
+          } as never
+        }
+        return {
+          ok: true,
+          text: async () => '<div class="article-body"><p>正文内容</p></div>',
+        } as never
+      })
+
+      const result = await service.collect({})
+      expect(result.collectedCount).toBe(1)
+      expect(prisma.hotspot.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          title: '写给不会编程的人',
+          summary: '真实摘要',
+          content: '正文内容',
+          keywords: ['AI', '作者A'],
+        }),
+      })
+      expect(aiMock.enrichHotspot).toHaveBeenCalledWith('sspai-hotspot')
+    })
+
+    it('enrichHotspot 补全后返回最新视图', async () => {
+      aiMock.enrichHotspot.mockResolvedValue({ summary: 'AI 摘要', keywords: ['AI'] })
+      prisma.hotspot.findUnique.mockResolvedValue(hotspotRecord)
+      prisma.material.findFirst.mockResolvedValue(null)
+      const view = await service.enrichHotspot('hotspot-1')
+      expect(aiMock.enrichHotspot).toHaveBeenCalledWith('hotspot-1')
+      expect(view).toMatchObject({ id: 'hotspot-1', title: 'AI 写作实测' })
     })
   })
 

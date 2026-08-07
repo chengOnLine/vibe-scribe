@@ -276,7 +276,13 @@ export class WorkbenchService {
     const files = ids.length
       ? await this.prisma.mediaFile.findMany({ where: { id: { in: ids } } })
       : []
-    return this.toViewModel({ ...record, coverImages: files })
+    // Prisma findMany 不保证按 `in` 参数顺序返回，需按 coverImageIds 顺序重排，
+    // 否则封面拖拽排序后视图会回到数据库原生顺序（表现为「拖过去又恢复了」）
+    const byId = new Map(files.map((f) => [f.id, f]))
+    const ordered = ids
+      .map((id) => byId.get(id))
+      .filter((f): f is NonNullable<typeof f> => Boolean(f))
+    return this.toViewModel({ ...record, coverImages: ordered })
   }
 
   private toViewModel(

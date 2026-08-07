@@ -1,25 +1,33 @@
 import type { GlobalThemeOverrides } from 'naive-ui'
 
-/** 墨绿色主色主题覆写，保持纸张质感 */
+/** Figma 设计稿对齐主题 — 同步 style.css 令牌 */
 export const themeOverrides: GlobalThemeOverrides = {
   common: {
-    primaryColor: '#1F4D3A',
-    primaryColorHover: '#2C6249',
-    primaryColorPressed: '#173B2C',
-    primaryColorSuppl: '#2C6249',
-    bodyColor: '#F7F5F0',
+    primaryColor: '#354F3B',
+    primaryColorHover: '#4A634F',
+    primaryColorPressed: '#263D2C',
+    primaryColorSuppl: '#354F3B',
+    bodyColor: '#FBFAF6',
     cardColor: '#FFFFFF',
-    borderColor: '#E5E1D8',
-    textColorBase: '#2B2F2A',
-    textColor1: '#2B2F2A',
-    textColor2: '#6B7369',
-    textColor3: '#9AA095',
+    borderColor: '#DDD8CC',
+    textColorBase: '#24231F',
+    textColor1: '#24231F',
+    textColor2: '#6B6A63',
+    textColor3: '#757575',
     borderRadius: '8px',
   },
-  Menu: {
-    itemTextColor: '#4A5247',
-    itemColorActive: '#E7F0EA',
-    itemTextColorActive: '#1F4D3A',
-    itemIconColorActive: '#1F4D3A',
+  Button: {
+    borderRadiusMedium: '8px',
+  },
+  Card: {
+    borderRadius: '10px',
+    borderColor: '#E2DDD2',
+  },
+  Tag: {
+    borderRadius: '999px',
+  },
+  Input: {
+    borderRadius: '8px',
+    borderFocus: '#354F3B',
   },
 }

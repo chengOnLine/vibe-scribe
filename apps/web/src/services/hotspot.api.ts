@@ -6,6 +6,7 @@ export const hotspotApi = {
   detail: (id: string) => http.get<Hotspot>(`/hotspots/${id}`),
   collect: (payload?: { sourceIds?: string[]; keyword?: string }) =>
     http.post<{ collectedCount: number; skippedCount: number }>('/hotspots/collect', payload ?? {}),
+  enrich: (id: string) => http.post<Hotspot>(`/hotspots/${id}/enrich`),
   convertToMaterials: (hotspotIds: string[]) =>
     http.post<{ materialIds: string[] }>('/hotspots/convert-to-materials', {
       hotspotIds,

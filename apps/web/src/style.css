@@ -1,15 +1,55 @@
-/* Vibe Scribe 全局主题：纸张质感 + 墨绿色主色 */
+/* Vibe Scribe 全局主题 — Figma 设计稿对齐 */
 :root {
-  --vs-primary: #1f4d3a;
-  --vs-primary-hover: #2c6249;
-  --vs-primary-soft: #e7f0ea;
-  --vs-bg: #f7f5f0;
-  --vs-surface: #ffffff;
-  --vs-border: #e5e1d8;
-  --vs-text: #2b2f2a;
-  --vs-text-secondary: #6b7369;
+  /* — 主色 · 绿色系 — */
+  --vs-primary: #354F3B;
+  --vs-primary-hover: #4A634F;
+  --vs-primary-border: #263D2C;
+  --vs-primary-soft: #EEF5EE;
+  --vs-primary-soft-border: #D5E4D5;
+
+  /* — 背景 — */
+  --vs-bg: #FBFAF6;
+  --vs-surface: #FFFFFF;
+
+  /* — 毛玻璃 — */
+  --vs-glass-72: rgba(255, 255, 255, 0.72);
+  --vs-glass-78: rgba(255, 255, 255, 0.78);
+  --vs-glass-84: rgba(255, 255, 255, 0.84);
+  --vs-glass-blur: blur(20px);
+
+  /* — 边框 — */
+  --vs-border: #DDD8CC;
+  --vs-border-light: #D8D1C3;
+  --vs-border-card: #E2DDD2;
+
+  /* — 文字 — */
+  --vs-text: #24231F;
+  --vs-text-secondary: #6B6A63;
+  --vs-text-muted: #757575;
+
+  /* — 圆角 — */
   --vs-radius: 8px;
-  --vs-shadow: 0 1px 3px rgba(31, 77, 58, 0.08);
+  --vs-radius-lg: 10px;
+  --vs-radius-pill: 999px;
+
+  /* — 阴影 — */
+  --vs-shadow-sm: 0px 10px 34px 0px rgba(44, 38, 28, 0.06);
+  --vs-shadow-md: 0px 18px 50px 0px rgba(44, 38, 28, 0.09);
+
+  /* — 品牌 & 侧栏 — */
+  --vs-nav-active-bg: #F1EEE6;
+  --vs-brand-bg: #26251F;
+  --vs-brand-text: #F7F2E7;
+  --vs-loop-bg: #FFFAF0;
+  --vs-loop-text: #67563C;
+
+  /* — 辅助 — */
+  --vs-chip-bg: #F8F5EE;
+  --vs-chip-text: #5F5B51;
+
+  /* — 布局尺寸 — */
+  --vs-sidebar-width: 248px;
+  --vs-content-padding: 28px;
 
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
@@ -20,7 +60,9 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -34,15 +76,96 @@ body {
   min-height: 100vh;
 }
 
-h1,
-h2,
-h3,
-h4,
-p {
+h1, h2, h3, h4, p, ul, ol {
   margin: 0;
 }
 
 a {
   color: var(--vs-primary);
   text-decoration: none;
+}
+
+/* ============================================
+   全局统一细滚动条（WebKit + Firefox）
+   ============================================ */
+html,
+body {
+  scrollbar-width: thin;
+  scrollbar-color: var(--vs-border-light) transparent;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--vs-border-light) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--vs-border-light);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--vs-border);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ============================================
+   模块页布局：顶部固定、内容区超出时仅自身滚动
+   （MainLayout 内容区为 flex 列，页面按下述切分）
+   ============================================ */
+.page-top {
+  flex-shrink: 0;
+  min-height: 0;
+}
+
+.page-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 4px;
+}
+
+/* 实色卡片 */
+.vs-card {
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border-card);
+  border-radius: var(--vs-radius);
+}
+
+/* 筛选标签切换 */
+.filter-tab {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--vs-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--vs-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.filter-tab:hover { border-color: var(--vs-primary); color: var(--vs-primary); }
+.filter-tab.active { background: var(--vs-primary); border-color: var(--vs-primary); color: #fff; }
+
+/* 关键字标签 */
+.n-tag.keyword-tag {
+  background: var(--vs-chip-bg);
+  border: 1px solid var(--vs-border-light);
+  border-radius: 999px;
+  color: var(--vs-chip-text);
 }
