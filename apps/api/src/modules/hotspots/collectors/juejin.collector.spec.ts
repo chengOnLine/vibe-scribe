@@ -9,7 +9,7 @@ const source = {
   status: 'active',
 } as SourceConfig
 
-/** 与线上 recommend_all_feed 返回一致的结构（字段为实测确认） */
+/** 与线上 recommend_all_feed 返回一致的结构（字段为实测确认）——热榜 sort_type=200 */
 const juejinResponse = {
   data: [
     {
@@ -45,6 +45,101 @@ const juejinResponse = {
   ],
 }
 
+/** 最新流 sort_type=300 各页响应：游标 f1→f2→f3 逐页不同（实测该流游标真正分页） */
+const freshFeedPages: Record<string, unknown> = {
+  '0': {
+    data: [
+      {
+        item_info: {
+          article_info: {
+            article_id: '8000000000000000001',
+            title: 'AI 绘画新趋势：从入门到放弃',
+            brief_content: '聊聊 AI 绘画一年的变化。',
+            ctime: '1786200000',
+            view_count: 12000,
+            cover_image: 'https://p3-xtjj-sign.byteimg.com/fresh1.png',
+          },
+          author_user_info: { user_name: '画师小A' },
+        },
+      },
+      {
+        item_info: {
+          article_info: {
+            article_id: '8000000000000000002',
+            title: 'Vue 4 正式发布：有哪些亮点',
+            brief_content: 'Vue 4 带来了组合式 API 的重大升级。',
+            ctime: '1786190000',
+            view_count: 5000,
+          },
+          author_user_info: { user_name: '尤雨溪' },
+        },
+      },
+    ],
+    cursor: 'f1',
+    has_more: true,
+  },
+  f1: {
+    data: [
+      {
+        item_info: {
+          article_info: {
+            article_id: '8000000000000000003',
+            title: '用 Deno 写一个命令行工具',
+            brief_content: 'Deno 2 的命令行开发体验。',
+            ctime: '1786180000',
+            view_count: 3000,
+          },
+          author_user_info: { user_name: 'Deno 官方' },
+        },
+      },
+      {
+        item_info: {
+          article_info: {
+            article_id: '8000000000000000004',
+            title: '2026 年前端工程师生存指南',
+            brief_content: '技能树与求职方向。',
+            ctime: '1786170000',
+            view_count: 8000,
+          },
+          author_user_info: { user_name: '前端老兵' },
+        },
+      },
+    ],
+    cursor: 'f2',
+    has_more: true,
+  },
+  f2: {
+    data: [
+      {
+        item_info: {
+          article_info: {
+            article_id: '8000000000000000005',
+            title: '深入浅出 WebAssembly',
+            brief_content: '从编译到运行。',
+            ctime: '1786160000',
+            view_count: 2000,
+          },
+          author_user_info: { user_name: '吴大佬' },
+        },
+      },
+      {
+        item_info: {
+          article_info: {
+            article_id: '8000000000000000006',
+            title: '如何组织大型前端项目',
+            brief_content: '架构与目录规范。',
+            ctime: '1786150000',
+            view_count: 1500,
+          },
+          author_user_info: { user_name: '架构师老王' },
+        },
+      },
+    ],
+    cursor: 'f3',
+    has_more: true,
+  },
+}
+
 /** 模拟掘金 SSR 文章页：正文渲染在 .article-viewer 容器内（实测结构，匿名无需登录） */
 const juejinArticlePage = `<!DOCTYPE html>
 <html>
@@ -66,11 +161,19 @@ describe('JuejinCollector', () => {
 
   beforeEach(() => {
     fetchSpy.mockReset()
-    // 按 URL 分发：推荐流列表 + 单篇文章页（post 页返回 .article-viewer 正文 HTML）
-    fetchSpy.mockImplementation(async (url: string | URL | Request) => {
+    // 按请求分发：文章页（/post/）+ 推荐流（按 sort_type 与 cursor 返回热榜或最新流各页）
+    fetchSpy.mockImplementation(async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url)
       if (u.includes('/post/')) {
         return { ok: true, text: async () => juejinArticlePage } as never
+      }
+      const body = JSON.parse(String(init?.body ?? '{}')) as { sort_type?: number; cursor?: string }
+      if (body.sort_type === 300) {
+        const page = freshFeedPages[String(body.cursor ?? '0')]
+        return {
+          ok: true,
+          json: async () => page ?? { data: [], cursor: body.cursor, has_more: false },
+        } as never
       }
       return { ok: true, json: async () => juejinResponse } as never
     })
@@ -81,9 +184,9 @@ describe('JuejinCollector', () => {
     expect(collector.supports({ ...source, url: 'https://36kr.com' })).toBe(false)
   })
 
-  it('解析掘金推荐流：标题/URL/作者/摘要/热度/发布时间，无 article_info 跳过', async () => {
+  it('解析热榜：标题/URL/作者/摘要/热度/发布时间，无 article_info 跳过', async () => {
     const items = await collector.collect(source)
-    expect(items).toHaveLength(2)
+    // 热榜在前（Codex + Rust），后接最新流翻页内容
     expect(items[0]).toMatchObject({
       title: 'Cursor 转 Codex 大半个月，聊聊我的真实感受',
       sourceUrl: 'https://juejin.cn/post/7637856870833635343',
@@ -103,6 +206,23 @@ describe('JuejinCollector', () => {
     expect(items[1].coverImage).toBeUndefined()
   })
 
+  it('热榜 + 最新流按游标翻 3 页合并：数量正确且无重复', async () => {
+    const items = await collector.collect(source)
+    // 热榜 2 篇有效 + 最新流 3 页 × 2 = 8
+    expect(items).toHaveLength(8)
+    const urls = items.map((i) => i.sourceUrl)
+    expect(new Set(urls).size).toBe(8)
+    // 最新流内容来自翻页（前两页条目出现）
+    expect(items[2].title).toBe('AI 绘画新趋势：从入门到放弃')
+    expect(items[3].title).toBe('Vue 4 正式发布：有哪些亮点')
+    expect(items[4].title).toBe('用 Deno 写一个命令行工具')
+    expect(items[5].title).toBe('2026 年前端工程师生存指南')
+    expect(items[6].title).toBe('深入浅出 WebAssembly')
+    expect(items[7].title).toBe('如何组织大型前端项目')
+    // 最新流第 3 页也按热度映射
+    expect(items[4].heatScore).toBe(45) // 3000 阅读 → 45
+  })
+
   it('抓取文章页正文为结构化 HTML：保留段落/图片/强调，剥离 script/style', async () => {
     const items = await collector.collect(source)
     // 正文来自 post 页 .article-viewer 内层 HTML，经白名单清洗
@@ -116,17 +236,24 @@ describe('JuejinCollector', () => {
   })
 
   it('正文抓取失败时正文为空但不阻断采集', async () => {
-    fetchSpy.mockImplementation(async (url: string | URL | Request) => {
+    fetchSpy.mockImplementation(async (url: string | URL | Request, init?: RequestInit) => {
       const u = String(url)
       if (u.includes('/post/')) {
         return { ok: false, status: 500 } as never
       }
+      const body = JSON.parse(String(init?.body ?? '{}')) as { sort_type?: number; cursor?: string }
+      if (body.sort_type === 300) {
+        const page = freshFeedPages[String(body.cursor ?? '0')]
+        return {
+          ok: true,
+          json: async () => page ?? { data: [], cursor: body.cursor, has_more: false },
+        } as never
+      }
       return { ok: true, json: async () => juejinResponse } as never
     })
     const items = await collector.collect(source)
-    expect(items).toHaveLength(2)
-    expect(items[0].body).toBeUndefined()
-    expect(items[1].body).toBeUndefined()
+    expect(items).toHaveLength(8)
+    expect(items.every((i) => i.body === undefined)).toBe(true)
   })
 
   it('keyword 过滤标题包含关键词', async () => {

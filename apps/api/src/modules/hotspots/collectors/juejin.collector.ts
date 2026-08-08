@@ -20,7 +20,10 @@ interface JuejinItemInfo {
 /**
  * 掘金采集器：调用掘金推荐流 API 获取真实文章类热点。
  * - 数据来源：https://api.juejin.cn/recommend_api/v1/article/recommend_all_feed
- *   POST { id_type: 2, client_type: 2608, sort_type: 200, cursor: '0', limit: 20 }
+ *   POST { id_type: 2, client_type: 2608, sort_type, cursor, limit: 20 }
+ * - 两个 feed 组合扩充数量：
+ *   * sort_type 200（综合/热榜）：固定一页约 20 条热门文章（游标翻页返回相同内容，仅取 1 页）
+ *   * sort_type 300（最新流）：游标真正分页，逐页返回不同内容，翻 FRESH_PAGES 页取新鲜长尾
  * - 结构：data[].item_info.article_info = { article_id, title, brief_content, ctime, view_count }
  *         data[].item_info.author_user_info.user_name = 作者
  * - 热度按 view_count 档位映射（不伪造）
@@ -31,6 +34,9 @@ interface JuejinItemInfo {
  */
 export class JuejinCollector implements HotspotCollector {
   readonly name = 'Juejin'
+
+  /** 最新流（sort=300）翻页数：3 页 ≈ 60 条新鲜文章，与热榜合并后单次采集约 80 条 */
+  private static readonly FRESH_PAGES = 3
 
   private static readonly HOST = 'juejin'
   private static readonly API =
@@ -44,6 +50,29 @@ export class JuejinCollector implements HotspotCollector {
   }
 
   async collect(source: SourceConfig, keyword?: string): Promise<CollectedHotspot[]> {
+    // 热榜固定一页做热门锚点；最新流按游标翻多页取新鲜内容（300 的游标才真正分页）
+    const hot = await this.fetchFeed(200, '0')
+    const fresh = await this.fetchFeedPages(300, JuejinCollector.FRESH_PAGES)
+    const list = [...hot.items, ...fresh]
+
+    const items = await this.collectWithLimit(list, source)
+
+    if (keyword?.trim()) {
+      const kw = keyword.trim().toLowerCase()
+      return items.filter((h) => h.title.toLowerCase().includes(kw))
+    }
+    return items
+  }
+
+  /** 拉取单页推荐流，返回条目与下一页游标 */
+  private async fetchFeed(
+    sortType: number,
+    cursor: string,
+  ): Promise<{
+    items: Array<{ item_info?: JuejinItemInfo }>
+    nextCursor: string
+    hasMore: boolean
+  }> {
     const res = await fetch(JuejinCollector.API, {
       method: 'POST',
       headers: {
@@ -53,24 +82,40 @@ export class JuejinCollector implements HotspotCollector {
       body: JSON.stringify({
         id_type: 2,
         client_type: 2608,
-        sort_type: 200,
-        cursor: '0',
+        sort_type: sortType,
+        cursor,
         limit: 20,
       }),
       signal: AbortSignal.timeout(15000),
     })
     if (!res.ok) throw new Error(`掘金采集失败 HTTP ${res.status}`)
 
-    const body = (await res.json()) as { data?: Array<{ item_info?: JuejinItemInfo }> }
-    const list = body?.data ?? []
-
-    const items = await this.collectWithLimit(list, source)
-
-    if (keyword?.trim()) {
-      const kw = keyword.trim().toLowerCase()
-      return items.filter((h) => h.title.toLowerCase().includes(kw))
+    const body = (await res.json()) as {
+      data?: Array<{ item_info?: JuejinItemInfo }>
+      cursor?: string | number
+      has_more?: boolean
     }
-    return items
+    return {
+      items: body?.data ?? [],
+      nextCursor: String(body?.cursor ?? '0'),
+      hasMore: Boolean(body?.has_more),
+    }
+  }
+
+  /** 按游标翻页拉取多页（仅最新流真正分页），拼接各页条目 */
+  private async fetchFeedPages(
+    sortType: number,
+    maxPages: number,
+  ): Promise<Array<{ item_info?: JuejinItemInfo }>> {
+    const all: Array<{ item_info?: JuejinItemInfo }> = []
+    let cursor = '0'
+    for (let page = 0; page < maxPages; page += 1) {
+      const feed = await this.fetchFeed(sortType, cursor)
+      all.push(...feed.items)
+      if (!feed.hasMore || feed.items.length === 0) break
+      cursor = feed.nextCursor
+    }
+    return all
   }
 
   /**
