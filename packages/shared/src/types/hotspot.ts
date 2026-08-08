@@ -8,7 +8,10 @@ export interface Hotspot {
   keyword: string
   keywords: string[]
   summary?: string | null
+  /** 正文（结构化 HTML，列表接口不返回，详情接口返回） */
   body?: string | null
+  /** 封面图 URL（抓取自原文，可为空） */
+  coverImage?: string | null
   sourceId?: string | null
   sourceName?: string | null
   sourceText?: string | null

@@ -192,13 +192,14 @@ describe('HotspotsService', () => {
           sourceId: 'source-36kr',
           summary: null,
           content: null,
+          coverImage: null,
         }),
       })
       // 新入库条目交给 AI 富化补摘要/关键词
       expect(aiMock.enrichHotspot).toHaveBeenCalledWith('new-hotspot')
     })
 
-    it('已存在热点正文为空时补全正文（掘金旧热点升级），不计新增', async () => {
+    it('已存在热点正文为空时补全为结构化 HTML（掘金旧热点升级），不计新增', async () => {
       prisma.sourceConfig.findMany.mockResolvedValue([
         { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
       ])
@@ -235,20 +236,20 @@ describe('HotspotsService', () => {
       })
 
       const result = await service.collect({})
-      // 未新增、未重复入库，只是补全正文
+      // 未新增、未重复入库，只是补全正文为 HTML
       expect(result.collectedCount).toBe(0)
       expect(prisma.hotspot.create).not.toHaveBeenCalled()
       expect(prisma.hotspot.update).toHaveBeenCalledWith({
         where: { id: 'old-hotspot' },
-        data: { content: '完整正文内容' },
+        data: { content: '<p>完整正文内容</p>' },
       })
     })
 
-    it('已存在热点已有正文时不覆盖（保留原正文）', async () => {
+    it('已存在热点已有 HTML 正文时不覆盖（保留原正文）', async () => {
       prisma.sourceConfig.findMany.mockResolvedValue([
         { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
       ])
-      prisma.hotspot.findFirst.mockResolvedValue({ id: 'existing', content: '已有正文' })
+      prisma.hotspot.findFirst.mockResolvedValue({ id: 'existing', content: '<p>已有正文</p>' })
       fetchSpy.mockImplementation(async (url: string) => {
         if (String(url).includes('/post/')) {
           return {
@@ -280,6 +281,50 @@ describe('HotspotsService', () => {
       const result = await service.collect({})
       expect(result.collectedCount).toBe(0)
       expect(prisma.hotspot.update).not.toHaveBeenCalled()
+    })
+
+    it('已存在热点缺封面时补封面，不覆盖已有 HTML 正文', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
+      ])
+      prisma.hotspot.findFirst.mockResolvedValue({ id: 'exist', content: '<p>已有正文</p>' })
+      prisma.hotspot.update.mockResolvedValue({ id: 'exist' })
+      fetchSpy.mockImplementation(async (url: string) => {
+        if (String(url).includes('/post/')) {
+          return {
+            ok: true,
+            text: async () => '<div class="article-viewer"><p>新正文</p></div>',
+          } as never
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                item_info: {
+                  article_info: {
+                    article_id: '1',
+                    title: '标题',
+                    brief_content: '摘要',
+                    ctime: 1780000000,
+                    view_count: 1000,
+                    cover_image: 'https://p3-xtjj-sign.byteimg.com/c.png',
+                  },
+                  author_user_info: { user_name: '作者A' },
+                },
+              },
+            ],
+          }),
+        } as never
+      })
+
+      const result = await service.collect({})
+      expect(result.collectedCount).toBe(0)
+      // 正文已是 HTML 不覆盖，仅补封面
+      expect(prisma.hotspot.update).toHaveBeenCalledWith({
+        where: { id: 'exist' },
+        data: { coverImage: 'https://p3-xtjj-sign.byteimg.com/c.png' },
+      })
     })
 
     it('采集少数派信源落库真实摘要/正文/关键词并触发 AI 富化', async () => {
@@ -320,6 +365,7 @@ describe('HotspotsService', () => {
           title: '写给不会编程的人',
           summary: '真实摘要',
           content: '正文内容',
+          coverImage: null,
           keywords: ['AI', '作者A'],
         }),
       })

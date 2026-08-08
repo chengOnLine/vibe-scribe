@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { looksLikeHtml, plainTextToHtml } from './richText'
+import { htmlToText, looksLikeHtml, plainTextToHtml } from './richText'
 
 describe('plainTextToHtml 纯文本 → HTML 段落', () => {
   it('空串 / 空白返回空串', () => {
@@ -40,5 +40,27 @@ describe('looksLikeHtml', () => {
 
   it('纯文本不是 HTML', () => {
     expect(looksLikeHtml('普通文本正文')).toBe(false)
+  })
+})
+
+describe('htmlToText HTML → 纯文本', () => {
+  it('空串 / 空白返回空串', () => {
+    expect(htmlToText('')).toBe('')
+    expect(htmlToText(null)).toBe('')
+    expect(htmlToText('   ')).toBe('')
+  })
+
+  it('剥离标签并压缩空白', () => {
+    expect(htmlToText('<p>第一段</p><p>第二段</p>')).toBe('第一段 第二段')
+  })
+
+  it('含图片/强调只留文本', () => {
+    expect(htmlToText('<h2>标题</h2><p>正文 <strong>加粗</strong></p><img src="x.png">')).toBe(
+      '标题 正文 加粗',
+    )
+  })
+
+  it('纯文本原样返回并压缩空白', () => {
+    expect(htmlToText('  多   个   空格 ')).toBe('多 个 空格')
   })
 })

@@ -14,6 +14,7 @@ import MainLayout from '@/layouts/MainLayout.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import { hotspotApi } from '@/services/hotspot.api'
 import { sourceApi } from '@/services/config.api'
+import { plainTextToHtml } from '@/utils/richText'
 import type { Hotspot, SourceConfig } from '@vibe-scribe/shared'
 
 const message = useMessage()
@@ -27,6 +28,9 @@ const detail = ref<Hotspot | null>(null)
 const hasMore = ref(true)
 const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
+
+/** 详情正文：旧纯文本自动转段落，新 HTML 原样渲染（均经服务端白名单清洗） */
+const bodyHtml = computed(() => plainTextToHtml(detail.value?.body))
 
 // 渠道筛选状态
 const sourceFilter = ref<string | null>(null)
@@ -270,6 +274,18 @@ onUnmounted(() => {
           :key="item.id"
           :class="['record-card', { 'is-selected': selectedIds.includes(item.id) }]"
         >
+          <div class="record-cover" @click="openDetail(item)">
+            <img
+              v-if="item.coverImage"
+              :src="item.coverImage"
+              :alt="item.title"
+              loading="lazy"
+              class="record-cover-img"
+            >
+            <div v-else class="record-cover-placeholder">
+              <span class="placeholder-badge">{{ (item.sourceName || '热点').slice(0, 2) }}</span>
+            </div>
+          </div>
           <div class="record-top">
             <n-checkbox :checked="selectedIds.includes(item.id)" @update:checked="() => toggleSelected(item.id)" />
             <div class="record-title" @click="openDetail(item)">
@@ -310,23 +326,52 @@ onUnmounted(() => {
     </div>
     </div>
 
-    <n-modal v-model:show="detailVisible" preset="card" :title="detail?.title ?? '热点详情'" style="width: 560px">
-      <div v-if="detail" class="detail-body">
-        <div class="record-meta">
-          <span>来源：{{ detail.sourceName || '未知' }}</span>
-          <span v-if="detail.collectedAt">采集时间：{{ detail.collectedAt }}</span>
-          <n-tag v-if="detail.heatScore != null" size="tiny" :type="detail.heatScore >= 80 ? 'error' : 'warning'">热度 {{ detail.heatScore }}</n-tag>
+    <n-modal
+      v-model:show="detailVisible"
+      :mask-closable="true"
+      class="hotspot-dialog-root"
+      style="width: min(760px, 94vw)"
+    >
+      <div v-if="detail" class="hotspot-dialog">
+        <header class="dialog-head">
+          <h2 class="dialog-title">{{ detail.title }}</h2>
+          <button class="dialog-close" title="关闭" @click="detailVisible = false">&times;</button>
+        </header>
+
+        <div class="dialog-body">
+          <!-- 封面横幅：有封面展示宽幅图，无封面用品牌渐变 -->
+          <div class="dialog-cover">
+            <img
+              v-if="detail.coverImage"
+              :src="detail.coverImage"
+              :alt="detail.title"
+              class="dialog-cover-img"
+            >
+            <div v-else class="dialog-cover-placeholder">
+              <span class="placeholder-badge">{{ (detail.sourceName || '热点').slice(0, 2) }}</span>
+            </div>
+          </div>
+
+          <div class="detail-head">
+            <div class="record-meta">
+              <span v-if="detail.sourceName">来源：{{ detail.sourceName }}</span>
+              <span v-if="detail.collectedAt">采集：{{ detail.collectedAt.slice(0, 10) }}</span>
+              <n-tag v-if="detail.heatScore != null" size="tiny" :type="detail.heatScore >= 80 ? 'error' : 'warning'">热度 {{ detail.heatScore }}</n-tag>
+              <n-tag v-if="detail.materialId" size="tiny" type="success">已转素材</n-tag>
+            </div>
+            <p v-if="detail.summary" class="detail-summary">{{ detail.summary }}</p>
+            <div v-if="detail.keywords?.length" class="keyword-row">
+              <n-tag v-for="k in detail.keywords" :key="k" size="tiny" bordered>{{ k }}</n-tag>
+            </div>
+          </div>
+
+          <div v-if="bodyHtml" class="article-body" v-html="bodyHtml"></div>
+          <p v-else class="no-body">暂无正文内容</p>
         </div>
-        <p class="detail-summary">{{ detail.summary || '暂无摘要' }}</p>
-        <div v-if="detail.body" class="detail-body-text">{{ detail.body }}</div>
-        <div v-if="detail.keywords?.length" class="keyword-row">
-          <n-tag v-for="k in detail.keywords" :key="k" size="tiny" bordered>{{ k }}</n-tag>
-        </div>
-      </div>
-      <template #footer>
-        <div class="modal-footer">
+
+        <footer class="dialog-foot">
           <n-button
-            v-if="detail?.sourceUrl"
+            v-if="detail.sourceUrl"
             tag="a"
             :href="detail.sourceUrl"
             target="_blank"
@@ -338,12 +383,12 @@ onUnmounted(() => {
             class="btn-outline"
             size="small"
             :loading="enriching"
-            :disabled="Boolean(detail && detail.summary && (detail.keywords?.length ?? 0) >= 2)"
+            :disabled="Boolean(detail.summary && (detail.keywords?.length ?? 0) >= 2)"
             @click="enrich"
           >AI 补全摘要/标签</n-button>
-          <n-button @click="detailVisible = false">关闭</n-button>
-        </div>
-      </template>
+          <n-button size="small" type="primary" @click="detailVisible = false">关闭</n-button>
+        </footer>
+      </div>
     </n-modal>
   </MainLayout>
 </template>
@@ -470,13 +515,56 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  height: 280px;
   overflow: hidden;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.record-card:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--vs-shadow-sm);
 }
 
 .record-card.is-selected {
   border-color: var(--vs-primary);
   box-shadow: 0 0 0 1px var(--vs-primary);
+}
+
+/* 卡片封面：有封面显示图片，无封面用品牌渐变 + 来源徽标 */
+.record-cover {
+  height: 96px;
+  border-radius: 6px;
+  overflow: hidden;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.record-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.record-cover-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 75% 20%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(135deg, #8ba58f 0%, #a3b9a6 40%, #7d967f 100%);
+}
+
+.placeholder-badge {
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.18);
+  padding: 5px 12px;
+  border-radius: 8px;
 }
 
 .record-top {
@@ -555,29 +643,255 @@ onUnmounted(() => {
 }
 
 /* ============================================
-   弹窗
+   详情弹窗 — 自适应宽高 + 内容区滚动
    ============================================ */
-.detail-body {
+.hotspot-dialog {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  width: 100%;
+  max-height: calc(100vh - 120px);
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius-lg);
+  box-shadow: var(--vs-shadow-lg);
+  overflow: hidden;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 12px;
+  flex-shrink: 0;
+}
+
+.dialog-title {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--vs-text);
+  margin: 0;
+}
+
+.dialog-close {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 1px solid var(--vs-border);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--vs-text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: all 0.15s;
+}
+
+.dialog-close:hover {
+  border-color: var(--vs-primary);
+  color: var(--vs-primary);
+}
+
+/* 内容区：flex:1 + min-height:0 + overflow 使超出部分滚动 */
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 20px 16px;
+}
+
+.dialog-cover {
+  height: 200px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 16px;
+  background: var(--vs-primary);
+}
+
+.dialog-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dialog-cover-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 75% 20%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(135deg, #8ba58f 0%, #a3b9a6 40%, #7d967f 100%);
+}
+
+.detail-head {
+  margin-bottom: 16px;
+}
+
+.detail-head .record-meta {
+  margin-top: 0;
+  padding-top: 0;
 }
 
 .detail-summary {
   font-size: 14px;
-}
-
-.detail-body-text {
-  font-size: 13px;
+  line-height: 1.65;
   color: var(--vs-text-secondary);
-  line-height: 1.7;
-  white-space: pre-wrap;
+  margin: 10px 0 8px;
+  background: var(--vs-bg);
+  border-left: 3px solid var(--vs-border);
+  padding: 8px 12px;
+  border-radius: 0 4px 4px 0;
 }
 
-.modal-footer {
+.no-body {
+  color: var(--vs-text-secondary);
+  font-size: 13px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+/* 正文排版：v-html 注入内容需 :deep 使 scoped 样式生效 */
+.article-body {
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--vs-text);
+  overflow-wrap: break-word;
+}
+
+.article-body :deep(p) {
+  margin: 0 0 12px;
+}
+
+.article-body :deep(h1),
+.article-body :deep(h2),
+.article-body :deep(h3),
+.article-body :deep(h4),
+.article-body :deep(h5),
+.article-body :deep(h6) {
+  margin: 22px 0 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--vs-text);
+}
+
+.article-body :deep(h1) { font-size: 22px; }
+.article-body :deep(h2) { font-size: 19px; }
+.article-body :deep(h3) { font-size: 17px; }
+.article-body :deep(h4),
+.article-body :deep(h5),
+.article-body :deep(h6) { font-size: 15px; }
+
+.article-body :deep(img) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  display: block;
+  margin: 12px auto;
+}
+
+.article-body :deep(pre) {
+  background: #f6f4ee;
+  border: 1px solid var(--vs-border);
+  border-radius: 6px;
+  padding: 12px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
+
+.article-body :deep(code) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+.article-body :deep(:not(pre) > code) {
+  background: #f3f1ea;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.92em;
+  color: #b3541e;
+}
+
+.article-body :deep(blockquote) {
+  margin: 0 0 12px;
+  padding: 4px 14px;
+  border-left: 3px solid var(--vs-primary);
+  background: var(--vs-primary-soft);
+  border-radius: 0 4px 4px 0;
+  color: var(--vs-text-secondary);
+}
+
+.article-body :deep(ul),
+.article-body :deep(ol) {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+
+.article-body :deep(li) {
+  margin: 4px 0;
+}
+
+.article-body :deep(a) {
+  color: var(--vs-primary);
+  text-decoration: none;
+}
+
+.article-body :deep(a:hover) {
+  text-decoration: underline;
+}
+
+.article-body :deep(hr) {
+  border: none;
+  border-top: 1px solid var(--vs-border);
+  margin: 16px 0;
+}
+
+.article-body :deep(table) {
+  border-collapse: collapse;
+  margin: 12px 0;
+  width: 100%;
+  font-size: 14px;
+}
+
+.article-body :deep(th),
+.article-body :deep(td) {
+  border: 1px solid var(--vs-border);
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.article-body :deep(th) {
+  background: #f3f1ea;
+  font-weight: 600;
+}
+
+.article-body :deep(figure) {
+  margin: 12px 0;
+}
+
+.article-body :deep(figcaption) {
+  font-size: 12px;
+  color: var(--vs-text-secondary);
+  text-align: center;
+  margin-top: 4px;
+}
+
+.dialog-foot {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--vs-border-card);
+  background: var(--vs-bg);
+  flex-shrink: 0;
 }
 
 :deep(.btn-outline.n-button) { background: #fff; border: 1px solid var(--vs-border); color: var(--vs-text); border-radius: var(--vs-radius); }

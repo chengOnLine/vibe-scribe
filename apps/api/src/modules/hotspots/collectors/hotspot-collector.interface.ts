@@ -19,8 +19,10 @@ export interface CollectedHotspot {
   summary?: string
   /** 关键词标签数组（来源提供，可为空） */
   keywords?: string[]
-  /** 正文（来源详情可抓取时提供，best-effort，可为空） */
+  /** 正文（来源详情可抓取时提供，best-effort，可为空；为结构化 HTML，需先经服务端清洗） */
   body?: string
+  /** 封面图 URL（来源提供，可为空） */
+  coverImage?: string
 }
 
 /** 信源采集器接口 */

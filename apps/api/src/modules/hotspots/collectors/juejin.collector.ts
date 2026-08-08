@@ -1,6 +1,7 @@
 import type { SourceConfig } from '@prisma/client'
 import { load } from 'cheerio'
 import type { CollectedHotspot, HotspotCollector } from './hotspot-collector.interface'
+import { sanitizeArticleHtml } from '../../../common/html-sanitize'
 
 interface JuejinArticleInfo {
   article_id: string
@@ -8,6 +9,7 @@ interface JuejinArticleInfo {
   brief_content?: string
   ctime?: string | number
   view_count?: number
+  cover_image?: string
 }
 
 interface JuejinItemInfo {
@@ -22,8 +24,9 @@ interface JuejinItemInfo {
  * - 结构：data[].item_info.article_info = { article_id, title, brief_content, ctime, view_count }
  *         data[].item_info.author_user_info.user_name = 作者
  * - 热度按 view_count 档位映射（不伪造）
- * - 摘要取 brief_content（掘金自带）
- * - 正文：逐篇抓取 https://juejin.cn/post/{id} SSR 页，解析 .article-viewer 提取纯文本
+ * - 摘要取 brief_content（掘金自带）；封面取 article_info.cover_image（约 3 成文章有）
+ * - 正文：逐篇抓取 https://juejin.cn/post/{id} SSR 页，解析 .article-viewer 提取结构化
+ *   HTML 并经 sanitizeArticleHtml 白名单清洗（保留段落/图片/代码，剥 script/style）
  *   （detail API /content_api/v1/article/detail 匿名不可用返回 err_no:2，故走页面；best-effort）
  */
 export class JuejinCollector implements HotspotCollector {
@@ -117,10 +120,14 @@ export class JuejinCollector implements HotspotCollector {
       author: info?.author_user_info?.user_name?.trim() || undefined,
       summary: article.brief_content?.trim() || undefined,
       body: await this.fetchBody(article.article_id),
+      coverImage: article.cover_image?.trim() || undefined,
     }
   }
 
-  /** 抓取文章页 SSR 正文为纯文本，失败或无内容时返回 undefined（best-effort，不阻断采集） */
+  /**
+   * 抓取文章页 SSR 正文为结构化 HTML（经白名单清洗），失败或无内容时返回 undefined
+   * （best-effort，不阻断采集）。.article-viewer 内图片为真实 src（非 data-src 懒加载）。
+   */
   private async fetchBody(articleId: string): Promise<string | undefined> {
     // 掘金对并发有限流，偶发失败重试一次可明显提升正文回填率
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -135,10 +142,11 @@ export class JuejinCollector implements HotspotCollector {
         }
         const html = await res.text()
         const $ = load(html)
-        // 去掉内嵌样式/脚本（NUXT 数据等），只保留正文容器纯文本
-        $('style, script, noscript').remove()
-        const text = $('.article-viewer').first().text().replace(/\s+/g, ' ').trim()
-        if (text) return text
+        // 提取正文容器内层 HTML（结构+图片），交由白名单清洗器去除 script/style 与属性
+        const raw = $('.article-viewer').first().html() ?? ''
+        const sanitized = sanitizeArticleHtml(raw)
+        // 清洗后仅剩空白视为无正文
+        if (sanitized.replace(/<[^>]+>/g, '').trim()) return sanitized
       } catch {
         // 网络抖动，进入下一轮重试
       }

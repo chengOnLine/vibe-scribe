@@ -22,6 +22,7 @@ const juejinResponse = {
           ctime: '1778379468',
           view_count: 75222,
           digg_count: 332,
+          cover_image: 'https://p3-xtjj-sign.byteimg.com/cover1.png',
         },
         author_user_info: { user_name: '深小乐' },
       },
@@ -52,7 +53,8 @@ const juejinArticlePage = `<!DOCTYPE html>
   <div class="article-viewer markdown-body result">
     <h1>Cursor 转 Codex 大半个月，聊聊我的真实感受</h1>
     <p>Cursor 让我第一次强烈感受到 AI 编程的震撼。</p>
-    <p>Codex 则让我第一次真正感觉到，AI 不只是编程助手。</p>
+    <p><strong>Codex</strong> 则让我第一次真正感觉到，AI 不只是编程助手。</p>
+    <img src="https://p3-xtjj-sign.byteimg.com/body.png" alt="示例图">
   </div>
   <script>window.__NUXT__={}</script>
 </body>
@@ -96,15 +98,20 @@ describe('JuejinCollector', () => {
     expect(items[0].heatScore).toBe(90)
     expect(items[1].heatScore).toBe(60)
     expect(items[1].author).toBe('Rust社区')
+    // 封面：feed 带 cover_image 的取回，未带的不出现
+    expect(items[0].coverImage).toBe('https://p3-xtjj-sign.byteimg.com/cover1.png')
+    expect(items[1].coverImage).toBeUndefined()
   })
 
-  it('抓取文章页正文为纯文本（best-effort），失败不影响其他条目', async () => {
+  it('抓取文章页正文为结构化 HTML：保留段落/图片/强调，剥离 script/style', async () => {
     const items = await collector.collect(source)
-    // 正文来自 post 页 .article-viewer，解析为纯文本
-    expect(items[0].body).toContain('Cursor 让我第一次强烈感受到 AI 编程的震撼')
-    expect(items[0].body).toContain('AI 不只是编程助手')
-    // HTML 标签与 style/script 不应残留
-    expect(items[0].body).not.toMatch(/<[^>]+>/)
+    // 正文来自 post 页 .article-viewer 内层 HTML，经白名单清洗
+    expect(items[0].body).toContain('<p>Cursor 让我第一次强烈感受到 AI 编程的震撼。</p>')
+    expect(items[0].body).toContain('<strong>Codex</strong>')
+    expect(items[0].body).toContain('<img src="https://p3-xtjj-sign.byteimg.com/body.png" alt="示例图">')
+    // script/style 与页面级 class 不应残留
+    expect(items[0].body).not.toContain('<script')
+    expect(items[0].body).not.toContain('<style')
     expect(items[0].body).not.toContain('.markdown-body')
   })
 

@@ -64,7 +64,9 @@ export class HotspotsService {
       select: { hotspotId: true, id: true },
     })
     const materialByHotspot = new Map(materials.map((m) => [m.hotspotId, m.id]))
-    const items = rawItems.map((h) => this.toViewModel(h, materialByHotspot.get(h.id) ?? null))
+    const items = rawItems.map((h) =>
+      this.toViewModel(h, materialByHotspot.get(h.id) ?? null, false),
+    )
     return { items, total, page, pageSize }
   }
 
@@ -122,11 +124,17 @@ export class HotspotsService {
           where: { sourceUrl: item.sourceUrl },
         })
         if (exists) {
-          // 已存在但正文为空且本次带正文（如掘金旧热点未抓正文）→ 补全正文，不计入新增
-          if (item.body && !exists.content) {
+          // 已存在：旧热点正文为空或为纯文本、本次抓到结构化 HTML → 升级正文并补封面，不计入新增
+          const needsBodyUpgrade =
+            item.body?.includes('<') && (!exists.content || !exists.content.includes('<'))
+          const needsCover = Boolean(item.coverImage) && !exists.coverImage
+          if (needsBodyUpgrade || needsCover) {
             await this.prisma.hotspot.update({
               where: { id: exists.id },
-              data: { content: item.body },
+              data: {
+                ...(needsBodyUpgrade ? { content: item.body } : {}),
+                ...(needsCover ? { coverImage: item.coverImage } : {}),
+              },
             })
           }
           skippedCount += 1
@@ -146,6 +154,7 @@ export class HotspotsService {
             ).slice(0, 5),
             summary: item.summary ?? null,
             content: item.body ?? null,
+            coverImage: item.coverImage ?? null,
             sourceId: source.id,
             sourceText: item.sourceText,
             sourceUrl: item.sourceUrl,
@@ -277,13 +286,16 @@ export class HotspotsService {
       source?: { name: string } | null
     },
     materialId: string | null,
+    includeBody = true,
   ) {
     const { keywords, source, content, ...rest } = record
     return {
       ...rest,
       keywords: Array.isArray(keywords) ? keywords : keywords ? [keywords] : [],
       summary: rest.summary ?? null,
-      body: content ?? null,
+      // 列表页省略正文（HTML 正文可达数十 KB，分页列表 12 条仍过大），详情接口返回完整正文
+      body: includeBody ? content ?? null : null,
+      coverImage: rest.coverImage ?? null,
       sourceName: rest.sourceText ?? source?.name ?? null,
       sourceUrl: rest.sourceUrl ?? null,
       materialId,

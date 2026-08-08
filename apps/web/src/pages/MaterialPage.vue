@@ -21,6 +21,7 @@ import ViewToggle from '@/components/common/ViewToggle.vue'
 import TagInput from '@/components/common/TagInput.vue'
 import { materialApi, uploadApi } from '@/services/material.api'
 import { aiApi } from '@/services/ai.api'
+import { htmlToText } from '@/utils/richText'
 import type { Material } from '@vibe-scribe/shared'
 
 const message = useMessage()
@@ -175,6 +176,12 @@ async function generateSummary() {
   }
 }
 
+/** 素材卡片预览：HTML 正文剥标签后截断展示 */
+function previewText(body: string): string {
+  const t = htmlToText(body)
+  return t.length > 200 ? `${t.slice(0, 200)}…` : t
+}
+
 onMounted(fetchList)
 </script>
 
@@ -247,7 +254,7 @@ onMounted(fetchList)
 
           <!-- 文章：正文预览块 -->
           <div v-if="item.type === 'article' && item.body" class="preview-block preview-article">
-            {{ item.body.slice(0, 200) }}{{ item.body.length > 200 ? '…' : '' }}
+            {{ previewText(item.body) }}
           </div>
 
           <!-- 描述/AI摘要 -->

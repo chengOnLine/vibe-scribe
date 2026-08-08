@@ -204,6 +204,7 @@ model Hotspot {
   keywords    Json?
   summary     String?            @db.Text
   content     String?            @db.LongText
+  coverImage  String?            @map("cover_image") @db.VarChar(1024)
   sourceId    String?            @map("source_id")
   sourceText  String?            @map("source_text") @db.VarChar(255)
   sourceUrl   String?            @map("source_url") @db.VarChar(1024)
