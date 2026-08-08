@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { MaterialSourceType, MaterialStatus, MaterialType } from '@vibe-scribe/shared'
+import { CommonConfigStatus, MaterialSourceType, MaterialStatus, MaterialType } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
 import { COLLECTORS } from './collectors'
@@ -22,16 +22,24 @@ export class HotspotsService {
 
   async findPage(query: HotspotQueryDto): Promise<PageResult<unknown>> {
     const { page = 1, pageSize = 20, keyword, sourceId, timeRange, sort } = query
+    // 停用信源的历史热点不展示：未指定渠道时仅查启用信源 + 无归属（sourceId 为空）的热点
+    const andConditions = []
+    if (keyword) {
+      andConditions.push({
+        OR: [
+          { title: { contains: keyword } },
+          { summary: { contains: keyword } },
+          { keyword: { contains: keyword } },
+        ],
+      })
+    }
+    if (!sourceId) {
+      andConditions.push({
+        OR: [{ source: { status: CommonConfigStatus.Active } }, { sourceId: null }],
+      })
+    }
     const where = {
-      ...(keyword
-        ? {
-            OR: [
-              { title: { contains: keyword } },
-              { summary: { contains: keyword } },
-              { keyword: { contains: keyword } },
-            ],
-          }
-        : {}),
+      ...(andConditions.length ? { AND: andConditions } : {}),
       ...(sourceId ? { sourceId } : {}),
       ...(timeRange
         ? { collectedAt: { gte: this.timeRangeStart(timeRange).toISOString() } }
@@ -114,6 +122,13 @@ export class HotspotsService {
           where: { sourceUrl: item.sourceUrl },
         })
         if (exists) {
+          // 已存在但正文为空且本次带正文（如掘金旧热点未抓正文）→ 补全正文，不计入新增
+          if (item.body && !exists.content) {
+            await this.prisma.hotspot.update({
+              where: { id: exists.id },
+              data: { content: item.body },
+            })
+          }
           skippedCount += 1
           continue
         }
@@ -269,7 +284,7 @@ export class HotspotsService {
       keywords: Array.isArray(keywords) ? keywords : keywords ? [keywords] : [],
       summary: rest.summary ?? null,
       body: content ?? null,
-      sourceName: source?.name ?? rest.sourceText ?? null,
+      sourceName: rest.sourceText ?? source?.name ?? null,
       sourceUrl: rest.sourceUrl ?? null,
       materialId,
     }

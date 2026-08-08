@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NButton,
@@ -13,7 +13,8 @@ import {
 import MainLayout from '@/layouts/MainLayout.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import { hotspotApi } from '@/services/hotspot.api'
-import type { Hotspot } from '@vibe-scribe/shared'
+import { sourceApi } from '@/services/config.api'
+import type { Hotspot, SourceConfig } from '@vibe-scribe/shared'
 
 const message = useMessage()
 const items = ref<Hotspot[]>([])
@@ -27,6 +28,21 @@ const hasMore = ref(true)
 const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
 
+// 渠道筛选状态
+const sourceFilter = ref<string | null>(null)
+const enabledSources = ref<SourceConfig[]>([])
+const sourceFilters = computed(() => {
+  return [
+    { label: '全部', value: null, color: 'default' },
+    ...enabledSources.value.map(s => ({
+      label: s.name,
+      value: s.id,
+      color: 'default'
+    }))
+  ]
+})
+
+// 搜索条件
 const query = reactive({ page: 1, pageSize: 12, keyword: '', sourceId: undefined as string | undefined, sort: 'heat_desc' as string })
 
 async function fetchList(append = false) {
@@ -36,13 +52,17 @@ async function fetchList(append = false) {
     if (query.keyword) params.keyword = query.keyword
     if (query.sourceId) params.sourceId = query.sourceId
     if (query.sort) params.sort = query.sort
+    if (sourceFilter.value) params.sourceId = sourceFilter.value
+
     const res = await hotspotApi.list(params)
     const data = res.data as { items: Hotspot[]; total: number }
+
     if (append) {
       items.value = [...items.value, ...data.items]
     } else {
-      items.value = data.items
+      items.value = data.items  // 每次搜索清空现有数据
     }
+
     total.value = data.total
     hasMore.value = items.value.length < data.total
   } finally {
@@ -53,6 +73,7 @@ async function fetchList(append = false) {
 function search() {
   query.page = 1
   hasMore.value = true
+  items.value = []  // 搜索前清空现有数据
   fetchList()
 }
 
@@ -61,12 +82,28 @@ const collecting = ref(false)
 async function collect() {
   collecting.value = true
   try {
-    const res = await hotspotApi.collect({ keyword: query.keyword || undefined })
+    // 采集时只从选中的渠道采集
+    const params: Record<string, unknown> = {}
+    if (sourceFilter.value) {
+      params.sourceIds = [sourceFilter.value]
+    }
+
+    const res = await hotspotApi.collect(params)
     const data = res.data as { collectedCount: number; skippedCount: number }
+
     message.success(`采集完成：新增 ${data.collectedCount} 条，跳过 ${data.skippedCount} 条重复`)
+
+    // 采集后清空当前列表并重新搜索
+    items.value = []
     query.page = 1
     hasMore.value = true
     fetchList()
+
+    // 如果指定了渠道筛选，采集完成后清空筛选条件，显示所有结果
+    if (sourceFilter.value) {
+      sourceFilter.value = null
+      message.info('已清空渠道筛选，查看所有采集结果')
+    }
   } catch (e) {
     message.error((e as Error).message)
   } finally {
@@ -116,6 +153,7 @@ async function convertSelected() {
   selectedIds.value = []
   query.page = 1
   hasMore.value = true
+  items.value = []
   fetchList()
 }
 
@@ -141,8 +179,31 @@ function setupObserver() {
   observer.observe(sentinel.value)
 }
 
+// 加载启用的信源列表
+async function loadEnabledSources() {
+  try {
+    const res = await sourceApi.list({ page: 1, pageSize: 100, status: 'active' })
+    enabledSources.value = (res.data as { items: SourceConfig[] }).items
+  } catch (e) {
+    console.error('加载信源列表失败:', e)
+  }
+}
+
+// 选择渠道标签并触发搜索
+function selectSource(value: string | null) {
+  sourceFilter.value = value
+  search()
+}
+
+// 切换排序并触发搜索
+function selectSort(value: string) {
+  query.sort = value
+  search()
+}
+
 onMounted(() => {
   fetchList()
+  loadEnabledSources()
   setupObserver()
 })
 
@@ -173,12 +234,29 @@ onUnmounted(() => {
       <div class="searchbar">
         <n-input v-model:value="query.keyword" placeholder="搜索标题 / 摘要 / 关键词" clearable class="search-input" @keydown.enter="search" />
         <view-toggle v-model:model-value="viewMode" />
+
+        <!-- 渠道筛选标签 -->
+        <div class="source-filters">
+          <n-tag
+            v-for="sf in sourceFilters"
+            :key="sf.value ?? 'all'"
+            :type="sourceFilter === sf.value ? 'primary' : 'default'"
+            :checked="sourceFilter === sf.value"
+            @click="selectSource(sf.value)"
+            checkable
+            size="small"
+            class="source-tag"
+          >
+            {{ sf.label }}
+          </n-tag>
+        </div>
+
         <span class="selected-count">已选择 {{ selectedIds.length }} 个热点</span>
         <n-button class="btn-outline" size="small" @click="search">搜索</n-button>
       </div>
       <div class="filter-tabs" style="margin-top: 10px">
-        <button :class="['filter-tab', { active: query.sort === 'heat_desc' }]" @click="query.sort = 'heat_desc'; search()">热度优先</button>
-        <button :class="['filter-tab', { active: query.sort === 'latest' }]" @click="query.sort = 'latest'; search()">最新优先</button>
+        <button :class="['filter-tab', { active: query.sort === 'heat_desc' }]" @click="selectSort('heat_desc')">热度优先</button>
+        <button :class="['filter-tab', { active: query.sort === 'latest' }]" @click="selectSort('latest')">最新优先</button>
       </div>
     </div>
     </div>
@@ -202,6 +280,15 @@ onUnmounted(() => {
           <div class="record-meta">
             <span>来源：{{ item.sourceName || '未知' }}</span>
             <span v-if="item.collectedAt">{{ item.collectedAt.slice(0, 10) }}</span>
+            <a
+              v-if="item.sourceUrl"
+              :href="item.sourceUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="record-link"
+              title="打开原文"
+              @click.stop
+            >原文 ↗</a>
             <span>
               <n-tag v-if="item.heatScore != null" size="tiny" :type="item.heatScore >= 80 ? 'error' : 'warning'">
                 热度 {{ item.heatScore }}
@@ -238,6 +325,15 @@ onUnmounted(() => {
       </div>
       <template #footer>
         <div class="modal-footer">
+          <n-button
+            v-if="detail?.sourceUrl"
+            tag="a"
+            :href="detail.sourceUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn-outline"
+            size="small"
+          >查看原文</n-button>
           <n-button
             class="btn-outline"
             size="small"
@@ -328,8 +424,19 @@ onUnmounted(() => {
   min-width: 220px;
 }
 
-.search-select {
-  width: 130px;
+.source-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.source-tag {
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.source-tag:hover {
+  transform: translateY(-1px);
 }
 
 .selected-count {
@@ -412,6 +519,17 @@ onUnmounted(() => {
   flex-wrap: wrap;
   margin-top: auto;
   padding-top: 4px;
+}
+
+.record-link {
+  color: var(--vs-primary);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.record-link:hover {
+  text-decoration: underline;
 }
 
 .keyword-row {

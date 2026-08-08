@@ -31,6 +31,7 @@ function createMockPrisma() {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
       create: jest.fn(),
+      update: jest.fn(),
     },
     sourceConfig: { findMany: jest.fn() },
     material: {
@@ -73,6 +74,33 @@ describe('HotspotsService', () => {
     const result = await service.findPage({ page: 1, pageSize: 10 })
     expect(result.total).toBe(1)
     expect(result.items[0]).toMatchObject({ materialId: 'mat-1', sourceName: '少数派' })
+  })
+
+  it('findPage 来源名优先 sourceText（聚合信源内各平台真实来源）', async () => {
+    // TopHub 聚合信源：sourceText 记录真实平台（量子位），source.name 只是 TopHub
+    prisma.hotspot.findMany.mockResolvedValue([
+      { ...hotspotRecord, sourceText: '量子位', source: { name: 'TopHub' } },
+    ])
+    prisma.hotspot.count.mockResolvedValue(1)
+    prisma.material.findMany.mockResolvedValue([])
+    const result = await service.findPage({ page: 1, pageSize: 10 })
+    expect(result.items[0].sourceName).toBe('量子位')
+  })
+
+  it('findPage 未指定渠道时仅查询启用信源的热点（停用信源热点不展示）', async () => {    prisma.hotspot.findMany.mockResolvedValue([])
+    prisma.hotspot.count.mockResolvedValue(0)
+    prisma.material.findMany.mockResolvedValue([])
+    await service.findPage({ page: 1, pageSize: 10 })
+    const where = prisma.hotspot.findMany.mock.calls[0][0].where
+    // 启停过滤在 AND 中（顶层 OR 保留给 keyword 搜索）
+    expect(where.AND).toEqual([
+      { OR: [{ source: { status: 'active' } }, { sourceId: null }] },
+    ])
+    // 指定 sourceId 时精确匹配，不加启停过滤
+    await service.findPage({ page: 1, pageSize: 10, sourceId: 'source-1' })
+    const where2 = prisma.hotspot.findMany.mock.calls[1][0].where
+    expect(where2.sourceId).toBe('source-1')
+    expect(where2.AND).toBeUndefined()
   })
 
   it('findOne 不存在抛 NotFound', async () => {
@@ -168,6 +196,90 @@ describe('HotspotsService', () => {
       })
       // 新入库条目交给 AI 富化补摘要/关键词
       expect(aiMock.enrichHotspot).toHaveBeenCalledWith('new-hotspot')
+    })
+
+    it('已存在热点正文为空时补全正文（掘金旧热点升级），不计新增', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
+      ])
+      // 旧热点：sourceUrl 已存在但 content 为空（之前采集未抓正文）
+      prisma.hotspot.findFirst.mockResolvedValue({ id: 'old-hotspot', content: null })
+      prisma.hotspot.update.mockResolvedValue({ id: 'old-hotspot' })
+      fetchSpy.mockImplementation(async (url: string) => {
+        if (String(url).includes('/post/')) {
+          return {
+            ok: true,
+            text: async () => '<div class="article-viewer"><p>完整正文内容</p></div>',
+          } as never
+        }
+        // 推荐流列表：一条已存在的热点
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                item_info: {
+                  article_info: {
+                    article_id: '1',
+                    title: '旧热点标题',
+                    brief_content: '摘要',
+                    ctime: 1780000000,
+                    view_count: 1000,
+                  },
+                  author_user_info: { user_name: '作者A' },
+                },
+              },
+            ],
+          }),
+        } as never
+      })
+
+      const result = await service.collect({})
+      // 未新增、未重复入库，只是补全正文
+      expect(result.collectedCount).toBe(0)
+      expect(prisma.hotspot.create).not.toHaveBeenCalled()
+      expect(prisma.hotspot.update).toHaveBeenCalledWith({
+        where: { id: 'old-hotspot' },
+        data: { content: '完整正文内容' },
+      })
+    })
+
+    it('已存在热点已有正文时不覆盖（保留原正文）', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
+      ])
+      prisma.hotspot.findFirst.mockResolvedValue({ id: 'existing', content: '已有正文' })
+      fetchSpy.mockImplementation(async (url: string) => {
+        if (String(url).includes('/post/')) {
+          return {
+            ok: true,
+            text: async () => '<div class="article-viewer"><p>新正文</p></div>',
+          } as never
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                item_info: {
+                  article_info: {
+                    article_id: '1',
+                    title: '标题',
+                    brief_content: '摘要',
+                    ctime: 1780000000,
+                    view_count: 1000,
+                  },
+                  author_user_info: { user_name: '作者A' },
+                },
+              },
+            ],
+          }),
+        } as never
+      })
+
+      const result = await service.collect({})
+      expect(result.collectedCount).toBe(0)
+      expect(prisma.hotspot.update).not.toHaveBeenCalled()
     })
 
     it('采集少数派信源落库真实摘要/正文/关键词并触发 AI 富化', async () => {
