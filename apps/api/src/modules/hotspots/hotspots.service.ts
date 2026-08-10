@@ -92,8 +92,10 @@ export class HotspotsService {
   /**
    * 真实采集热点：按启用信源匹配采集器 → 拉取真实数据 → 按 sourceUrl 去重入库。
    * 摘要/正文取自来源（不伪造），缺失的摘要/关键词入库后由 AI 富化补全。
+   * options.skipEnrich：定时任务模式跳过 AI 富化（热度刷新只关心采集与热度，不产生 AI 开销）
    */
-  async collect(dto: CollectHotspotsDto) {
+  async collect(dto: CollectHotspotsDto, options?: { skipEnrich?: boolean }) {
+    const skipEnrich = options?.skipEnrich ?? false
     const sources = await this.prisma.sourceConfig.findMany({
       where: {
         status: 'active',
@@ -124,16 +126,19 @@ export class HotspotsService {
           where: { sourceUrl: item.sourceUrl },
         })
         if (exists) {
-          // 已存在：旧热点正文为空或为纯文本、本次抓到结构化 HTML → 升级正文并补封面，不计入新增
+          // 已存在：热度刷新（仍在榜的新热度）+ 旧热点正文为空或纯文本、本次抓到 HTML → 升级正文 + 补封面
           const needsBodyUpgrade =
             item.body?.includes('<') && (!exists.content || !exists.content.includes('<'))
           const needsCover = Boolean(item.coverImage) && !exists.coverImage
-          if (needsBodyUpgrade || needsCover) {
+          const needsHeat =
+            item.heatScore !== undefined && item.heatScore !== exists.heatScore
+          if (needsBodyUpgrade || needsCover || needsHeat) {
             await this.prisma.hotspot.update({
               where: { id: exists.id },
               data: {
                 ...(needsBodyUpgrade ? { content: item.body } : {}),
                 ...(needsCover ? { coverImage: item.coverImage } : {}),
+                ...(needsHeat ? { heatScore: item.heatScore } : {}),
               },
             })
           }
@@ -167,9 +172,39 @@ export class HotspotsService {
         collectedCount += 1
       }
     }
-    // AI 富化缺失摘要/关键词的热点（并发 3，失败静默降级，不阻断采集）
-    await this.enrichInBatches(createdIds)
+    // AI 富化缺失摘要/关键词的热点（并发 3，失败静默降级，不阻断采集）；定时刷新模式跳过
+    if (!skipEnrich) await this.enrichInBatches(createdIds)
     return { collectedCount, skippedCount }
+  }
+
+  /**
+   * 清理无正文热点（被素材引用的保留，避免引用悬空）。
+   * 无正文口径与采集升级分支一致：content 为空 / 纯文本（无 HTML 标签）均视为无正文。
+   */
+  async cleanupContentless() {
+    const contentless = await this.prisma.hotspot.findMany({
+      where: {
+        OR: [
+          { content: null },
+          { content: '' },
+          { content: { not: { contains: '<' } } },
+        ],
+      },
+      select: { id: true },
+    })
+    const ids = contentless.map((h) => h.id)
+    if (!ids.length) return { deletedCount: 0, skippedReferenced: 0 }
+
+    const refs = await this.prisma.material.findMany({
+      where: { hotspotId: { in: ids } },
+      select: { hotspotId: true },
+    })
+    const referenced = new Set(refs.map((m) => m.hotspotId).filter(Boolean))
+    const deletable = ids.filter((id) => !referenced.has(id))
+    const { count } = await this.prisma.hotspot.deleteMany({
+      where: { id: { in: deletable } },
+    })
+    return { deletedCount: count, skippedReferenced: ids.length - deletable.length }
   }
 
   /** 并发富化热点：enrichHotspot 内部对已完整的热点早退，不重复写库 */

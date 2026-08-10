@@ -24,6 +24,11 @@ export class HotspotsController {
     return this.service.collect(dto ?? {})
   }
 
+  @Post('cleanup')
+  cleanup() {
+    return this.service.cleanupContentless()
+  }
+
   @Post(':id/enrich')
   enrich(@Param('id') id: string) {
     return this.service.enrichHotspot(id)

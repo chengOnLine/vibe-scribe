@@ -3,10 +3,10 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NButton,
-  NCheckbox,
   NEmpty,
   NInput,
   NModal,
+  NPopconfirm,
   NSpin,
   NTag,
 } from 'naive-ui'
@@ -112,6 +112,29 @@ async function collect() {
     message.error((e as Error).message)
   } finally {
     collecting.value = false
+  }
+}
+
+const cleaning = ref(false)
+
+/** 清理无正文且未被素材引用的热点，清理后刷新列表 */
+async function cleanupContentless() {
+  cleaning.value = true
+  try {
+    const res = await hotspotApi.cleanup()
+    const data = res.data
+    message.success(
+      `已清理 ${data.deletedCount} 条无正文热点` +
+        (data.skippedReferenced ? `，跳过 ${data.skippedReferenced} 条被引用` : ''),
+    )
+    query.page = 1
+    hasMore.value = true
+    items.value = []
+    fetchList()
+  } catch (e) {
+    message.error((e as Error).message)
+  } finally {
+    cleaning.value = false
   }
 }
 
@@ -230,6 +253,16 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="module-bar-actions">
+          <n-popconfirm
+            positive-text="清理"
+            negative-text="取消"
+            @positive-click="cleanupContentless"
+          >
+            <template #trigger>
+              <n-button size="small" class="btn-outline" :loading="cleaning">清理无正文</n-button>
+            </template>
+            删除无正文且未被素材引用的热点？
+          </n-popconfirm>
           <n-button type="primary" size="small" :loading="collecting" @click="collect">采集热点</n-button>
           <n-button size="small" type="primary" :disabled="!selectedIds.length" @click="convertSelected">转为素材</n-button>
           <n-button size="small" type="primary" :disabled="!selectedIds.length" @click="citeSelected">引用到工作台</n-button>
@@ -273,48 +306,101 @@ onUnmounted(() => {
           v-for="item in items"
           :key="item.id"
           :class="['record-card', { 'is-selected': selectedIds.includes(item.id) }]"
+          @click="toggleSelected(item.id)"
         >
-          <div class="record-cover" @click="openDetail(item)">
-            <img
-              v-if="item.coverImage"
-              :src="item.coverImage"
-              :alt="item.title"
-              loading="lazy"
-              class="record-cover-img"
-            >
-            <div v-else class="record-cover-placeholder">
-              <span class="placeholder-badge">{{ (item.sourceName || '热点').slice(0, 2) }}</span>
+          <!-- 网格模式：封面主导，标题/热度/关键字浮在封面上 -->
+          <template v-if="viewMode === 'grid'">
+            <div class="cover-media grid-cover">
+              <img
+                v-if="item.coverImage"
+                :src="item.coverImage"
+                :alt="item.title"
+                loading="lazy"
+                class="cover-img"
+              >
+              <div v-else class="cover-placeholder">
+                <span class="placeholder-badge">{{ (item.sourceName || '热点').slice(0, 2) }}</span>
+              </div>
+              <span v-if="selectedIds.includes(item.id)" class="check-badge">✓</span>
+              <div class="cover-overlay">
+                <div class="overlay-tags">
+                  <n-tag v-if="item.heatScore != null" size="tiny" :type="item.heatScore >= 80 ? 'error' : 'warning'">
+                    热度 {{ item.heatScore }}
+                  </n-tag>
+                  <n-tag v-if="item.materialId" size="tiny" type="success">已转素材</n-tag>
+                </div>
+                <strong
+                  class="cover-title"
+                  :title="item.title"
+                  @click.stop="openDetail(item)"
+                >{{ item.title }}</strong>
+                <div v-if="item.keywords?.length" class="cover-keywords">
+                  <span v-for="k in item.keywords.slice(0, 4)" :key="k" class="kw-chip">{{ k }}</span>
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="record-top">
-            <n-checkbox :checked="selectedIds.includes(item.id)" @update:checked="() => toggleSelected(item.id)" />
-            <div class="record-title" @click="openDetail(item)">
-              <strong>{{ item.title }}</strong>
+            <div class="cover-meta">
+              <span class="meta-source">{{ item.sourceName || '未知' }}</span>
+              <span v-if="item.collectedAt">{{ item.collectedAt.slice(0, 10) }}</span>
+              <a
+                v-if="item.sourceUrl"
+                :href="item.sourceUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="record-link"
+                title="打开原文"
+                @click.stop
+              >原文 ↗</a>
             </div>
-          </div>
-          <p v-if="item.summary" class="record-desc">{{ item.summary }}</p>
-          <div class="record-meta">
-            <span>来源：{{ item.sourceName || '未知' }}</span>
-            <span v-if="item.collectedAt">{{ item.collectedAt.slice(0, 10) }}</span>
-            <a
-              v-if="item.sourceUrl"
-              :href="item.sourceUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="record-link"
-              title="打开原文"
-              @click.stop
-            >原文 ↗</a>
-            <span>
-              <n-tag v-if="item.heatScore != null" size="tiny" :type="item.heatScore >= 80 ? 'error' : 'warning'">
-                热度 {{ item.heatScore }}
-              </n-tag>
-              <n-tag v-if="item.materialId" size="tiny" type="success" style="margin-left:4px">已转素材</n-tag>
-            </span>
-          </div>
-          <div v-if="item.keywords?.length" class="keyword-row">
-            <n-tag v-for="k in item.keywords.slice(0, 4)" :key="k" size="tiny" bordered>{{ k }}</n-tag>
-          </div>
+            <p v-if="item.summary" class="record-desc">{{ item.summary }}</p>
+          </template>
+
+          <!-- 列表模式：横向布局，封面在左，信息在右 -->
+          <template v-else>
+            <div class="cover-media list-cover">
+              <img
+                v-if="item.coverImage"
+                :src="item.coverImage"
+                :alt="item.title"
+                loading="lazy"
+                class="cover-img"
+              >
+              <div v-else class="cover-placeholder">
+                <span class="placeholder-badge">{{ (item.sourceName || '热点').slice(0, 2) }}</span>
+              </div>
+              <span v-if="selectedIds.includes(item.id)" class="check-badge">✓</span>
+            </div>
+            <div class="list-body">
+              <div class="record-top">
+                <div class="record-title" @click.stop="openDetail(item)">
+                  <strong>{{ item.title }}</strong>
+                </div>
+                <div class="list-tags">
+                  <n-tag v-if="item.heatScore != null" size="tiny" :type="item.heatScore >= 80 ? 'error' : 'warning'">
+                    热度 {{ item.heatScore }}
+                  </n-tag>
+                  <n-tag v-if="item.materialId" size="tiny" type="success">已转素材</n-tag>
+                </div>
+              </div>
+              <div v-if="item.keywords?.length" class="keyword-row">
+                <n-tag v-for="k in item.keywords.slice(0, 4)" :key="k" size="tiny" bordered>{{ k }}</n-tag>
+              </div>
+              <p v-if="item.summary" class="record-desc">{{ item.summary }}</p>
+              <div class="record-meta">
+                <span class="meta-source">来源：{{ item.sourceName || '未知' }}</span>
+                <span v-if="item.collectedAt">{{ item.collectedAt.slice(0, 10) }}</span>
+                <a
+                  v-if="item.sourceUrl"
+                  :href="item.sourceUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="record-link"
+                  title="打开原文"
+                  @click.stop
+                >原文 ↗</a>
+              </div>
+            </div>
+          </template>
         </article>
       </div>
     </n-spin>
@@ -495,8 +581,8 @@ onUnmounted(() => {
    ============================================ */
 .hotspot-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
   margin-bottom: 16px;
 }
 
@@ -511,12 +597,11 @@ onUnmounted(() => {
   background: var(--vs-surface);
   border: 1px solid var(--vs-border-card);
   border-radius: var(--vs-radius);
-  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
   overflow: hidden;
-  transition: transform 0.15s, box-shadow 0.15s;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
 }
 
 .record-card:hover {
@@ -529,23 +614,25 @@ onUnmounted(() => {
   box-shadow: 0 0 0 1px var(--vs-primary);
 }
 
-/* 卡片封面：有封面显示图片，无封面用品牌渐变 + 来源徽标 */
-.record-cover {
-  height: 96px;
-  border-radius: 6px;
+/* 封面容器：网格模式下占主导（3:4 竖版），列表模式为左侧栏 */
+.cover-media {
+  position: relative;
   overflow: hidden;
-  cursor: pointer;
   flex-shrink: 0;
 }
 
-.record-cover-img {
+.grid-cover {
+  aspect-ratio: 3 / 4;
+}
+
+.cover-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 
-.record-cover-placeholder {
+.cover-placeholder {
   width: 100%;
   height: 100%;
   display: flex;
@@ -567,14 +654,143 @@ onUnmounted(() => {
   border-radius: 8px;
 }
 
+/* 选中徽标：封面右上角 */
+.check-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--vs-primary);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* 封面浮层：底部渐变，叠标题 / 热度 / 关键字 */
+.cover-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 5px;
+  padding: 10px;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    rgba(0, 0, 0, 0) 72%
+  );
+  pointer-events: none;
+}
+
+.overlay-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.cover-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.cover-title:hover {
+  text-decoration: underline;
+}
+
+.cover-keywords {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+
+.kw-chip {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+
+/* 封面下方元信息 */
+.cover-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--vs-text-secondary);
+  padding: 8px 12px 0;
+  flex-wrap: wrap;
+}
+
+.meta-source {
+  font-weight: 600;
+  color: var(--vs-text);
+}
+
+/* 网格模式下卡片底部的摘要（列表模式的在 .list-body 内） */
+.record-card > .record-desc {
+  padding: 6px 12px 12px;
+}
+
+/* ============================================
+   列表模式：横向布局
+   ============================================ */
+.hotspot-grid.is-list .record-card {
+  flex-direction: row;
+}
+
+.list-cover {
+  width: 200px;
+  aspect-ratio: auto;
+  align-self: stretch;
+}
+
+.list-cover .cover-img,
+.list-cover .cover-placeholder {
+  height: 100%;
+}
+
+.list-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
 .record-top {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
 }
 
 .record-title {
   flex: 1;
+  min-width: 0;
   cursor: pointer;
 }
 
@@ -583,13 +799,25 @@ onUnmounted(() => {
   font-weight: 700;
   color: var(--vs-text);
   display: -webkit-box;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
+.record-title:hover strong {
+  color: var(--vs-primary);
+}
+
+.list-tags {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .record-desc {
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.55;
   color: var(--vs-text-secondary);
   display: -webkit-box;

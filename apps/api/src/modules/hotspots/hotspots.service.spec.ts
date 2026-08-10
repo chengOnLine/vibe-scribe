@@ -32,6 +32,7 @@ function createMockPrisma() {
       findFirst: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      deleteMany: jest.fn(),
     },
     sourceConfig: { findMany: jest.fn() },
     material: {
@@ -203,8 +204,8 @@ describe('HotspotsService', () => {
       prisma.sourceConfig.findMany.mockResolvedValue([
         { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
       ])
-      // 旧热点：sourceUrl 已存在但 content 为空（之前采集未抓正文）
-      prisma.hotspot.findFirst.mockResolvedValue({ id: 'old-hotspot', content: null })
+      // 旧热点：sourceUrl 已存在但 content 为空（之前采集未抓正文），heatScore 与本次一致（不触发热度刷新）
+      prisma.hotspot.findFirst.mockResolvedValue({ id: 'old-hotspot', content: null, heatScore: 45 })
       prisma.hotspot.update.mockResolvedValue({ id: 'old-hotspot' })
       fetchSpy.mockImplementation(async (url: string) => {
         if (String(url).includes('/post/')) {
@@ -249,7 +250,7 @@ describe('HotspotsService', () => {
       prisma.sourceConfig.findMany.mockResolvedValue([
         { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
       ])
-      prisma.hotspot.findFirst.mockResolvedValue({ id: 'existing', content: '<p>已有正文</p>' })
+      prisma.hotspot.findFirst.mockResolvedValue({ id: 'existing', content: '<p>已有正文</p>', heatScore: 45 })
       fetchSpy.mockImplementation(async (url: string) => {
         if (String(url).includes('/post/')) {
           return {
@@ -287,7 +288,7 @@ describe('HotspotsService', () => {
       prisma.sourceConfig.findMany.mockResolvedValue([
         { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
       ])
-      prisma.hotspot.findFirst.mockResolvedValue({ id: 'exist', content: '<p>已有正文</p>' })
+      prisma.hotspot.findFirst.mockResolvedValue({ id: 'exist', content: '<p>已有正文</p>', heatScore: 45 })
       prisma.hotspot.update.mockResolvedValue({ id: 'exist' })
       fetchSpy.mockImplementation(async (url: string) => {
         if (String(url).includes('/post/')) {
@@ -325,6 +326,52 @@ describe('HotspotsService', () => {
         where: { id: 'exist' },
         data: { coverImage: 'https://p3-xtjj-sign.byteimg.com/c.png' },
       })
+    })
+
+    it('热度刷新：已存在热点热度变化时升级 heatScore，skipEnrich 跳过 AI 富化', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'source-juejin', name: '掘金', url: 'https://juejin.cn', type: 'media_site', status: 'active' },
+      ])
+      // 已存在热点：正文已是 HTML（不覆盖）、旧热度 60；本次采集 view_count 80000 → heatScore 90
+      prisma.hotspot.findFirst.mockResolvedValue({ id: 'hot', content: '<p>正文</p>', heatScore: 60 })
+      prisma.hotspot.update.mockResolvedValue({ id: 'hot' })
+      fetchSpy.mockImplementation(async (url: string) => {
+        if (String(url).includes('/post/')) {
+          return {
+            ok: true,
+            text: async () => '<div class="article-viewer"><p>正文</p></div>',
+          } as never
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                item_info: {
+                  article_info: {
+                    article_id: '1',
+                    title: '标题',
+                    brief_content: '摘要',
+                    ctime: 1780000000,
+                    view_count: 80000,
+                  },
+                  author_user_info: { user_name: '作者A' },
+                },
+              },
+            ],
+          }),
+        } as never
+      })
+
+      const result = await service.collect({}, { skipEnrich: true })
+      expect(result.collectedCount).toBe(0)
+      // 仅热度变化 → 只更新 heatScore，不覆盖已有 HTML 正文
+      expect(prisma.hotspot.update).toHaveBeenCalledWith({
+        where: { id: 'hot' },
+        data: { heatScore: 90 },
+      })
+      // skipEnrich 模式不触发 AI 富化（定时刷新零 AI 开销）
+      expect(aiMock.enrichHotspot).not.toHaveBeenCalled()
     })
 
     it('采集少数派信源落库真实摘要/正文/关键词并触发 AI 富化', async () => {
@@ -392,6 +439,34 @@ describe('HotspotsService', () => {
     expect(result).toEqual({ articleId: 'new-article', materialIds: ['new-mat'] })
     expect(prisma.article.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ status: 'idea', sourceMode: 'radar_selected' }),
+    })
+  })
+
+  describe('cleanupContentless 无正文清理', () => {
+    it('删除未引用的无正文热点，保留被素材引用的记录', async () => {
+      prisma.hotspot.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }])
+      prisma.material.findMany.mockResolvedValue([{ hotspotId: 'b' }])
+      prisma.hotspot.deleteMany.mockResolvedValue({ count: 1 })
+
+      const result = await service.cleanupContentless()
+      expect(result).toEqual({ deletedCount: 1, skippedReferenced: 1 })
+      expect(prisma.hotspot.deleteMany).toHaveBeenCalledWith({
+        where: { id: { in: ['a'] } },
+      })
+      // 无正文查询口径：content 为空 / 纯文本（无 HTML 标签）均命中
+      const where = prisma.hotspot.findMany.mock.calls[0][0].where
+      expect(where.OR).toEqual([
+        { content: null },
+        { content: '' },
+        { content: { not: { contains: '<' } } },
+      ])
+    })
+
+    it('无无正文记录时直接返回 0', async () => {
+      prisma.hotspot.findMany.mockResolvedValue([])
+      const result = await service.cleanupContentless()
+      expect(result).toEqual({ deletedCount: 0, skippedReferenced: 0 })
+      expect(prisma.hotspot.deleteMany).not.toHaveBeenCalled()
     })
   })
 })
