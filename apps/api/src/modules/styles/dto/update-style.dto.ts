@@ -1,5 +1,12 @@
-import { IsIn, IsOptional, IsString } from 'class-validator'
-import { StyleStatus } from '@vibe-scribe/shared'
+import {
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  ValidateIf,
+} from 'class-validator'
+import { PublishingPlatform, StyleStatus } from '@vibe-scribe/shared'
 
 export class UpdateStyleDto {
   @IsOptional()
@@ -17,4 +24,10 @@ export class UpdateStyleDto {
   @IsOptional()
   @IsIn([StyleStatus.Draft, StyleStatus.Active, StyleStatus.Disabled, StyleStatus.Archived])
   status?: StyleStatus
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(Object.values(PublishingPlatform), { each: true })
+  applicablePlatforms?: PublishingPlatform[]
 }

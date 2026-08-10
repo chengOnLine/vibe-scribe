@@ -11,6 +11,7 @@ import {
   NPopconfirm,
   NSelect,
   NSpin,
+  NTag,
 } from 'naive-ui'
 import MainLayout from '@/layouts/MainLayout.vue'
 import ModuleHeader from '@/components/common/ModuleHeader.vue'
@@ -19,7 +20,7 @@ import ViewToggle from '@/components/common/ViewToggle.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { styleApi } from '@/services/config.api'
 import { useConfigModule } from '@/composables/useConfigModule'
-import type { StyleProfile } from '@vibe-scribe/shared'
+import { PublishingPlatform, type StyleProfile } from '@vibe-scribe/shared'
 
 const message = useMessage()
 const mod = useConfigModule<StyleProfile, Partial<StyleProfile>>({
@@ -31,15 +32,36 @@ const mod = useConfigModule<StyleProfile, Partial<StyleProfile>>({
   disable: styleApi.disable,
 })
 
+const platformOptions = [
+  { label: '小红书', value: PublishingPlatform.Xiaohongshu },
+  { label: '头条号', value: PublishingPlatform.Toutiao },
+  { label: '百家号', value: PublishingPlatform.Baijiahao },
+]
+
+const platformLabels: Record<string, string> = Object.fromEntries(
+  platformOptions.map((item) => [item.value, item.label]),
+)
+
+function stylePlatforms(item: StyleProfile) {
+  return item.applicablePlatforms?.length ? item.applicablePlatforms : []
+}
+
 const form = reactive<Partial<StyleProfile>>({
   name: '',
   description: '',
   prompt: '',
   status: 'draft',
+  applicablePlatforms: [],
 })
 
 function openCreate() {
-  Object.assign(form, { name: '', description: '', prompt: '', status: 'draft' })
+  Object.assign(form, {
+    name: '',
+    description: '',
+    prompt: '',
+    status: 'draft',
+    applicablePlatforms: [],
+  })
   mod.openCreate()
 }
 
@@ -49,6 +71,7 @@ function openEdit(item: StyleProfile) {
     description: item.description ?? '',
     prompt: item.prompt,
     status: item.status,
+    applicablePlatforms: [...stylePlatforms(item)],
   })
   mod.openEdit(item.id)
 }
@@ -113,6 +136,25 @@ onMounted(() => mod.fetchList())
           </div>
           <p v-if="item.description" class="card-desc">{{ item.description }}</p>
           <p class="card-prompt">{{ item.prompt }}</p>
+          <div class="platform-tags">
+            <n-tag
+              v-if="!stylePlatforms(item).length"
+              size="small"
+              round
+            >
+              全部平台
+            </n-tag>
+            <template v-else>
+              <n-tag
+                v-for="platform in stylePlatforms(item)"
+                :key="platform"
+                size="small"
+                round
+              >
+                {{ platformLabels[platform] ?? platform }}
+              </n-tag>
+            </template>
+          </div>
           <div class="card-actions">
             <n-button class="btn-outline" size="medium" @click="openEdit(item)">编辑</n-button>
             <n-button
@@ -166,6 +208,15 @@ onMounted(() => mod.fetchList())
         </n-form-item>
         <n-form-item label="提示词（必填）" required>
           <n-input v-model:value="form.prompt" type="textarea" :rows="4" />
+        </n-form-item>
+        <n-form-item label="适用平台">
+          <n-select
+            v-model:value="form.applicablePlatforms"
+            multiple
+            clearable
+            :options="platformOptions"
+            placeholder="留空表示全部平台"
+          />
         </n-form-item>
         <n-form-item label="状态">
           <n-select
@@ -242,6 +293,12 @@ onMounted(() => mod.fetchList())
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.platform-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-height: 22px;
 }
 .card-actions {
   display: flex;

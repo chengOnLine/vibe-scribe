@@ -17,6 +17,7 @@ export class StylesService {
         description: dto.description ?? null,
         prompt: dto.prompt,
         status: dto.status ?? StyleStatus.Draft,
+        applicablePlatforms: dto.applicablePlatforms ?? [],
       },
     })
   }
@@ -55,7 +56,14 @@ export class StylesService {
 
   async update(id: string, dto: UpdateStyleDto) {
     await this.findOne(id)
-    return this.prisma.styleProfile.update({ where: { id }, data: dto })
+    const { applicablePlatforms, ...rest } = dto
+    return this.prisma.styleProfile.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(applicablePlatforms !== undefined ? { applicablePlatforms } : {}),
+      },
+    })
   }
 
   async remove(id: string) {
