@@ -2,10 +2,17 @@ import type {
   CommonConfigStatus,
   ModelProtocol,
   ModelPurpose,
+  PublishingPlatform,
   SourceReliability,
   SourceType,
   StyleStatus,
 } from '../enums'
+
+export interface PlatformStyleBinding {
+  platform: PublishingPlatform
+  styleId: string
+  styleName?: string
+}
 
 /** 内容策略 */
 export interface ContentStrategy {
@@ -23,6 +30,7 @@ export interface ContentStrategy {
   tone?: string | null
   status: CommonConfigStatus
   isCurrent: boolean
+  platformStyles?: PlatformStyleBinding[]
   createdAt: string
   updatedAt: string
 }
@@ -34,6 +42,7 @@ export interface StyleProfile {
   description?: string | null
   prompt: string
   status: StyleStatus
+  applicablePlatforms?: PublishingPlatform[]
   createdAt: string
   updatedAt: string
 }

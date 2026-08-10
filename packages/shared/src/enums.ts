@@ -77,6 +77,43 @@ export const AddedBy = {
 } as const
 export type AddedBy = (typeof AddedBy)[keyof typeof AddedBy]
 
+/** 发布平台 */
+export const PublishingPlatform = {
+  Xiaohongshu: 'xiaohongshu',
+  Toutiao: 'toutiao',
+  Baijiahao: 'baijiahao',
+} as const
+export type PublishingPlatform =
+  (typeof PublishingPlatform)[keyof typeof PublishingPlatform]
+
+/** 创作机会校验状态 */
+export const OpportunityVerificationStatus = {
+  Verified: 'verified',
+  NeedsReview: 'needs_review',
+  Degraded: 'degraded',
+} as const
+export type OpportunityVerificationStatus =
+  (typeof OpportunityVerificationStatus)[keyof typeof OpportunityVerificationStatus]
+
+/** 机会关联热点角色 */
+export const OpportunityHotspotRole = {
+  Primary: 'primary',
+  Context: 'context',
+  Evidence: 'evidence',
+} as const
+export type OpportunityHotspotRole =
+  (typeof OpportunityHotspotRole)[keyof typeof OpportunityHotspotRole]
+
+/** 平台稿件生成状态 */
+export const VariantGenerationStatus = {
+  Pending: 'pending',
+  Generating: 'generating',
+  Success: 'success',
+  Failed: 'failed',
+} as const
+export type VariantGenerationStatus =
+  (typeof VariantGenerationStatus)[keyof typeof VariantGenerationStatus]
+
 /** 热点类型（MVP 仅文章类） */
 export const HotspotType = {
   Article: 'article',
@@ -86,6 +123,7 @@ export type HotspotType = (typeof HotspotType)[keyof typeof HotspotType]
 /** AI 调用目标类型 */
 export const GenerationTargetType = {
   Article: 'article',
+  ArticleVariant: 'article_variant',
   Material: 'material',
   Hotspot: 'hotspot',
   StyleCheck: 'style_check',

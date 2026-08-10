@@ -1,11 +1,28 @@
+import type { PublishingPlatform, VariantGenerationStatus } from '../enums'
 import type { Article } from './article'
 import type { MediaFile } from './material'
+
+export interface ArticleVariant {
+  id: string
+  articleId: string
+  platform: PublishingPlatform
+  styleId?: string | null
+  title?: string | null
+  body?: string | null
+  summary?: string | null
+  tags: string[]
+  generationStatus: VariantGenerationStatus
+  errorMessage?: string | null
+  degraded: boolean
+  styleFallback: boolean
+}
 
 /** 工作台打开文章返回 */
 export interface WorkbenchArticle {
   article: Article
   referencedMaterials: Article['referencedMaterials']
   coverImages: MediaFile[]
+  variants: ArticleVariant[]
 }
 
 /** 保存工作台文章载荷 */
@@ -44,6 +61,6 @@ export interface GenerateDraftResult {
   summary?: string
   keywords: string[]
   generationTraceId: string
-  /** 是否降级为规则占位草稿（无可用模型或全部候选模型调用失败） */
+  /** 是否降级为规则占位草稿（无可用模型或候选模型全部失败） */
   degraded?: boolean
 }

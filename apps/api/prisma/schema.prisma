@@ -75,8 +75,34 @@ enum AddedBy {
   ai
 }
 
+enum PublishingPlatform {
+  xiaohongshu
+  toutiao
+  baijiahao
+}
+
+enum OpportunityVerificationStatus {
+  verified
+  needs_review
+  degraded
+}
+
+enum OpportunityHotspotRole {
+  primary
+  context
+  evidence
+}
+
+enum VariantGenerationStatus {
+  pending
+  generating
+  success
+  failed
+}
+
 enum GenerationTargetType {
   article
+  article_variant
   material
   hotspot
   style_check
@@ -118,14 +144,17 @@ model Article {
   coverImageIds      Json?              @map("cover_image_ids")
   strategyId         String?            @map("strategy_id")
   styleId            String?            @map("style_id")
+  opportunityId      String?            @unique @map("opportunity_id")
   archivedFromStatus String?            @map("archived_from_status") @db.VarChar(32)
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
 
   strategy           ContentStrategy?  @relation(fields: [strategyId], references: [id], onDelete: SetNull)
   style              StyleProfile?     @relation(fields: [styleId], references: [id], onDelete: SetNull)
+  opportunity        CreationOpportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
   materials          ArticleMaterial[]
   versions           ArticleVersion[]
+  variants           ArticleVariant[]
 
   @@index([status])
   @@index([updatedAt])
@@ -221,6 +250,7 @@ model Hotspot {
 
   source      SourceConfig?      @relation(fields: [sourceId], references: [id], onDelete: SetNull)
   materials   Material[]
+  opportunities OpportunityHotspot[]
 
   @@index([type])
   @@index([status])
@@ -271,6 +301,8 @@ model ContentStrategy {
   updatedAt    DateTime           @updatedAt @map("updated_at")
 
   articles     Article[]
+  platformStyles StrategyPlatformStyle[]
+  opportunities CreationOpportunity[]
 
   @@index([status])
   @@index([isCurrent])
@@ -284,13 +316,86 @@ model StyleProfile {
   description String?     @db.Text
   prompt      String      @db.LongText
   status      StyleStatus @default(draft)
+  applicablePlatforms Json?       @map("applicable_platforms")
   createdAt   DateTime    @default(now()) @map("created_at")
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
   articles    Article[]
+  platformStrategies StrategyPlatformStyle[]
+  variants    ArticleVariant[]
 
   @@index([status])
   @@map("styles")
+}
+
+model StrategyPlatformStyle {
+  id         String             @id @default(uuid())
+  strategyId String             @map("strategy_id")
+  platform   PublishingPlatform
+  styleId    String             @map("style_id")
+  strategy   ContentStrategy    @relation(fields: [strategyId], references: [id], onDelete: Cascade)
+  style      StyleProfile       @relation(fields: [styleId], references: [id], onDelete: Cascade)
+
+  @@unique([strategyId, platform])
+  @@map("strategy_platform_styles")
+}
+
+model CreationOpportunity {
+  id                 String                        @id @default(uuid())
+  batchId            String                        @map("batch_id") @db.VarChar(36)
+  title              String                        @db.VarChar(255)
+  angle              String                        @db.Text
+  reason             String?                       @db.Text
+  score              Int
+  verificationStatus OpportunityVerificationStatus @map("verification_status")
+  degraded           Boolean                       @default(false)
+  strategyId         String?                       @map("strategy_id")
+  styleSnapshot      Json?                         @map("style_snapshot")
+  generationSnapshot Json?                         @map("generation_snapshot")
+  warnings           Json?
+  createdAt          DateTime                      @default(now()) @map("created_at")
+  updatedAt          DateTime                      @updatedAt @map("updated_at")
+  strategy           ContentStrategy?              @relation(fields: [strategyId], references: [id], onDelete: SetNull)
+  hotspots           OpportunityHotspot[]
+  article            Article?
+
+  @@index([batchId])
+  @@index([createdAt])
+  @@map("creation_opportunities")
+}
+
+model OpportunityHotspot {
+  opportunityId  String                 @map("opportunity_id")
+  hotspotId      String                 @map("hotspot_id")
+  role           OpportunityHotspotRole
+  relevanceScore Int                    @map("relevance_score")
+  opportunity    CreationOpportunity    @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  hotspot        Hotspot                @relation(fields: [hotspotId], references: [id], onDelete: Cascade)
+
+  @@id([opportunityId, hotspotId])
+  @@map("opportunity_hotspots")
+}
+
+model ArticleVariant {
+  id               String                  @id @default(uuid())
+  articleId        String                  @map("article_id")
+  platform         PublishingPlatform
+  styleId          String?                 @map("style_id")
+  title            String?                 @db.VarChar(255)
+  body             String?                 @db.LongText
+  summary          String?                 @db.Text
+  tags             Json?
+  generationStatus VariantGenerationStatus @default(pending) @map("generation_status")
+  errorMessage     String?                 @map("error_message") @db.Text
+  degraded         Boolean                 @default(false)
+  styleFallback    Boolean                 @default(false) @map("style_fallback")
+  createdAt        DateTime                @default(now()) @map("created_at")
+  updatedAt        DateTime                @updatedAt @map("updated_at")
+  article          Article                 @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  style            StyleProfile?           @relation(fields: [styleId], references: [id], onDelete: SetNull)
+
+  @@unique([articleId, platform])
+  @@map("article_variants")
 }
 
 model SourceConfig {
