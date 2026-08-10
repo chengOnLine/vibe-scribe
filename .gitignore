@@ -33,6 +33,10 @@ Thumbs.db
 # superpowers artifacts
 .superpowers/
 
+# 本地工具数据（Claude Code 权限配置 / neural-memory 记忆库，仅本机）
+.claude/
+.neuralmemory/
+
 # Playwright
 test-results/
 playwright-report/
