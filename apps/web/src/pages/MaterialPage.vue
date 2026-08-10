@@ -19,9 +19,10 @@ import MainLayout from '@/layouts/MainLayout.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import TagInput from '@/components/common/TagInput.vue'
+import RichTextEditor from '@/components/common/RichTextEditor.vue'
 import { materialApi, uploadApi } from '@/services/material.api'
 import { aiApi } from '@/services/ai.api'
-import { htmlToText } from '@/utils/richText'
+import { extractFirstImageUrl, htmlToText } from '@/utils/richText'
 import type { Material } from '@vibe-scribe/shared'
 
 const message = useMessage()
@@ -104,7 +105,7 @@ async function submit() {
   try {
     if (modalType.value === 'article') {
       if (!articleForm.title.trim()) return message.error('请填写素材标题')
-      if (!articleForm.body.trim()) return message.error('请填写正文')
+      if (!htmlToText(articleForm.body)) return message.error('请填写正文')
       if (editingId.value) {
         await materialApi.update(editingId.value, { ...articleForm })
       } else {
@@ -176,10 +177,16 @@ async function generateSummary() {
   }
 }
 
-/** 素材卡片预览：HTML 正文剥标签后截断展示 */
+/** 文章素材封面：取正文首图，无图返回 undefined（卡片用品牌渐变占位） */
+function coverFor(item: Material): string | undefined {
+  if (item.type !== 'article') return undefined
+  return extractFirstImageUrl(item.body)
+}
+
+/** 文章素材卡片预览：HTML 正文剥标签后截断成 2 行短摘要 */
 function previewText(body: string): string {
   const t = htmlToText(body)
-  return t.length > 200 ? `${t.slice(0, 200)}…` : t
+  return t.length > 120 ? `${t.slice(0, 120)}…` : t
 }
 
 onMounted(fetchList)
@@ -235,27 +242,45 @@ onMounted(fetchList)
       <div v-else :class="['material-grid', viewMode === 'list' ? 'is-list' : '']">
         <!-- 素材卡片 -->
         <article v-for="item in items" :key="item.id" class="record-card">
-          <!-- 标题 -->
-          <div class="record-title">
-            <strong>{{ item.title }}</strong>
-          </div>
-
-          <!-- 媒体包：缩略图区 -->
-          <div v-if="item.type === 'media_pack' && (item.mediaFiles?.length ?? 0) > 0" class="preview-block preview-media">
-            <div class="media-thumbs">
-              <div v-for="f in (item.mediaFiles ?? []).slice(0, 4)" :key="f.id" class="media-thumb">
-                <n-image :src="f.url" width="100%" height="100%" object-fit="cover" preview-disabled />
-              </div>
-              <div v-if="(item.mediaFiles?.length ?? 0) > 4" class="media-thumb more">
-                +{{ (item.mediaFiles?.length ?? 0) - 4 }}
-              </div>
+          <!-- 文章素材：封面块（正文首图 / 品牌渐变占位），标题叠封面上 -->
+          <div v-if="item.type === 'article'" class="cover-block">
+            <img
+              v-if="coverFor(item)"
+              :src="coverFor(item)"
+              :alt="item.title"
+              loading="lazy"
+              class="cover-img"
+            >
+            <div v-else class="cover-placeholder">
+              <span class="placeholder-badge">文章</span>
+            </div>
+            <div class="cover-overlay">
+              <span class="cover-type-tag">文章素材</span>
+              <strong class="cover-title" :title="item.title">{{ item.title }}</strong>
             </div>
           </div>
 
-          <!-- 文章：正文预览块 -->
-          <div v-if="item.type === 'article' && item.body" class="preview-block preview-article">
+          <!-- 媒体包：标题 + 缩略图区 -->
+          <template v-else>
+            <div class="record-title">
+              <strong>{{ item.title }}</strong>
+            </div>
+            <div v-if="(item.mediaFiles?.length ?? 0) > 0" class="preview-block preview-media">
+              <div class="media-thumbs">
+                <div v-for="f in (item.mediaFiles ?? []).slice(0, 4)" :key="f.id" class="media-thumb">
+                  <n-image :src="f.url" width="100%" height="100%" object-fit="cover" preview-disabled />
+                </div>
+                <div v-if="(item.mediaFiles?.length ?? 0) > 4" class="media-thumb more">
+                  +{{ (item.mediaFiles?.length ?? 0) - 4 }}
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <!-- 文章：正文短摘要（2 行） -->
+          <p v-if="item.type === 'article' && item.body" class="article-excerpt">
             {{ previewText(item.body) }}
-          </div>
+          </p>
 
           <!-- 描述/AI摘要 -->
           <div v-if="item.aiSummary || item.description" class="record-desc">
@@ -299,7 +324,7 @@ onMounted(fetchList)
       @update:show="(v: boolean) => { if (!v) modalType = null }"
       preset="card"
       :title="editingId ? '编辑文章素材' : '新建文章素材'"
-      style="width: 600px"
+      style="width: 760px"
     >
       <n-form label-placement="top">
         <n-form-item label="标题（必填）" required><n-input v-model:value="articleForm.title" /></n-form-item>
@@ -310,7 +335,9 @@ onMounted(fetchList)
             <n-button size="tiny" :loading="summarizing" @click="generateSummary">AI 生成摘要</n-button>
           </div>
         </n-form-item>
-        <n-form-item label="正文（必填）" required><n-input v-model:value="articleForm.body" type="textarea" :rows="5" /></n-form-item>
+        <n-form-item label="正文（必填）" required>
+          <rich-text-editor v-model="articleForm.body" placeholder="输入或粘贴文章正文，支持标题、加粗、列表与图片混排…" />
+        </n-form-item>
         <n-form-item label="我的思考"><n-input v-model:value="articleForm.myThought" type="textarea" :rows="2" /></n-form-item>
         <n-form-item label="关键词（必填）" required>
           <tag-input v-model:model-value="articleForm.keywords" />
@@ -465,18 +492,89 @@ onMounted(fetchList)
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   height: 400px;
   overflow: hidden;
 }
 
-/* 标题 */
+/* 标题（媒体包用；文章素材标题在封面上） */
 .record-title strong {
   font-size: 16px;
   font-weight: 700;
   color: var(--vs-text);
   display: -webkit-box;
   -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 文章素材封面块：16:10 主导，标题/类型浮在底部渐变上 */
+.cover-block {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--vs-radius);
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--vs-primary);
+}
+
+.cover-block .cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cover-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 75% 20%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(135deg, #8ba58f 0%, #a3b9a6 40%, #7d967f 100%);
+}
+
+.placeholder-badge {
+  font-family: ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 2px;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.18);
+  padding: 5px 12px;
+  border-radius: 8px;
+}
+
+.cover-overlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 26px 12px 10px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0) 78%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cover-type-tag {
+  align-self: flex-start;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+
+.cover-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -516,26 +614,25 @@ onMounted(fetchList)
   font-size: 12px;
 }
 
-.preview-article {
-  border: 1px solid #DED7CA;
-  background: linear-gradient(149deg, rgba(99, 118, 99, 0.16) 0%, rgba(183, 117, 46, 0.12) 100%), #FAF7EF;
-  padding: 12px;
-  font-size: 16px;
+/* 文章正文短摘要 */
+.article-excerpt {
+  margin: 0;
+  font-size: 13px;
   line-height: 1.55;
   color: #625C50;
   display: -webkit-box;
-  -webkit-line-clamp: 6;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
 /* 描述 */
 .record-desc {
-  font-size: 16px;
-  line-height: 1.65;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--vs-text-secondary);
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }

@@ -3,6 +3,47 @@
  * 正文统一按 HTML 存取（富文本编辑器输出 HTML）。
  */
 
+/**
+ * 取正文中的第一张图片 src（素材卡片封面 / 列表缩略复用）。
+ * 兼容单双引号、无引号属性；无图片返回 undefined。
+ * 属性值按 HTML 规范可能是转义实体（如 &amp;），解码后再返回，否则 :src 绑定后浏览器无法请求。
+ */
+export function extractFirstImageUrl(
+  text: string | null | undefined,
+): string | undefined {
+  const t = (text ?? '').trim()
+  if (!t) return undefined
+  const match = t.match(/<img\b[^>]*?\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i)
+  if (!match) return undefined
+  const src = (match[2] ?? match[3] ?? match[4] ?? '').trim()
+  return src ? decodeHtmlEntities(src) : undefined
+}
+
+/** 常见 HTML 命名实体（src 属性解码场景足够用） */
+const HTML_ENTITY_MAP: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+}
+
+/**
+ * 解码 HTML 实体 → 字面字符。支持常见命名实体与十进制/十六进制数字实体；
+ * 无法识别的实体原样保留（不抛错）。
+ */
+export function decodeHtmlEntities(s: string): string {
+  if (!s.includes('&')) return s
+  return s.replace(/&(#x?[0-9a-fA-F]+|[a-z]+);/gi, (m, e: string) => {
+    const lower = e.toLowerCase()
+    let code: number
+    if (lower.startsWith('#x')) code = parseInt(lower.slice(2), 16)
+    else if (lower.startsWith('#')) code = parseInt(lower.slice(1), 10)
+    else return HTML_ENTITY_MAP[lower] ?? m
+    return Number.isFinite(code) ? String.fromCodePoint(code) : m
+  })
+}
+
 /** 判断字符串是否已包含富文本结构标签（视为 HTML） */
 export function looksLikeHtml(text: string): boolean {
   return /<(?:p|h[1-6]|div|br|ul|ol|li|strong|em)\b/i.test(text)
