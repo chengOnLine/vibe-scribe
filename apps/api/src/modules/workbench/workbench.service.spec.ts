@@ -12,6 +12,7 @@ const aiMock = {
     summary: '摘要',
     keywords: ['AI'],
     modelConfigId: null,
+    degraded: false,
   }),
 }
 

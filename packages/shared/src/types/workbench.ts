@@ -44,4 +44,6 @@ export interface GenerateDraftResult {
   summary?: string
   keywords: string[]
   generationTraceId: string
+  /** 是否降级为规则占位草稿（无可用模型或全部候选模型调用失败） */
+  degraded?: boolean
 }

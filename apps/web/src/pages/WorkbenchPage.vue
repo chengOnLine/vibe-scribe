@@ -248,14 +248,25 @@ async function generate() {
   generating.value = true
   try {
     const res = await workbenchApi.generate(articleId.value, {})
-    const data = res.data as { title: string; body: string; summary: string; keywords: string[] }
+    const data = res.data as {
+      title: string
+      body: string
+      summary: string
+      keywords: string[]
+      degraded?: boolean
+    }
     Object.assign(form, {
       title: data.title,
       body: data.body,
       summary: data.summary || form.summary,
       tags: data.keywords?.length ? data.keywords : form.tags,
     })
-    message.success('已生成初稿，请确认后保存')
+    // 无可用模型或全部候选模型调用失败时降级为规则占位草稿，需明确告知用户
+    if (data.degraded) {
+      message.warning('AI 服务暂不可用，已生成占位草稿，请手动修改或稍后重试')
+    } else {
+      message.success('已生成初稿，请确认后保存')
+    }
   } catch (e) {
     message.error((e as Error).message)
   } finally {

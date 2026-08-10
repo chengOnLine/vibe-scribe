@@ -28,6 +28,8 @@ export interface GenerateArticleResult {
   summary: string
   keywords: string[]
   modelConfigId: string | null
+  /** 是否降级为规则 mock（无可用模型或全部候选模型调用失败） */
+  degraded: boolean
 }
 
 export interface RecommendOpportunitiesInput {
@@ -57,38 +59,52 @@ export class AIService {
     private readonly config: ConfigService,
   ) {}
 
-  /** 按用途路由选择启用模型：purposes 包含目标用途或 general 优先，其次任意启用 */
-  async pickModel(purpose: ModelPurpose) {
-    return (
-      (await this.prisma.modelConfig.findFirst({
-        where: {
-          status: 'active',
-          OR: [
-            { purposes: { array_contains: purpose } },
-            { purposes: { array_contains: ModelPurpose.General } },
-          ],
-        },
-      })) ??
-      (await this.prisma.modelConfig.findFirst({
-        where: { status: 'active' },
-      }))
-    )
+  /**
+   * 按用途路由全部启用模型（优先级降序）：用途匹配或通用模型最高，其余启用模型其次。
+   * 同优先级按创建时间升序（先注册优先），保证顺序稳定可测。
+   */
+  async pickModels(purpose: ModelPurpose) {
+    const all = await this.prisma.modelConfig.findMany({ where: { status: 'active' } })
+    const rank = (m: { purposes?: unknown }): number => {
+      const purposes = Array.isArray(m.purposes) ? (m.purposes as string[]) : []
+      return purposes.includes(purpose) || purposes.includes(ModelPurpose.General) ? 0 : 1
+    }
+    return all.sort((a, b) => {
+      const r = rank(a) - rank(b)
+      if (r !== 0) return r
+      return (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0)
+    })
   }
 
-  /** 生成初稿：真实模型优先，失败降级 mock */
-  async generateArticle(ctx: GenerateArticleContext): Promise<GenerateArticleResult> {
-    const model = ctx.modelId
-      ? await this.prisma.modelConfig.findUnique({ where: { id: ctx.modelId } })
-      : await this.pickModel(ModelPurpose.GenerateDraft)
+  /** 按用途选择优先级最高的启用模型 */
+  async pickModel(purpose: ModelPurpose) {
+    const [first] = await this.pickModels(purpose)
+    return first ?? null
+  }
 
-    if (model && this.isRealKey(model.apiKeyEncrypted)) {
+  /**
+   * 生成初稿：按用途回退遍历启用模型，逐个尝试真实调用；
+   * 全部失败或无可用模型时才降级 mock（返回 degraded=true），保证创作流程不中断。
+   */
+  async generateArticle(ctx: GenerateArticleContext): Promise<GenerateArticleResult> {
+    const candidates = ctx.modelId
+      ? await this.prisma.modelConfig
+          .findUnique({ where: { id: ctx.modelId } })
+          .then((m) => (m ? [m] : []))
+      : await this.pickModels(ModelPurpose.GenerateDraft)
+
+    let attemptedId: string | null = null
+    for (const model of candidates) {
+      attemptedId = model.id
+      if (!this.isRealKey(model.apiKeyEncrypted)) continue
       try {
-        return await this.callModel(model, ctx)
+        const result = await this.callModel(model, ctx)
+        return { ...result, degraded: false }
       } catch {
-        // 降级 mock，保留用户上下文
+        // 回退尝试下一个启用模型；全部失败后降级 mock，保留用户上下文
       }
     }
-    return this.mockGenerate(ctx, model?.id ?? null)
+    return { ...this.mockGenerate(ctx, attemptedId), degraded: true }
   }
 
   /** 素材摘要：路由 summarize 用途模型，写回 aiSummary 并记录 trace */
@@ -365,6 +381,7 @@ export class AIService {
       summary: ctx.summary ?? '',
       keywords: ctx.tags ?? [],
       modelConfigId: model.id,
+      degraded: false,
     }
   }
 
@@ -399,6 +416,7 @@ export class AIService {
       summary: ctx.summary ?? '',
       keywords: ctx.tags ?? [],
       modelConfigId,
+      degraded: true,
     }
   }
 

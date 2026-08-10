@@ -9,6 +9,7 @@ function createMockPrisma() {
     modelConfig: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
+      findMany: jest.fn(),
     },
     material: {
       findUnique: jest.fn(),
@@ -70,7 +71,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       baseUrl: 'https://api.test.com/v1',
       apiKeyEncrypted: crypto.encrypt('sk-test-placeholder-key'),
     }
-    prisma.modelConfig.findFirst.mockResolvedValue(testModel)
+    prisma.modelConfig.findMany.mockResolvedValue([testModel])
 
     const result = await service.generateArticle(ctx)
 
@@ -88,7 +89,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       baseUrl: 'https://api.openai.com/v1',
       apiKeyEncrypted: crypto.encrypt('sk-real-abcdef1234567890'),
     }
-    prisma.modelConfig.findFirst.mockResolvedValue(realModel)
+    prisma.modelConfig.findMany.mockResolvedValue([realModel])
     fetchSpy.mockRejectedValue(new Error('network down'))
 
     const result = await service.generateArticle(ctx)
@@ -98,14 +99,14 @@ describe('AIService 模型调用与 mock 降级', () => {
   })
 
   it('无可用模型时直接走 mock', async () => {
-    prisma.modelConfig.findFirst.mockResolvedValue(null)
+    prisma.modelConfig.findMany.mockResolvedValue([])
     const result = await service.generateArticle(ctx)
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(result.modelConfigId).toBeNull()
   })
 
   it('mock 初稿为富文本 HTML（非 markdown）：含 <h1>/<p>，无 # 标记', async () => {
-    prisma.modelConfig.findFirst.mockResolvedValue(null)
+    prisma.modelConfig.findMany.mockResolvedValue([])
     const result = await service.generateArticle(ctx)
     expect(result.body).toContain('<h1>')
     expect(result.body).toContain('<p>')
@@ -119,8 +120,19 @@ describe('AIService 模型调用与 mock 降级', () => {
       name: '初稿模型',
       modelId: 'gpt-draft',
       baseUrl: 'https://api.test.com/v1',
-      apiKeyEncrypted: crypto.encrypt('sk-test-draft-key'),
+      apiKeyEncrypted: crypto.encrypt('sk-real-draft-key-abcdefgh'),
       purposes: ['generate_draft'],
+      createdAt: new Date('2024-01-01'),
+    }
+    const generalModel = {
+      id: 'm-gen',
+      protocol: 'openai_compatible',
+      name: '通用模型',
+      modelId: 'gpt-gen',
+      baseUrl: 'https://api.test.com/v1',
+      apiKeyEncrypted: crypto.encrypt('sk-real-gen-key-abcdefgh'),
+      purposes: ['general'],
+      createdAt: new Date('2024-01-02'),
     }
     const otherModel = {
       id: 'm-check',
@@ -128,32 +140,113 @@ describe('AIService 模型调用与 mock 降级', () => {
       name: '检查模型',
       modelId: 'gpt-check',
       baseUrl: 'https://api.test.com/v1',
-      apiKeyEncrypted: crypto.encrypt('sk-test-check-key'),
+      apiKeyEncrypted: crypto.encrypt('sk-real-check-key-abcdefgh'),
       purposes: ['check_quality'],
+      createdAt: new Date('2024-01-03'),
     }
-    prisma.modelConfig.findFirst
-      .mockResolvedValueOnce(draftModel) // 第一次按用途筛选命中
-      .mockResolvedValueOnce(otherModel)
+    // DB 返回顺序任意，路由应按用途/通用优先，且先注册（createdAt 早）的用途模型优先
+    prisma.modelConfig.findMany.mockResolvedValue([generalModel, otherModel, draftModel])
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: 'ok' } }] }),
+    } as never)
 
     const result = await service.generateArticle(ctx)
-    // 应优先使用 generate_draft 模型（purposes 数组包含目标用途）
-    expect(prisma.modelConfig.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          OR: [
-            { purposes: { array_contains: 'generate_draft' } },
-            { purposes: { array_contains: 'general' } },
-          ],
-        }),
-      }),
-    )
+
+    expect(prisma.modelConfig.findMany).toHaveBeenCalledWith({
+      where: { status: 'active' },
+    })
+    // generate_draft 模型优先于 general，且都优先于 check_quality
     expect(result.modelConfigId).toBe('m-draft')
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 
   it('空标题时用素材标题兜底', async () => {
-    prisma.modelConfig.findFirst.mockResolvedValue(null)
+    prisma.modelConfig.findMany.mockResolvedValue([])
     const result = await service.generateArticle(ctx)
     expect(result.title).toBe('素材A的创作灵感')
+  })
+
+  describe('generateArticle 失败回退链与 degraded 信号', () => {
+    const realModel = (id: string, purposes: string[], createdAt?: Date) => ({
+      id,
+      protocol: 'openai_compatible',
+      name: id,
+      modelId: id,
+      baseUrl: 'https://x.com/v1',
+      apiKeyEncrypted: crypto.encrypt(`sk-real-${id}-abcdefghijklmnop`),
+      purposes,
+      createdAt,
+    })
+
+    it('首个模型失败时回退到下一个启用模型，成功则 degraded=false', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([
+        realModel('m-bad', ['generate_draft']),
+        realModel('m-good', ['generate_draft']),
+      ])
+      fetchSpy
+        .mockRejectedValueOnce(new Error('HTTP 529 模型访问量过大'))
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ choices: [{ message: { content: '第二个模型生成的正文' } }] }),
+        } as never)
+
+      const result = await service.generateArticle(ctx)
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+      expect(result.body).toContain('第二个模型生成的正文')
+      expect(result.degraded).toBe(false)
+      expect(result.modelConfigId).toBe('m-good')
+    })
+
+    it('全部启用模型失败时降级 mock 并标记 degraded=true，记录最后尝试的模型', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([
+        realModel('m1', ['generate_draft']),
+        realModel('m2', ['generate_draft']),
+      ])
+      fetchSpy.mockRejectedValue(new Error('upstream down'))
+
+      const result = await service.generateArticle(ctx)
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+      expect(result.body).toContain('AI 生成的正文') // 降级 mock
+      expect(result.degraded).toBe(true)
+      expect(result.modelConfigId).toBe('m2')
+    })
+
+    it('真实模型成功返回时 degraded=false', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([realModel('m-ok', ['generate_draft'])])
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: '真实模型正文' } }] }),
+      } as never)
+
+      const result = await service.generateArticle(ctx)
+
+      expect(result.body).toContain('真实模型正文')
+      expect(result.degraded).toBe(false)
+    })
+
+    it('按用途路由排序：目标用途/通用模型优先于其他启用模型', async () => {
+      // 同优先级（目标用途 / 通用）按先注册（createdAt 早）优先，且都优先于其他用途
+      const draftModel = realModel('m-draft', ['generate_draft'], new Date('2024-01-01'))
+      const generalModel = realModel('m-gen', ['general'], new Date('2024-01-02'))
+      const otherModel = realModel('m-check', ['check_quality'], new Date('2024-01-03'))
+      // DB 返回顺序任意：通用在前，但路由应优先目标用途，且先注册的用途模型在前
+      prisma.modelConfig.findMany.mockResolvedValue([generalModel, draftModel, otherModel])
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: 'ok' } }] }),
+      } as never)
+
+      const result = await service.generateArticle(ctx)
+
+      expect(prisma.modelConfig.findMany).toHaveBeenCalledWith({
+        where: { status: 'active' },
+      })
+      expect(result.modelConfigId).toBe('m-draft')
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('summarizeMaterial 素材摘要', () => {
@@ -164,14 +257,14 @@ describe('AIService 模型调用与 mock 降级', () => {
         body: '这是一段用于测试的素材正文，包含了足够长的内容来验证摘要逻辑是否正常工作。'.repeat(5),
         description: null,
       })
-      prisma.modelConfig.findFirst.mockResolvedValue({
+      prisma.modelConfig.findMany.mockResolvedValue([{
         id: 'm-sum',
         protocol: 'openai_compatible',
         modelId: 'gpt-sum',
         baseUrl: 'https://x.com',
         apiKeyEncrypted: crypto.encrypt('sk-test-summary-key'),
         purposes: ['summarize'],
-      })
+      }])
       prisma.generationTrace.create.mockResolvedValue({ id: 'trace-sum' })
       prisma.material.update.mockResolvedValue({})
 
@@ -193,14 +286,14 @@ describe('AIService 模型调用与 mock 降级', () => {
 
   describe('recommendOpportunities 角度推荐', () => {
     it('测试 key 走 mock 角度，含策略角度前缀', async () => {
-      prisma.modelConfig.findFirst.mockResolvedValue({
+      prisma.modelConfig.findMany.mockResolvedValue([{
         id: 'm-rec',
         protocol: 'openai_compatible',
         modelId: 'gpt-rec',
         baseUrl: 'https://x.com',
         apiKeyEncrypted: crypto.encrypt('sk-test-rec-key'),
         purposes: ['recommend_opportunities'],
-      })
+      }])
       const suggestions = await service.recommendOpportunities({
         strategy: { name: 'AI 办公', angles: '趋势解读 / 实操方法' },
         hotspots: [{ id: 'h1', title: '某热点', heatScore: 90 }],
@@ -221,21 +314,14 @@ describe('AIService 模型调用与 mock 降级', () => {
         apiKeyEncrypted: crypto.encrypt('sk-test-rec-key'),
         purposes: ['recommend_opportunities'],
       }
-      prisma.modelConfig.findFirst.mockResolvedValue(recModel)
+      prisma.modelConfig.findMany.mockResolvedValue([recModel])
       await service.recommendOpportunities({
         strategy: null,
         hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
       })
-      expect(prisma.modelConfig.findFirst).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            OR: [
-              { purposes: { array_contains: 'recommend_opportunities' } },
-              { purposes: { array_contains: 'general' } },
-            ],
-          }),
-        }),
-      )
+      expect(prisma.modelConfig.findMany).toHaveBeenCalledWith({
+        where: { status: 'active' },
+      })
     })
   })
 
@@ -262,14 +348,14 @@ describe('AIService 模型调用与 mock 降级', () => {
         keywords: [],
         content: null,
       })
-      prisma.modelConfig.findFirst.mockResolvedValue({
+      prisma.modelConfig.findMany.mockResolvedValue([{
         id: 'm-sum',
         protocol: 'openai_compatible',
         modelId: 'gpt-sum',
         baseUrl: 'https://x.com',
         apiKeyEncrypted: crypto.encrypt('sk-test-summary-key'),
         purposes: ['summarize'],
-      })
+      }])
       prisma.generationTrace.create.mockResolvedValue({ id: 'trace-h' })
       prisma.hotspot.update.mockResolvedValue({})
 
