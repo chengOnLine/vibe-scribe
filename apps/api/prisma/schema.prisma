@@ -53,6 +53,11 @@ enum HotspotType {
   article
 }
 
+enum TaskRunStatus {
+  success
+  failed
+}
+
 enum MediaKind {
   image
   video
@@ -221,6 +226,32 @@ model Hotspot {
   @@index([status])
   @@index([sourceId])
   @@map("hotspots")
+}
+
+model ScheduledTaskRun {
+  id           String        @id @default(uuid())
+  taskKey      String        @map("task_key") @db.VarChar(64)
+  taskName     String        @map("task_name") @db.VarChar(255)
+  status       TaskRunStatus
+  detail       String?       @db.VarChar(1024)
+  errorMessage String?       @map("error_message") @db.Text
+  params       Json?
+  startedAt    DateTime      @default(now()) @map("started_at")
+  finishedAt   DateTime?     @map("finished_at")
+
+  @@index([taskKey])
+  @@index([startedAt])
+  @@map("scheduled_task_runs")
+}
+
+model ScheduledTaskConfig {
+  taskKey   String   @id @map("task_key")
+  cron      String?  @db.VarChar(64)
+  enabled   Boolean? @default(true)
+  params    Json?
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("scheduled_task_configs")
 }
 
 model ContentStrategy {

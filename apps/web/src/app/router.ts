@@ -63,6 +63,12 @@ export const router = createRouter({
       component: () => import('@/pages/ModelPage.vue'),
       meta: { title: '模型管理', index: '08' },
     },
+    {
+      path: '/scheduled-tasks',
+      name: 'scheduled-tasks',
+      component: () => import('@/pages/ScheduledTaskPage.vue'),
+      meta: { title: '定时任务', index: '09' },
+    },
   ],
 })
 

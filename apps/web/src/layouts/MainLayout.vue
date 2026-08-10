@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NLayout, NLayoutContent, NLayoutSider } from 'naive-ui'
+import logo from '../assets/logo.png?url'
 
 interface NavItem {
   key: string
@@ -10,14 +11,15 @@ interface NavItem {
 
 // Figma 设计稿的导航顺序
 const navItems: NavItem[] = [
-  { key: '/',           label: '首页' },
-  { key: '/hotspots',   label: '热点雷达' },
-  { key: '/materials',  label: '素材管理' },
-  { key: '/articles',   label: '文章管理' },
-  { key: '/strategies', label: '内容策略' },
-  { key: '/styles',     label: '风格管理' },
-  { key: '/sources',    label: '信源管理' },
-  { key: '/models',     label: '模型管理' },
+  { key: '/',               label: '首页' },
+  { key: '/hotspots',       label: '热点雷达' },
+  { key: '/materials',      label: '素材管理' },
+  { key: '/articles',       label: '文章管理' },
+  { key: '/strategies',     label: '内容策略' },
+  { key: '/styles',         label: '风格管理' },
+  { key: '/sources',        label: '信源管理' },
+  { key: '/models',         label: '模型管理' },
+  { key: '/scheduled-tasks', label: '定时任务' },
 ]
 
 const route = useRoute()
@@ -52,7 +54,7 @@ function isActive(key: string) {
       <div class="sider-inner">
         <!-- 品牌区 -->
         <div class="brand">
-          <div class="brand-mark">VS</div>
+          <img :src="logo" alt="Vibe Scribe" class="brand-logo" />
           <div class="brand-text">
             <strong class="brand-name">Vibe Scribe</strong>
             <span class="brand-sub">核心创作闭环原型</span>
@@ -131,6 +133,13 @@ function isActive(key: string) {
   font-weight: 700;
   font-size: 16px;
   color: var(--vs-brand-text);
+  flex-shrink: 0;
+}
+
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
   flex-shrink: 0;
 }
 

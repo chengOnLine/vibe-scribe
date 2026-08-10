@@ -1,0 +1,330 @@
+import { Test, TestingModule } from '@nestjs/testing'
+import { NotFoundException } from '@nestjs/common'
+import { SchedulerRegistry } from '@nestjs/schedule'
+import { PrismaService } from '../../prisma/prisma.service'
+import { ScheduledTasksService, TASKS } from './scheduled-tasks.service'
+import type { ScheduledTask } from './task.interface'
+
+const taskA: ScheduledTask = {
+  key: 'a.task',
+  name: '任务A',
+  description: 'A',
+  defaultSchedule: '0 3 * * *',
+  enabledByDefault: true,
+  run: jest.fn(),
+}
+const taskB: ScheduledTask = {
+  key: 'b.task',
+  name: '任务B',
+  description: 'B',
+  defaultSchedule: '0 4 * * *',
+  enabledByDefault: false,
+  run: jest.fn(),
+}
+/** 带可配置参数的任务（驱动配置弹窗/参数落库） */
+const taskC: ScheduledTask = {
+  key: 'hotspot.collect',
+  name: '定时采集热点',
+  description: 'C',
+  defaultSchedule: '0 2 * * *',
+  enabledByDefault: true,
+  paramsMeta: [
+    { key: 'sourceIds', label: '信源', type: 'multiSource' },
+    { key: 'skipEnrich', label: '跳过 AI 富化', type: 'boolean' },
+  ],
+  run: jest.fn(),
+}
+
+describe('ScheduledTasksService', () => {
+  let service: ScheduledTasksService
+  let prisma: {
+    scheduledTaskRun: { create: jest.Mock; findMany: jest.Mock; findFirst: jest.Mock }
+    scheduledTaskConfig: { findMany: jest.Mock; findUnique: jest.Mock; upsert: jest.Mock }
+  }
+  const schedulerRegistry = {
+    addCronJob: jest.fn(),
+    deleteCronJob: jest.fn(),
+    doesExist: jest.fn(),
+  }
+
+  const keepEnv = new Map<string, string | undefined>()
+  const envKeys = [
+    'TASK_SCHEDULING_ENABLED',
+    'TASK_A_TASK_CRON',
+    'TASK_A_TASK_ENABLED',
+    'TASK_B_TASK_CRON',
+    'TASK_B_TASK_ENABLED',
+  ]
+
+  beforeEach(async () => {
+    for (const k of envKeys) keepEnv.set(k, process.env[k])
+    for (const k of envKeys) delete process.env[k]
+
+    prisma = {
+      scheduledTaskRun: {
+        create: jest.fn(),
+        findMany: jest.fn(),
+        findFirst: jest.fn(),
+      },
+      scheduledTaskConfig: {
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        upsert: jest.fn(),
+      },
+    }
+    schedulerRegistry.addCronJob.mockReset()
+    schedulerRegistry.deleteCronJob.mockReset()
+    schedulerRegistry.doesExist.mockReset()
+    schedulerRegistry.doesExist.mockReturnValue(false)
+    ;(taskA.run as jest.Mock).mockReset()
+    ;(taskB.run as jest.Mock).mockReset()
+    ;(taskC.run as jest.Mock).mockReset()
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ScheduledTasksService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: TASKS, useValue: [taskA, taskB, taskC] },
+        { provide: SchedulerRegistry, useValue: schedulerRegistry },
+      ],
+    }).compile()
+
+    service = module.get(ScheduledTasksService)
+  })
+
+  afterEach(() => {
+    for (const k of envKeys) {
+      const v = keepEnv.get(k)
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+    // 停掉 bootstrap 测试里 start=true 创建的 CronJob，避免计时器泄漏导致 jest worker 无法优雅退出
+    for (const [, job] of schedulerRegistry.addCronJob.mock.calls) {
+      if (job && typeof job.stop === 'function') job.stop()
+    }
+  })
+
+  describe('onApplicationBootstrap', () => {
+    it('仅为默认启用的任务注册 cron', async () => {
+      prisma.scheduledTaskConfig.findMany.mockResolvedValue([])
+      await service.onApplicationBootstrap()
+      expect(schedulerRegistry.addCronJob).toHaveBeenCalledTimes(2)
+      expect(schedulerRegistry.addCronJob).toHaveBeenCalledWith('a.task', expect.anything())
+      expect(schedulerRegistry.addCronJob).toHaveBeenCalledWith('hotspot.collect', expect.anything())
+      expect(schedulerRegistry.addCronJob).not.toHaveBeenCalledWith('b.task', expect.anything())
+    })
+
+    it('env TASK_<KEY>_ENABLED=false 可关闭默认启用的任务', async () => {
+      process.env.TASK_A_TASK_ENABLED = 'false'
+      prisma.scheduledTaskConfig.findMany.mockResolvedValue([])
+      await service.onApplicationBootstrap()
+      expect(schedulerRegistry.addCronJob).not.toHaveBeenCalledWith('a.task', expect.anything())
+    })
+
+    it('env TASK_<KEY>_CRON 可覆盖默认 cron 表达式', async () => {
+      process.env.TASK_A_TASK_CRON = '0 9 * * 1'
+      prisma.scheduledTaskConfig.findMany.mockResolvedValue([])
+      await service.onApplicationBootstrap()
+      const calls = schedulerRegistry.addCronJob.mock.calls
+      const job = calls.find(([name]) => name === 'a.task')[1]
+      expect(job.cronTime.source).toBe('0 9 * * 1')
+    })
+
+    it('DB 配置优先于 env 与默认值（cron/开关/参数）', async () => {
+      process.env.TASK_A_TASK_CRON = '0 9 * * 1'
+      prisma.scheduledTaskConfig.findMany.mockResolvedValue([
+        { taskKey: 'a.task', cron: '0 5 * * *', enabled: false, params: { keyword: 'AI' } },
+      ])
+      await service.onApplicationBootstrap()
+      // DB 说 a.task 停用 → 不注册；hotspot.collect 无 DB 行 → 按默认注册
+      expect(schedulerRegistry.addCronJob).not.toHaveBeenCalledWith('a.task', expect.anything())
+      expect(schedulerRegistry.addCronJob).toHaveBeenCalledWith('hotspot.collect', expect.anything())
+    })
+
+    it('TASK_SCHEDULING_ENABLED=false 时全部不注册', async () => {
+      process.env.TASK_SCHEDULING_ENABLED = 'false'
+      prisma.scheduledTaskConfig.findMany.mockResolvedValue([])
+      await service.onApplicationBootstrap()
+      expect(schedulerRegistry.addCronJob).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('runTask', () => {
+    it('未知任务抛 NotFound', async () => {
+      await expect(service.runTask('nope')).rejects.toBeInstanceOf(NotFoundException)
+    })
+
+    it('成功执行并落库运行历史（含本次参数）', async () => {
+      ;(taskC.run as jest.Mock).mockResolvedValue({
+        ok: true,
+        detail: '采集新增 3 条',
+        params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
+      })
+      prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-1' })
+
+      const result = await service.runTask('hotspot.collect')
+
+      expect(result).toMatchObject({
+        status: 'success',
+        detail: '采集新增 3 条',
+        runId: 'run-1',
+        params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
+      })
+      expect(prisma.scheduledTaskRun.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          taskKey: 'hotspot.collect',
+          status: 'success',
+          params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
+        }),
+      })
+    })
+
+    it('任务失败记录 failed 且不抛错（cron 可安全消费）', async () => {
+      ;(taskA.run as jest.Mock).mockRejectedValue(new Error('执行出错'))
+      prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-fail' })
+
+      const result = await service.runTask('a.task')
+
+      expect(result.status).toBe('failed')
+      expect(result.errorMessage).toBe('执行出错')
+      expect(prisma.scheduledTaskRun.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ taskKey: 'a.task', status: 'failed' }),
+      })
+    })
+
+    it('同一任务重入时返回 skipped 且不落库', async () => {
+      let resolveRun: (v: unknown) => void
+      ;(taskA.run as jest.Mock).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveRun = resolve
+          }),
+      )
+
+      const first = service.runTask('a.task')
+      // 第一次尚未结束，第二次应跳过
+      const second = await service.runTask('a.task')
+      expect(second.status).toBe('skipped')
+      // 跳过视图同样携带时间戳（TaskRunView.startedAt 必填）
+      expect(second.startedAt).toBeInstanceOf(Date)
+
+      resolveRun!({ ok: true, detail: 'A 完成' })
+      await first
+    })
+  })
+
+  describe('getConfig / updateConfig', () => {
+    it('getConfig 合并 DB > env > 默认', async () => {
+      prisma.scheduledTaskConfig.findUnique.mockResolvedValue({
+        taskKey: 'a.task',
+        cron: '0 7 * * *',
+        enabled: false,
+        params: { sourceIds: ['s1'] },
+      })
+      const cfg = await service.getConfig('a.task')
+      expect(cfg).toEqual({
+        schedule: '0 7 * * *',
+        enabled: false,
+        configured: true,
+        params: { sourceIds: ['s1'] },
+      })
+    })
+
+    it('getConfig 无 DB 行时回落到 env/默认', async () => {
+      process.env.TASK_A_TASK_CRON = '0 6 * * *'
+      prisma.scheduledTaskConfig.findUnique.mockResolvedValue(null)
+      const cfg = await service.getConfig('a.task')
+      expect(cfg).toEqual({
+        schedule: '0 6 * * *',
+        enabled: true,
+        configured: false,
+        params: null,
+      })
+    })
+
+    it('updateConfig upsert 配置并立即重建 cron', async () => {
+      const upsertedRow = {
+        taskKey: 'hotspot.collect',
+        cron: '0 8 * * *',
+        enabled: true,
+        params: { sourceIds: [], keyword: 'AI', skipEnrich: true },
+      }
+      // 第一次 findUnique 读当前配置（无行），第二次 getConfig 回读落库后的行
+      prisma.scheduledTaskConfig.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(upsertedRow)
+      prisma.scheduledTaskConfig.upsert.mockResolvedValue(upsertedRow)
+      schedulerRegistry.doesExist.mockReturnValue(true)
+
+      const cfg = await service.updateConfig('hotspot.collect', {
+        cron: '0 8 * * *',
+        enabled: true,
+        params: { sourceIds: [], keyword: 'AI', skipEnrich: true },
+      })
+
+      expect(prisma.scheduledTaskConfig.upsert).toHaveBeenCalledWith({
+        where: { taskKey: 'hotspot.collect' },
+        update: expect.objectContaining({ cron: '0 8 * * *' }),
+        create: expect.objectContaining({ taskKey: 'hotspot.collect', cron: '0 8 * * *' }),
+      })
+      // 旧 cron 删除 + 新 cron 重建（改动即时生效）
+      expect(schedulerRegistry.deleteCronJob).toHaveBeenCalledWith('hotspot.collect')
+      const job = schedulerRegistry.addCronJob.mock.calls.find(([n]) => n === 'hotspot.collect')[1]
+      expect(job.cronTime.source).toBe('0 8 * * *')
+      expect(cfg).toMatchObject({ schedule: '0 8 * * *', params: expect.anything() })
+    })
+  })
+
+  describe('listTasks', () => {
+    it('返回任务视图（含 cron、开关、可配置参数与最近一次运行）', async () => {
+      prisma.scheduledTaskConfig.findMany.mockResolvedValue([
+        { taskKey: 'hotspot.collect', cron: '0 2 * * *', enabled: true, params: { keyword: 'AI' } },
+      ])
+      prisma.scheduledTaskRun.findFirst.mockResolvedValue({
+        status: 'success',
+        detail: '采集新增 3 条',
+        startedAt: new Date('2026-08-08T03:00:00Z'),
+      })
+
+      const views = await service.listTasks()
+
+      expect(views).toHaveLength(3)
+      const collect = views.find((v) => v.key === 'hotspot.collect')
+      expect(collect).toMatchObject({
+        name: '定时采集热点',
+        schedule: '0 2 * * *',
+        enabled: true,
+        configured: true,
+        configurable: true,
+        params: { keyword: 'AI' },
+        paramsMeta: expect.arrayContaining([expect.objectContaining({ key: 'skipEnrich' })]),
+        lastRun: expect.objectContaining({ status: 'success' }),
+      })
+      // 无 DB 行的任务：configured=false、无参数
+      const a = views.find((v) => v.key === 'a.task')
+      expect(a).toMatchObject({ schedule: '0 3 * * *', enabled: true, configured: false, configurable: false, params: null })
+    })
+  })
+
+  describe('recentRuns', () => {
+    it('按 taskKey 过滤并按时间倒序', async () => {
+      prisma.scheduledTaskRun.findMany.mockResolvedValue([])
+      await service.recentRuns('a.task', 5)
+      expect(prisma.scheduledTaskRun.findMany).toHaveBeenCalledWith({
+        where: { taskKey: 'a.task' },
+        orderBy: { startedAt: 'desc' },
+        take: 5,
+      })
+    })
+
+    it('不指定 taskKey 时查全部', async () => {
+      prisma.scheduledTaskRun.findMany.mockResolvedValue([])
+      await service.recentRuns()
+      expect(prisma.scheduledTaskRun.findMany).toHaveBeenCalledWith({
+        where: {},
+        orderBy: { startedAt: 'desc' },
+        take: 20,
+      })
+    })
+  })
+})

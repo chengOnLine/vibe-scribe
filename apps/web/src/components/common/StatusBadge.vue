@@ -16,6 +16,9 @@ const labelMap: Record<string, string> = {
   disabled: '停用',
   draft_: '草稿',
   pending_review: '待处理',
+  success: '成功',
+  failed: '失败',
+  skipped: '跳过',
 }
 
 const typeMap: Record<string, TagType> = {
@@ -27,6 +30,9 @@ const typeMap: Record<string, TagType> = {
   active: 'success',
   disabled: 'default',
   draft_: 'warning',
+  success: 'success',
+  failed: 'error',
+  skipped: 'warning',
 }
 
 const display = computed(() => labelMap[props.status] ?? props.status)

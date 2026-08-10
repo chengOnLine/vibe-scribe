@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
 import { ServeStaticModule } from '@nestjs/serve-static'
+import { ScheduleModule } from '@nestjs/schedule'
 import { join } from 'path'
 import { AppController } from './app.controller'
 import { PrismaModule } from './prisma/prisma.module'
@@ -16,10 +17,12 @@ import { WorkbenchModule } from './modules/workbench/workbench.module'
 import { HotspotsModule } from './modules/hotspots/hotspots.module'
 import { DashboardModule } from './modules/dashboard/dashboard.module'
 import { AIModule } from './modules/ai/ai.module'
+import { ScheduledTasksModule } from './modules/scheduled-tasks/scheduled-tasks.module'
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ScheduleModule.forRoot(),
     ServeStaticModule.forRoot({
       rootPath: join(
         process.cwd(),
@@ -40,6 +43,7 @@ import { AIModule } from './modules/ai/ai.module'
     HotspotsModule,
     DashboardModule,
     AIModule,
+    ScheduledTasksModule,
   ],
   controllers: [AppController],
 })
