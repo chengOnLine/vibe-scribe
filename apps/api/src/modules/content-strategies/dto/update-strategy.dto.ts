@@ -1,5 +1,15 @@
-import { IsIn, IsOptional, IsString } from 'class-validator'
+import {
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator'
+import { Type } from 'class-transformer'
 import { CommonConfigStatus } from '@vibe-scribe/shared'
+import { PlatformStyleDto } from './platform-style.dto'
 
 export class UpdateStrategyDto {
   @IsOptional()
@@ -37,4 +47,11 @@ export class UpdateStrategyDto {
   @IsOptional()
   @IsIn([CommonConfigStatus.Active, CommonConfigStatus.Disabled])
   status?: CommonConfigStatus
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayUnique((item: PlatformStyleDto) => item.platform)
+  @ValidateNested({ each: true })
+  @Type(() => PlatformStyleDto)
+  platformStyles?: PlatformStyleDto[]
 }

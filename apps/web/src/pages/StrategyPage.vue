@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NButton,
@@ -9,6 +9,7 @@ import {
   NInput,
   NModal,
   NPopconfirm,
+  NSelect,
   NSpin,
   NTag,
 } from 'naive-ui'
@@ -17,9 +18,14 @@ import ModuleHeader from '@/components/common/ModuleHeader.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
-import { strategyApi } from '@/services/config.api'
+import { strategyApi, styleApi } from '@/services/config.api'
 import { useConfigModule } from '@/composables/useConfigModule'
-import type { ContentStrategy } from '@vibe-scribe/shared'
+import {
+  PublishingPlatform,
+  type ContentStrategy,
+  type PlatformStyleBinding,
+  type StyleProfile,
+} from '@vibe-scribe/shared'
 
 const message = useMessage()
 const mod = useConfigModule<ContentStrategy, Partial<ContentStrategy>>({
@@ -29,6 +35,21 @@ const mod = useConfigModule<ContentStrategy, Partial<ContentStrategy>>({
   remove: strategyApi.remove,
   enable: strategyApi.enable,
   disable: strategyApi.disable,
+})
+
+const platformOptions = [
+  { label: '小红书', value: PublishingPlatform.Xiaohongshu },
+  { label: '头条号', value: PublishingPlatform.Toutiao },
+  { label: '百家号', value: PublishingPlatform.Baijiahao },
+]
+const platformLabels: Record<string, string> = Object.fromEntries(
+  platformOptions.map((item) => [item.value, item.label]),
+)
+const styleProfiles = ref<StyleProfile[]>([])
+const platformStyleIds = reactive<Record<PublishingPlatform, string | null>>({
+  [PublishingPlatform.Xiaohongshu]: null,
+  [PublishingPlatform.Toutiao]: null,
+  [PublishingPlatform.Baijiahao]: null,
 })
 
 const form = reactive<Partial<ContentStrategy>>({
@@ -41,7 +62,46 @@ const form = reactive<Partial<ContentStrategy>>({
   angles: '',
   tone: '',
   status: 'active',
+  platformStyles: [],
 })
+
+function resetPlatformStyleIds(bindings: PlatformStyleBinding[] = []) {
+  for (const option of platformOptions) {
+    platformStyleIds[option.value] =
+      bindings.find((item) => item.platform === option.value)?.styleId ?? null
+  }
+}
+
+function selectedPlatformStyles() {
+  return platformOptions
+    .map((option) => ({
+      platform: option.value,
+      styleId: platformStyleIds[option.value],
+    }))
+    .filter((item): item is PlatformStyleBinding => Boolean(item.styleId))
+}
+
+function styleOptions(platform: PublishingPlatform) {
+  return styleProfiles.value
+    .filter((style) => {
+      const platforms = style.applicablePlatforms ?? []
+      return !platforms.length || platforms.includes(platform)
+    })
+    .map((style) => ({ label: style.name, value: style.id }))
+}
+
+function platformStyleSummary(item: ContentStrategy) {
+  const bindings = item.platformStyles ?? []
+  if (!bindings.length) return '未设置平台默认风格'
+  return bindings
+    .map(
+      (binding) =>
+        `${platformLabels[binding.platform] ?? binding.platform}: ${
+          binding.styleName ?? binding.styleId
+        }`,
+    )
+    .join(' / ')
+}
 
 function openCreate() {
   Object.assign(form, {
@@ -54,7 +114,9 @@ function openCreate() {
     angles: '',
     tone: '',
     status: 'active',
+    platformStyles: [],
   })
+  resetPlatformStyleIds()
   mod.openCreate()
 }
 
@@ -69,7 +131,9 @@ function openEdit(item: ContentStrategy) {
     angles: item.angles ?? '',
     tone: item.tone ?? '',
     status: item.status,
+    platformStyles: item.platformStyles ?? [],
   })
+  resetPlatformStyleIds(item.platformStyles ?? [])
   mod.openEdit(item.id)
 }
 
@@ -83,7 +147,7 @@ async function submit() {
     return
   }
   try {
-    await mod.submit({ ...form })
+    await mod.submit({ ...form, platformStyles: selectedPlatformStyles() })
     message.success('已保存')
   } catch (e) {
     message.error((e as Error).message)
@@ -96,7 +160,23 @@ async function setCurrent(item: ContentStrategy) {
   mod.fetchList()
 }
 
-onMounted(() => mod.fetchList())
+async function loadStyles() {
+  try {
+    const result = await styleApi.list({
+      page: 1,
+      pageSize: 100,
+      status: 'active',
+    })
+    styleProfiles.value = result.data.items
+  } catch (e) {
+    message.error((e as Error).message)
+  }
+}
+
+onMounted(() => {
+  mod.fetchList()
+  loadStyles()
+})
 </script>
 
 <template>
@@ -133,45 +213,46 @@ onMounted(() => mod.fetchList())
     </div>
 
     <div class="page-scroll">
-    <n-spin :show="mod.loading">
-      <n-empty v-if="!mod.items.length && !mod.loading" description="暂无策略" />
-      <div v-else :class="['record-grid', mod.viewMode === 'list' ? 'is-list' : '']">
-        <article v-for="item in mod.items" :key="item.id" class="record-card">
-          <div class="card-title">
-            <span class="card-name">{{ item.name }}</span>
-            <status-badge :status="item.status" />
-            <n-tag v-if="item.isCurrent" type="success" size="small" round>当前</n-tag>
-          </div>
-          <div class="card-meta">
-            <span>行业：{{ item.industry }}</span>
-            <span>目标人群：{{ item.audience }}</span>
-            <span v-if="item.businessGoal">商业目标：{{ item.businessGoal }}</span>
-            <span v-if="item.tone">语气：{{ item.tone }}</span>
-          </div>
-          <div class="card-actions">
-            <n-button class="btn-outline" size="medium" @click="setCurrent(item)">设为当前</n-button>
-            <n-button class="btn-outline" size="medium" @click="openEdit(item)">编辑</n-button>
-            <n-button class="btn-outline" size="medium" @click="mod.toggleStatus(item)">
-              {{ item.status === 'active' ? '停用' : '启用' }}
-            </n-button>
-            <n-popconfirm @positive-click="mod.removeItem(item.id)">
-              <template #trigger>
-                <n-button class="btn-danger" size="medium">删除</n-button>
-              </template>
-              删除后不影响历史文章，确认删除？
-            </n-popconfirm>
-          </div>
-        </article>
-      </div>
-    </n-spin>
+      <n-spin :show="mod.loading">
+        <n-empty v-if="!mod.items.length && !mod.loading" description="暂无策略" />
+        <div v-else :class="['record-grid', mod.viewMode === 'list' ? 'is-list' : '']">
+          <article v-for="item in mod.items" :key="item.id" class="record-card">
+            <div class="card-title">
+              <span class="card-name">{{ item.name }}</span>
+              <status-badge :status="item.status" />
+              <n-tag v-if="item.isCurrent" type="success" size="small" round>当前</n-tag>
+            </div>
+            <div class="card-meta">
+              <span>行业：{{ item.industry }}</span>
+              <span>目标人群：{{ item.audience }}</span>
+              <span v-if="item.businessGoal">商业目标：{{ item.businessGoal }}</span>
+              <span v-if="item.tone">语气：{{ item.tone }}</span>
+              <span>平台风格：{{ platformStyleSummary(item) }}</span>
+            </div>
+            <div class="card-actions">
+              <n-button class="btn-outline" size="medium" @click="setCurrent(item)">设为当前</n-button>
+              <n-button class="btn-outline" size="medium" @click="openEdit(item)">编辑</n-button>
+              <n-button class="btn-outline" size="medium" @click="mod.toggleStatus(item)">
+                {{ item.status === 'active' ? '停用' : '启用' }}
+              </n-button>
+              <n-popconfirm @positive-click="mod.removeItem(item.id)">
+                <template #trigger>
+                  <n-button class="btn-danger" size="medium">删除</n-button>
+                </template>
+                删除后不影响历史文章，确认删除？
+              </n-popconfirm>
+            </div>
+          </article>
+        </div>
+      </n-spin>
 
-    <pagination-bar
-      :page="mod.query.page"
-      :page-size="mod.query.pageSize"
-      :total="mod.total"
-      @update:page="(p: number) => { mod.query.page = p; mod.fetchList() }"
-      @update:page-size="(s: number) => { mod.query.pageSize = s; mod.query.page = 1; mod.fetchList() }"
-    />
+      <pagination-bar
+        :page="mod.query.page"
+        :page-size="mod.query.pageSize"
+        :total="mod.total"
+        @update:page="(p: number) => { mod.query.page = p; mod.fetchList() }"
+        @update:page-size="(s: number) => { mod.query.pageSize = s; mod.query.page = 1; mod.fetchList() }"
+      />
     </div>
 
     <n-modal
@@ -182,10 +263,10 @@ onMounted(() => mod.fetchList())
     >
       <n-form label-placement="top">
         <n-form-item label="策略名称（必填）" required>
-          <n-input v-model:value="form.name" placeholder="例如：AI 办公实测博主" />
+          <n-input v-model:value="form.name" placeholder="例如：AI 开发者热点行动指南" />
         </n-form-item>
         <n-form-item label="所属行业（必填）" required>
-          <n-input v-model:value="form.industry" placeholder="例如：AI 工具、教育培训" />
+          <n-input v-model:value="form.industry" placeholder="例如：AI 编程、前端开发、Vibe Coding" />
         </n-form-item>
         <n-form-item label="策略说明">
           <n-input v-model:value="form.description" type="textarea" :rows="2" />
@@ -200,10 +281,31 @@ onMounted(() => mod.fetchList())
           <n-input v-model:value="form.painPoints" type="textarea" :rows="2" />
         </n-form-item>
         <n-form-item label="建议切入角度">
-          <n-input v-model:value="form.angles" placeholder="例如：趋势解读 / 痛点拆解 / 实操方法" />
+          <n-input v-model:value="form.angles" placeholder="例如：开发者影响 / 可执行实验 / 前端工作流" />
         </n-form-item>
         <n-form-item label="语气与风格">
-          <n-input v-model:value="form.tone" placeholder="例如：务实、带结论" />
+          <n-input v-model:value="form.tone" placeholder="例如：事实优先、像同事交流、结论明确" />
+        </n-form-item>
+        <n-form-item label="小红书默认风格">
+          <n-select
+            v-model:value="platformStyleIds.xiaohongshu"
+            clearable
+            :options="styleOptions(PublishingPlatform.Xiaohongshu)"
+          />
+        </n-form-item>
+        <n-form-item label="头条号默认风格">
+          <n-select
+            v-model:value="platformStyleIds.toutiao"
+            clearable
+            :options="styleOptions(PublishingPlatform.Toutiao)"
+          />
+        </n-form-item>
+        <n-form-item label="百家号默认风格">
+          <n-select
+            v-model:value="platformStyleIds.baijiahao"
+            clearable
+            :options="styleOptions(PublishingPlatform.Baijiahao)"
+          />
         </n-form-item>
         <n-form-item label="状态">
           <n-select
@@ -232,7 +334,7 @@ onMounted(() => mod.fetchList())
 .record-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .record-grid.is-list { grid-template-columns: 1fr; }
 
-.record-card { background: var(--vs-surface); border: 1px solid var(--vs-border-card); border-radius: var(--vs-radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; height: 240px; overflow: hidden; }
+.record-card { background: var(--vs-surface); border: 1px solid var(--vs-border-card); border-radius: var(--vs-radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; height: 250px; overflow: hidden; }
 .card-title { display: flex; align-items: center; gap: 8px; }
 .card-name { font-size: 16px; font-weight: 700; color: var(--vs-text); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .card-meta { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--vs-text-secondary); overflow: hidden; }
