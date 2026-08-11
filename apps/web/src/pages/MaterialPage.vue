@@ -22,7 +22,7 @@ import TagInput from '@/components/common/TagInput.vue'
 import RichTextEditor from '@/components/common/RichTextEditor.vue'
 import { materialApi, uploadApi } from '@/services/material.api'
 import { aiApi } from '@/services/ai.api'
-import { htmlToText } from '@/utils/richText'
+import { extractFirstImageUrl, htmlToText } from '@/utils/richText'
 import type { Material } from '@vibe-scribe/shared'
 
 const message = useMessage()
@@ -177,6 +177,12 @@ async function generateSummary() {
   }
 }
 
+/** 文章素材封面：取正文首图，无图返回 undefined（卡片用品牌渐变占位） */
+function coverFor(item: Material): string | undefined {
+  if (item.type !== 'article') return undefined
+  return extractFirstImageUrl(item.body)
+}
+
 /** 文章素材卡片预览：HTML 正文剥标签后截断成 2 行短摘要 */
 function previewText(body: string): string {
   const t = htmlToText(body)
@@ -251,24 +257,33 @@ onMounted(fetchList)
       <n-empty v-if="!items.length && !loading" description="暂无素材" />
       <div v-else :class="['material-grid', viewMode === 'list' ? 'is-list' : '']">
         <!-- 素材卡片 -->
-        <article
-          v-for="item in items"
-          :key="item.id"
-          :class="['record-card', item.type === 'article' ? 'is-article' : 'is-media-pack']"
-        >
-          <!-- 文章素材：文本卡片，不展示正文首图/缩略图 -->
-          <template v-if="item.type === 'article'">
-            <div class="article-material-main">
-              <div class="record-title">
-                <strong>{{ item.title }}</strong>
-              </div>
-              <p v-if="materialPreview(item)" class="article-preview">
-                {{ materialPreview(item) }}
-              </p>
+        <article v-for="item in items" :key="item.id" class="record-card">
+          <!-- 文章素材：封面块（正文首图 / 品牌渐变占位），标题叠封面上 -->
+          <div v-if="item.type === 'article'" class="cover-block">
+            <img
+              v-if="coverFor(item)"
+              :src="coverFor(item)"
+              :alt="item.title"
+              loading="lazy"
+              class="cover-img"
+            >
+            <div v-else class="cover-placeholder">
+              <span class="placeholder-badge">文章</span>
             </div>
-          </template>
+            <div class="cover-overlay">
+              <span class="cover-type-tag">文章素材</span>
+              <strong class="cover-title" :title="item.title">{{ item.title }}</strong>
+            </div>
+            <div v-if="materialPreview(item)" class="cover-summary">
+              <span class="summary-label">预览</span>
+              <p>{{ materialPreview(item) }}</p>
+            </div>
+          </div>
+          <div v-if="viewMode === 'list' && item.type === 'article'" class="record-title">
+            <strong>{{ item.title }}</strong>
+          </div>
 
-          <!-- 媒体包：标题 + 九宫格缩略图区 -->
+          <!-- 媒体包：标题 + 缩略图区 -->
           <template v-else>
             <div class="record-title">
               <strong>{{ item.title }}</strong>
@@ -514,41 +529,6 @@ onMounted(fetchList)
 }
 
 /* 文章素材封面块：16:10 主导，标题/类型浮在底部渐变上 */
-.article-material-main {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 168px;
-  padding: 12px;
-  border: 1px solid #E8E0D2;
-  border-radius: var(--vs-radius);
-  background:
-    linear-gradient(135deg, rgba(255, 252, 245, 0.96), rgba(247, 241, 229, 0.82)),
-    radial-gradient(circle at 88% 14%, rgba(99, 118, 99, 0.12), transparent 34%);
-}
-
-.article-material-main::before {
-  content: '文章素材';
-  align-self: flex-start;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--vs-primary-soft);
-  color: var(--vs-primary);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.article-preview {
-  margin: 0;
-  color: var(--vs-text-secondary);
-  font-size: 13px;
-  line-height: 1.7;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 .cover-block {
   position: relative;
   aspect-ratio: 16 / 10;
@@ -777,7 +757,7 @@ onMounted(fetchList)
   padding-top: 4px;
 }
 
-.material-grid.is-list .record-card.is-media-pack {
+.material-grid.is-list .record-card {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr) auto;
   grid-template-areas:
@@ -789,61 +769,32 @@ onMounted(fetchList)
   padding: 12px;
 }
 
-.material-grid.is-list .record-card.is-article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "title toolbar"
-    "meta toolbar";
-  align-items: center;
-  gap: 10px 16px;
-  min-height: 126px;
-  padding: 14px;
-}
-
-.material-grid.is-list .is-article .article-material-main {
-  grid-area: title;
-  align-self: end;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.material-grid.is-list .is-article .article-material-main::before {
-  margin-bottom: 2px;
-}
-
-.material-grid.is-list .is-article .article-preview {
-  -webkit-line-clamp: 2;
-}
-
-.material-grid.is-list .is-media-pack .cover-block,
-.material-grid.is-list .is-media-pack .preview-block {
+.material-grid.is-list .cover-block,
+.material-grid.is-list .preview-block {
   grid-area: cover;
   width: 220px;
   height: 126px;
   aspect-ratio: auto;
 }
 
-.material-grid.is-list .is-media-pack .media-thumbs {
+.material-grid.is-list .media-thumbs {
   height: 100%;
   aspect-ratio: auto;
   gap: 4px;
   padding: 6px;
 }
 
-.material-grid.is-list .is-media-pack .preview-media.is-empty {
+.material-grid.is-list .preview-media.is-empty {
   min-height: 0;
 }
 
-.material-grid.is-list .is-media-pack .record-title {
+.material-grid.is-list .record-title {
   grid-area: title;
   min-width: 0;
   align-self: end;
 }
 
-.material-grid.is-list .is-media-pack .record-title strong {
+.material-grid.is-list .record-title strong {
   -webkit-line-clamp: 2;
   line-height: 1.35;
 }
