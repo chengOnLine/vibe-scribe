@@ -196,6 +196,15 @@ function materialPreview(item: Material): string {
   return ''
 }
 
+function visibleMediaFiles(item: Material) {
+  const files = item.mediaFiles ?? []
+  return files.length > 9 ? files.slice(0, 8) : files.slice(0, 9)
+}
+
+function hiddenMediaCount(item: Material) {
+  return Math.max((item.mediaFiles?.length ?? 0) - 8, 0)
+}
+
 onMounted(fetchList)
 </script>
 
@@ -281,17 +290,20 @@ onMounted(fetchList)
             </div>
             <div v-if="(item.mediaFiles?.length ?? 0) > 0" class="preview-block preview-media">
               <div class="media-thumbs">
-                <div v-for="f in (item.mediaFiles ?? []).slice(0, 4)" :key="f.id" class="media-thumb">
+                <div v-for="f in visibleMediaFiles(item)" :key="f.id" class="media-thumb">
                   <n-image :src="f.url" width="100%" height="100%" object-fit="cover" preview-disabled />
                 </div>
-                <div v-if="(item.mediaFiles?.length ?? 0) > 4" class="media-thumb more">
-                  +{{ (item.mediaFiles?.length ?? 0) - 4 }}
+                <div v-if="(item.mediaFiles?.length ?? 0) > 9" class="media-thumb more">
+                  +{{ hiddenMediaCount(item) }}
                 </div>
               </div>
               <div v-if="materialPreview(item)" class="cover-summary">
                 <span class="summary-label">预览</span>
                 <p>{{ materialPreview(item) }}</p>
               </div>
+            </div>
+            <div v-else class="preview-block preview-media is-empty">
+              <span>暂无媒体</span>
             </div>
           </template>
 
@@ -655,9 +667,10 @@ onMounted(fetchList)
 
 .media-thumbs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  padding: 9px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 8px;
+  aspect-ratio: 1;
 }
 
 .media-thumb {
@@ -668,13 +681,31 @@ onMounted(fetchList)
   background: radial-gradient(circle at 70% 25%, rgba(99, 118, 99, 0.16) 0%, rgba(99, 118, 99, 0) 42%), #F6F1E7;
 }
 
+.media-thumb:first-child:last-child {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+
 .media-thumb.more {
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--vs-bg);
   color: var(--vs-text-secondary);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.preview-media.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 168px;
+  color: var(--vs-text-secondary);
+  background:
+    radial-gradient(circle at 65% 24%, rgba(99, 118, 99, 0.14), transparent 42%),
+    #FBF8F0;
+  font-size: 13px;
 }
 
 /* 文章正文短摘要 */
@@ -744,6 +775,17 @@ onMounted(fetchList)
   width: 220px;
   height: 126px;
   aspect-ratio: auto;
+}
+
+.material-grid.is-list .media-thumbs {
+  height: 100%;
+  aspect-ratio: auto;
+  gap: 4px;
+  padding: 6px;
+}
+
+.material-grid.is-list .preview-media.is-empty {
+  min-height: 0;
 }
 
 .material-grid.is-list .record-title {
