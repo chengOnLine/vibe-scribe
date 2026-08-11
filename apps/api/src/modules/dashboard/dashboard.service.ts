@@ -7,11 +7,13 @@ import {
   MaterialSourceType,
   MaterialType,
   OpportunityVerificationStatus,
+  OperationActorType,
   PublishingPlatform,
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
 import { HotspotsService } from '../hotspots/hotspots.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { RefreshRecommendationsDto } from './dto/refresh-recommendations.dto'
 
 const OPP_PREFIX = 'opp-'
@@ -43,6 +45,7 @@ export class DashboardService {
     private readonly prisma: PrismaService,
     private readonly ai: AIService,
     private readonly hotspots: HotspotsService,
+    private readonly operationLogs: OperationLogsService,
   ) {}
 
   async summary() {
@@ -104,7 +107,17 @@ export class DashboardService {
       }
     }
 
-    if (!hotspots.length) return { items: [] }
+    if (!hotspots.length) {
+      await this.operationLogs.record({
+        actorType: OperationActorType.User,
+        module: 'dashboard',
+        action: 'refresh_recommendations',
+        targetType: 'recommendation',
+        metadata: { generatedCount: 0 },
+        summary: '刷新推荐：无可用热点',
+      })
+      return { items: [] }
+    }
 
     const recommendation = await this.ai.recommendStructuredOpportunities({
       strategy: strategy
@@ -153,15 +166,42 @@ export class DashboardService {
         }),
       )
     }
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'dashboard',
+      action: 'refresh_recommendations',
+      targetType: 'recommendation',
+      metadata: {
+        generatedCount: created.length,
+        degradedCount: recommendation.degraded ? created.length : 0,
+        ...(created.length ? { batchId } : {}),
+      },
+      summary: `刷新推荐：生成 ${created.length} 条`,
+    })
     return { items: created.map((item) => this.mapOpportunity(item)) }
   }
 
   async startWriting(recommendationId: string) {
-    if (!recommendationId.startsWith(OPP_PREFIX)) {
-      return this.startWritingFromOpportunity(recommendationId)
-    }
+    const result = recommendationId.startsWith(OPP_PREFIX)
+      ? await this.startWritingFromLegacyHotspot(recommendationId)
+      : await this.startWritingFromOpportunity(recommendationId)
 
-    return this.startWritingFromLegacyHotspot(recommendationId)
+    if (result.articleId) {
+      await this.operationLogs.record({
+        actorType: OperationActorType.User,
+        module: 'dashboard',
+        action: 'start_writing_from_recommendation',
+        targetType: 'recommendation',
+        targetId: recommendationId,
+        metadata: {
+          articleId: result.articleId,
+          materialIds: result.materialIds,
+          reused: 'reused' in result ? result.reused : false,
+        },
+        summary: '从推荐开始创作',
+      })
+    }
+    return result
   }
 
   private async startWritingFromOpportunity(opportunityId: string) {

@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing'
 import { AIService } from '../ai/ai.service'
 import { HotspotsService } from '../hotspots/hotspots.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { DashboardService } from './dashboard.service'
 
@@ -137,6 +138,7 @@ describe('DashboardService', () => {
   let prisma: ReturnType<typeof createMockPrisma>
   let ai: { recommendStructuredOpportunities: jest.Mock }
   let hotspotsService: { collect: jest.Mock }
+  let operationLogs: { record: jest.Mock }
 
   beforeEach(async () => {
     const mock = createMockPrisma()
@@ -159,6 +161,7 @@ describe('DashboardService', () => {
       }),
     }
     hotspotsService = { collect: jest.fn().mockResolvedValue({ collectedCount: 0 }) }
+    operationLogs = { record: jest.fn() }
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -166,6 +169,7 @@ describe('DashboardService', () => {
         { provide: PrismaService, useValue: mock },
         { provide: AIService, useValue: ai },
         { provide: HotspotsService, useValue: hotspotsService },
+        { provide: OperationLogsService, useValue: operationLogs },
       ],
     }).compile()
 
@@ -243,6 +247,15 @@ describe('DashboardService', () => {
         expect.objectContaining({ id: 'h2', role: 'context' }),
       ],
     })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'dashboard',
+        action: 'refresh_recommendations',
+        targetType: 'recommendation',
+        metadata: expect.objectContaining({ generatedCount: 1, degradedCount: 0 }),
+        summary: '刷新推荐：生成 1 条',
+      }),
+    )
   })
 
   it('refreshRecommendations filters unrelated high-heat hotspots before asking AI', async () => {
@@ -342,6 +355,24 @@ describe('DashboardService', () => {
     ])
   })
 
+  it('refreshRecommendations 无可用热点时记录 0 条刷新日志', async () => {
+    prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
+    prisma.hotspot.findMany.mockResolvedValue([])
+
+    const result = await service.refreshRecommendations({ limit: 3 })
+
+    expect(result.items).toEqual([])
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'dashboard',
+        action: 'refresh_recommendations',
+        targetType: 'recommendation',
+        metadata: expect.objectContaining({ generatedCount: 0 }),
+        summary: '刷新推荐：无可用热点',
+      }),
+    )
+  })
+
   it('startWriting converts a legacy recommendation into material and article', async () => {
     prisma.hotspot.findUnique.mockResolvedValue(hotspots[0])
     prisma.material.findFirst.mockResolvedValue(null)
@@ -355,6 +386,16 @@ describe('DashboardService', () => {
     expect(prisma.article.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ sourceMode: 'strategy_hotspot' }),
     })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'dashboard',
+        action: 'start_writing_from_recommendation',
+        targetType: 'recommendation',
+        targetId: 'opp-h1',
+        metadata: expect.objectContaining({ articleId: 'new-article', materialIds: ['new-mat'] }),
+        summary: '从推荐开始创作',
+      }),
+    )
   })
 
   it('startWriting creates a master article and three variants from a persisted opportunity idempotently', async () => {

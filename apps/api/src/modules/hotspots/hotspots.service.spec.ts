@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common'
 import { HotspotsService } from './hotspots.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { MaterialSourceType, MaterialType } from '@vibe-scribe/shared'
 
 const hotspotRecord = {
@@ -50,10 +51,12 @@ describe('HotspotsService', () => {
   let service: HotspotsService
   let prisma: ReturnType<typeof createMockPrisma>
   const aiMock = { enrichHotspot: jest.fn() }
+  const operationLogsMock = { record: jest.fn() }
 
   beforeEach(async () => {
     aiMock.enrichHotspot.mockReset()
     aiMock.enrichHotspot.mockResolvedValue({ summary: 'AI 摘要', keywords: ['AI'] })
+    operationLogsMock.record.mockReset()
     const mock = createMockPrisma()
     mock.$transaction.mockImplementation((fn) => fn(mock))
     const module: TestingModule = await Test.createTestingModule({
@@ -61,6 +64,7 @@ describe('HotspotsService', () => {
         HotspotsService,
         { provide: PrismaService, useValue: mock },
         { provide: AIService, useValue: aiMock },
+        { provide: OperationLogsService, useValue: operationLogsMock },
       ],
     }).compile()
 
@@ -131,6 +135,15 @@ describe('HotspotsService', () => {
         title: 'AI 写作实测',
       }),
     })
+    expect(operationLogsMock.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'hotspots',
+        action: 'convert_hotspot_to_material',
+        targetType: 'hotspot',
+        metadata: expect.objectContaining({ materialIds: ['new-mat'], affectedCount: 1 }),
+        summary: '热点转素材：1 条',
+      }),
+    )
   })
 
   describe('collect 真实采集', () => {
@@ -171,6 +184,15 @@ describe('HotspotsService', () => {
       const result = await service.collect({})
       expect(result.collectedCount).toBe(0)
       expect(result.message).toContain('没有启用的信源')
+      expect(operationLogsMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          module: 'hotspots',
+          action: 'collect_hotspots',
+          targetType: 'hotspot',
+          metadata: expect.objectContaining({ collectedCount: 0, skippedCount: 0 }),
+          summary: '采集热点：新增 0 条，跳过 0 条重复',
+        }),
+      )
     })
 
     it('采集 36kr 信源并按 sourceUrl 去重入库，新条目触发 AI 富化', async () => {
@@ -198,6 +220,14 @@ describe('HotspotsService', () => {
       })
       // 新入库条目交给 AI 富化补摘要/关键词
       expect(aiMock.enrichHotspot).toHaveBeenCalledWith('new-hotspot')
+      expect(operationLogsMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          module: 'hotspots',
+          action: 'collect_hotspots',
+          metadata: expect.objectContaining({ collectedCount: 1, skippedCount: 1 }),
+          summary: '采集热点：新增 1 条，跳过 1 条重复',
+        }),
+      )
     })
 
     it('已存在热点正文为空时补全为结构化 HTML（掘金旧热点升级），不计新增', async () => {
@@ -426,6 +456,16 @@ describe('HotspotsService', () => {
       const view = await service.enrichHotspot('hotspot-1')
       expect(aiMock.enrichHotspot).toHaveBeenCalledWith('hotspot-1')
       expect(view).toMatchObject({ id: 'hotspot-1', title: 'AI 写作实测' })
+      expect(operationLogsMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          module: 'hotspots',
+          action: 'enrich_hotspot',
+          targetType: 'hotspot',
+          targetId: 'hotspot-1',
+          targetTitle: 'AI 写作实测',
+          summary: '补全热点：AI 写作实测',
+        }),
+      )
     })
   })
 
@@ -440,6 +480,15 @@ describe('HotspotsService', () => {
     expect(prisma.article.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ status: 'idea', sourceMode: 'radar_selected' }),
     })
+    expect(operationLogsMock.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'hotspots',
+        action: 'cite_material',
+        targetType: 'material',
+        metadata: expect.objectContaining({ articleId: 'new-article', materialIds: ['new-mat'] }),
+        summary: '热点引用到工作台：1 条',
+      }),
+    )
   })
 
   describe('cleanupContentless 无正文清理', () => {
@@ -460,6 +509,15 @@ describe('HotspotsService', () => {
         { content: '' },
         { content: { not: { contains: '<' } } },
       ])
+      expect(operationLogsMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          module: 'hotspots',
+          action: 'cleanup_hotspots',
+          targetType: 'hotspot',
+          metadata: expect.objectContaining({ deletedCount: 1, skippedReferenced: 1 }),
+          summary: '清理无正文热点：删除 1 条，保留被引用 1 条',
+        }),
+      )
     })
 
     it('无无正文记录时直接返回 0', async () => {
@@ -467,6 +525,14 @@ describe('HotspotsService', () => {
       const result = await service.cleanupContentless()
       expect(result).toEqual({ deletedCount: 0, skippedReferenced: 0 })
       expect(prisma.hotspot.deleteMany).not.toHaveBeenCalled()
+      expect(operationLogsMock.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          module: 'hotspots',
+          action: 'cleanup_hotspots',
+          metadata: expect.objectContaining({ deletedCount: 0, skippedReferenced: 0 }),
+          summary: '清理无正文热点：删除 0 条，保留被引用 0 条',
+        }),
+      )
     })
   })
 })

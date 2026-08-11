@@ -1,7 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { CommonConfigStatus, MaterialSourceType, MaterialStatus, MaterialType } from '@vibe-scribe/shared'
+import {
+  CommonConfigStatus,
+  MaterialSourceType,
+  MaterialStatus,
+  MaterialType,
+  OperationActorType,
+} from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { COLLECTORS } from './collectors'
 import type { PageResult } from '../../common/response'
 import type { HotspotQueryDto } from './dto/hotspot-query.dto'
@@ -18,6 +25,7 @@ export class HotspotsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AIService,
+    private readonly operationLogs: OperationLogsService,
   ) {}
 
   async findPage(query: HotspotQueryDto): Promise<PageResult<unknown>> {
@@ -86,7 +94,18 @@ export class HotspotsService {
   /** AI 补全单个热点（摘要/关键词），返回最新视图 */
   async enrichHotspot(id: string) {
     await this.ai.enrichHotspot(id)
-    return this.findOne(id)
+    const view = await this.findOne(id)
+    const title = (view as { title?: string }).title ?? id
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'hotspots',
+      action: 'enrich_hotspot',
+      targetType: 'hotspot',
+      targetId: id,
+      targetTitle: title,
+      summary: `补全热点：${title}`,
+    })
+    return view
   }
 
   /**
@@ -103,6 +122,14 @@ export class HotspotsService {
       },
     })
     if (!sources.length) {
+      await this.operationLogs.record({
+        actorType: OperationActorType.User,
+        module: 'hotspots',
+        action: 'collect_hotspots',
+        targetType: 'hotspot',
+        metadata: { collectedCount: 0, skippedCount: 0 },
+        summary: '采集热点：新增 0 条，跳过 0 条重复',
+      })
       return { collectedCount: 0, skippedCount: 0, message: '没有启用的信源' }
     }
 
@@ -174,6 +201,14 @@ export class HotspotsService {
     }
     // AI 富化缺失摘要/关键词的热点（并发 3，失败静默降级，不阻断采集）；定时刷新模式跳过
     if (!skipEnrich) await this.enrichInBatches(createdIds)
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'hotspots',
+      action: 'collect_hotspots',
+      targetType: 'hotspot',
+      metadata: { collectedCount, skippedCount },
+      summary: `采集热点：新增 ${collectedCount} 条，跳过 ${skippedCount} 条重复`,
+    })
     return { collectedCount, skippedCount }
   }
 
@@ -193,7 +228,17 @@ export class HotspotsService {
       select: { id: true },
     })
     const ids = contentless.map((h) => h.id)
-    if (!ids.length) return { deletedCount: 0, skippedReferenced: 0 }
+    if (!ids.length) {
+      await this.operationLogs.record({
+        actorType: OperationActorType.User,
+        module: 'hotspots',
+        action: 'cleanup_hotspots',
+        targetType: 'hotspot',
+        metadata: { deletedCount: 0, skippedReferenced: 0 },
+        summary: '清理无正文热点：删除 0 条，保留被引用 0 条',
+      })
+      return { deletedCount: 0, skippedReferenced: 0 }
+    }
 
     const refs = await this.prisma.material.findMany({
       where: { hotspotId: { in: ids } },
@@ -204,7 +249,17 @@ export class HotspotsService {
     const { count } = await this.prisma.hotspot.deleteMany({
       where: { id: { in: deletable } },
     })
-    return { deletedCount: count, skippedReferenced: ids.length - deletable.length }
+    const deletedCount = count
+    const skippedReferenced = ids.length - deletable.length
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'hotspots',
+      action: 'cleanup_hotspots',
+      targetType: 'hotspot',
+      metadata: { deletedCount, skippedReferenced },
+      summary: `清理无正文热点：删除 ${deletedCount} 条，保留被引用 ${skippedReferenced} 条`,
+    })
+    return { deletedCount, skippedReferenced }
   }
 
   /** 并发富化热点：enrichHotspot 内部对已完整的热点早退，不重复写库 */
@@ -261,6 +316,14 @@ export class HotspotsService {
       })
       materialIds.push(created.id)
     }
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'hotspots',
+      action: 'convert_hotspot_to_material',
+      targetType: 'hotspot',
+      metadata: { materialIds, affectedCount: materialIds.length },
+      summary: `热点转素材：${materialIds.length} 条`,
+    })
     return { materialIds }
   }
 
@@ -274,7 +337,7 @@ export class HotspotsService {
         })
       : null
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       let articleId = dto.articleId
       if (!articleId) {
         const article = await tx.article.create({
@@ -301,6 +364,15 @@ export class HotspotsService {
       }
       return { articleId, materialIds }
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'hotspots',
+      action: 'cite_material',
+      targetType: 'material',
+      metadata: { articleId: result.articleId, materialIds: result.materialIds },
+      summary: `热点引用到工作台：${result.materialIds.length} 条`,
+    })
+    return result
   }
 
   /** 采集热点无关键词时的兜底：取标题首个语义段 */
