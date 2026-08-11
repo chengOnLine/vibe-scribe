@@ -3,7 +3,6 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import {
-  NAlert,
   NButton,
   NEmpty,
   NSpin,
@@ -13,7 +12,7 @@ import {
 import MainLayout from '@/layouts/MainLayout.vue'
 import ModuleHeader from '@/components/common/ModuleHeader.vue'
 import { dashboardApi, type DashboardData } from '@/services/dashboard.api'
-import { opportunitySourceSummary } from '@/utils/opportunity'
+import { opportunitySourceSummary, opportunityStatusHint } from '@/utils/opportunity'
 import type { Opportunity } from '@vibe-scribe/shared'
 
 const router = useRouter()
@@ -125,24 +124,21 @@ onMounted(fetchDashboard)
               />
               <div v-else class="rec-list">
                 <article v-for="rec in data.recommendations" :key="rec.id" class="rec-item">
-                  <n-alert v-if="rec.degraded" type="warning" class="rec-warning">
-                    AI 服务或信源不足，已降级推荐，请人工核验后再发布。
-                  </n-alert>
-                  <n-alert
-                    v-for="warning in rec.warnings"
-                    :key="warning"
-                    type="warning"
-                    class="rec-warning"
-                  >
-                    {{ warning }}
-                  </n-alert>
-
                   <div class="rec-head">
                     <span class="rec-title">{{ rec.title }}</span>
                     <div class="rec-badges">
                       <n-tag size="small" type="primary">推荐分 {{ rec.score }}</n-tag>
-                      <n-tag size="small" :type="rec.degraded ? 'warning' : 'success'">
+                      <n-tag size="small" :type="rec.degraded ? 'default' : 'success'">
                         {{ opportunitySourceSummary(rec).label }}
+                      </n-tag>
+                      <n-tag
+                        v-if="opportunityStatusHint(rec)"
+                        size="small"
+                        type="warning"
+                        class="soft-status-tag"
+                        :title="opportunityStatusHint(rec)?.detail"
+                      >
+                        {{ opportunityStatusHint(rec)?.label }}
                       </n-tag>
                     </div>
                   </div>
@@ -223,9 +219,6 @@ onMounted(fetchDashboard)
   padding: 14px;
   background: var(--vs-surface);
 }
-.rec-warning {
-  margin-bottom: 10px;
-}
 .rec-head {
   display: flex;
   align-items: flex-start;
@@ -242,6 +235,12 @@ onMounted(fetchDashboard)
   gap: 6px;
   flex-wrap: wrap;
   justify-content: flex-end;
+}
+.soft-status-tag {
+  --n-color: #fff8ed;
+  --n-border: 1px solid #ead7b8;
+  --n-text-color: #8a6527;
+  font-weight: 500;
 }
 .rec-angle {
   font-size: 13px;
