@@ -50,10 +50,11 @@ function createMockPrisma() {
   const mock = {
     contentStrategy: { findFirst: jest.fn() },
     hotspot: { count: jest.fn(), findMany: jest.fn(), findUnique: jest.fn() },
-    creationOpportunity: { create: jest.fn(), findMany: jest.fn() },
+    creationOpportunity: { create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn() },
     material: { count: jest.fn(), findFirst: jest.fn(), create: jest.fn() },
-    article: { count: jest.fn(), create: jest.fn() },
+    article: { count: jest.fn(), create: jest.fn(), findUnique: jest.fn() },
     articleMaterial: { upsert: jest.fn() },
+    articleVariant: { createMany: jest.fn() },
     $transaction: jest.fn(),
   }
   mock.$transaction.mockImplementation((fn) => fn(mock))
@@ -122,7 +123,7 @@ describe('DashboardService', () => {
     prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
     prisma.hotspot.findMany.mockResolvedValue(hotspots)
     prisma.creationOpportunity.create.mockResolvedValue({
-      id: 'opp-1',
+      id: '18531e1f-59fc-42d1-82ff-387ae7643ff0',
       batchId: 'batch-1',
       title: 'AI 编程热点怎么影响前端新手',
       angle: '从一个小实验判断是否值得跟进',
@@ -163,7 +164,7 @@ describe('DashboardService', () => {
       include: expect.any(Object),
     })
     expect(items[0]).toMatchObject({
-      id: 'opp-1',
+      id: '18531e1f-59fc-42d1-82ff-387ae7643ff0',
       verificationStatus: 'verified',
       hotspotCount: 2,
       hotspots: [
@@ -185,6 +186,69 @@ describe('DashboardService', () => {
     expect(result).toEqual({ articleId: 'new-article', materialIds: ['new-mat'] })
     expect(prisma.article.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ sourceMode: 'strategy_hotspot' }),
+    })
+  })
+
+  it('startWriting creates a master article and three variants from a persisted opportunity idempotently', async () => {
+    prisma.creationOpportunity.findMany.mockResolvedValue([])
+    prisma.creationOpportunity.findUnique = jest.fn().mockResolvedValue({
+      id: '18531e1f-59fc-42d1-82ff-387ae7643ff0',
+      title: 'AI 编程热点怎么影响前端新手',
+      angle: '从一个小实验判断是否值得跟进',
+      reason: '两个热点都指向 AI 编程工作流变化',
+      strategyId: currentStrategy.id,
+      strategy: {
+        ...currentStrategy,
+        platformStyles: [
+          { platform: 'xiaohongshu', styleId: 'style-xhs' },
+          { platform: 'toutiao', styleId: 'style-tt' },
+          { platform: 'baijiahao', styleId: 'style-bjh' },
+        ],
+      },
+      hotspots: [
+        { hotspotId: 'h1', hotspot: hotspots[0] },
+        { hotspotId: 'h2', hotspot: hotspots[1] },
+      ],
+    })
+    prisma.article.findUnique.mockResolvedValueOnce(null)
+    prisma.material.findFirst.mockResolvedValue(null)
+    prisma.material.create
+      .mockResolvedValueOnce({ id: 'mat-1' })
+      .mockResolvedValueOnce({ id: 'mat-2' })
+    prisma.article.create.mockResolvedValue({ id: 'article-1' })
+    prisma.articleMaterial.upsert.mockResolvedValue({})
+    prisma.articleVariant.createMany.mockResolvedValue({ count: 3 })
+
+    const result = await service.startWriting('18531e1f-59fc-42d1-82ff-387ae7643ff0')
+
+    expect(prisma.article.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        opportunityId: '18531e1f-59fc-42d1-82ff-387ae7643ff0',
+        strategyId: currentStrategy.id,
+        angle: '从一个小实验判断是否值得跟进',
+        sourceMode: 'strategy_hotspot',
+      }),
+    })
+    expect(prisma.articleVariant.createMany).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        expect.objectContaining({ platform: 'xiaohongshu', styleId: 'style-xhs' }),
+        expect.objectContaining({ platform: 'toutiao', styleId: 'style-tt' }),
+        expect.objectContaining({ platform: 'baijiahao', styleId: 'style-bjh' }),
+      ]),
+    })
+    expect(result).toEqual({
+      articleId: 'article-1',
+      materialIds: ['mat-1', 'mat-2'],
+      variantPlatforms: ['xiaohongshu', 'toutiao', 'baijiahao'],
+      reused: false,
+    })
+
+    prisma.article.findUnique.mockResolvedValueOnce({ id: 'article-1' })
+    await expect(
+      service.startWriting('18531e1f-59fc-42d1-82ff-387ae7643ff0'),
+    ).resolves.toMatchObject({
+      articleId: 'article-1',
+      reused: true,
     })
   })
 })

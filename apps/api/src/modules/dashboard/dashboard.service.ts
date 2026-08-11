@@ -7,6 +7,7 @@ import {
   MaterialSourceType,
   MaterialType,
   OpportunityVerificationStatus,
+  PublishingPlatform,
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
@@ -134,6 +135,118 @@ export class DashboardService {
   }
 
   async startWriting(recommendationId: string) {
+    if (!recommendationId.startsWith(OPP_PREFIX)) {
+      return this.startWritingFromOpportunity(recommendationId)
+    }
+
+    return this.startWritingFromLegacyHotspot(recommendationId)
+  }
+
+  private async startWritingFromOpportunity(opportunityId: string) {
+    const existingArticle = await this.prisma.article.findUnique({
+      where: { opportunityId },
+    })
+    if (existingArticle) {
+      return {
+        articleId: existingArticle.id,
+        materialIds: [],
+        variantPlatforms: Object.values(PublishingPlatform),
+        reused: true,
+      }
+    }
+
+    const opportunity = await this.prisma.creationOpportunity.findUnique({
+      where: { id: opportunityId },
+      include: {
+        strategy: { include: { platformStyles: true } },
+        hotspots: { include: { hotspot: true } },
+      },
+    })
+    if (!opportunity) return { articleId: null, materialIds: [] }
+
+    const materialIds: string[] = []
+    for (const evidence of opportunity.hotspots) {
+      const hotspot = evidence.hotspot
+      const existing = await this.prisma.material.findFirst({
+        where: { hotspotId: hotspot.id, status: { not: MaterialStatus.Archived } },
+      })
+      const material = existing
+        ? existing
+        : await this.prisma.material.create({
+            data: {
+              type: MaterialType.Article,
+              title: hotspot.title,
+              keyword: hotspot.keyword,
+              keywords: (hotspot.keywords as string[] | null) ?? [hotspot.keyword],
+              body: hotspot.content,
+              aiSummary: hotspot.summary,
+              sourceType: MaterialSourceType.HotspotRadar,
+              hotspotId: hotspot.id,
+              sourceId: hotspot.sourceId,
+              sourceText: hotspot.sourceText,
+              originalUrl: hotspot.sourceUrl,
+              collectedAt: hotspot.collectedAt,
+              status: MaterialStatus.Active,
+            },
+          })
+      materialIds.push(material.id)
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const article = await tx.article.create({
+        data: {
+          opportunityId: opportunity.id,
+          title: opportunity.title,
+          topic: opportunity.title,
+          angle: opportunity.angle,
+          summary: opportunity.reason,
+          status: ArticleStatus.Idea,
+          sourceMode: ArticleSourceMode.StrategyHotspot,
+          strategyId: opportunity.strategyId,
+        },
+      })
+      for (const materialId of materialIds) {
+        await tx.articleMaterial.upsert({
+          where: {
+            articleId_materialId_usageType: {
+              articleId: article.id,
+              materialId,
+              usageType: 'reference',
+            },
+          },
+          update: {},
+          create: {
+            articleId: article.id,
+            materialId,
+            usageType: 'reference',
+            addedBy: 'ai',
+          },
+        })
+      }
+      const styleByPlatform = new Map(
+        opportunity.strategy?.platformStyles.map((item) => [
+          item.platform,
+          item.styleId,
+        ]) ?? [],
+      )
+      await tx.articleVariant.createMany({
+        data: Object.values(PublishingPlatform).map((platform) => ({
+          articleId: article.id,
+          platform,
+          styleId: styleByPlatform.get(platform) ?? null,
+          generationStatus: 'pending',
+        })),
+      })
+      return {
+        articleId: article.id,
+        materialIds,
+        variantPlatforms: Object.values(PublishingPlatform),
+        reused: false,
+      }
+    })
+  }
+
+  private async startWritingFromLegacyHotspot(recommendationId: string) {
     if (!recommendationId.startsWith(OPP_PREFIX)) {
       return { articleId: null, materialIds: [] }
     }
