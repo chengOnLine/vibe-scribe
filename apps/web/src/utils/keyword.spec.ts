@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { mergeKeywords, splitKeywords } from './keyword'
+import {
+  formatKeywordText,
+  mergeKeywords,
+  parseKeywordText,
+  splitKeywords,
+} from './keyword'
 
 describe('keyword 关键词 chip 解析', () => {
   it('按中英文逗号与空格切分并去空', () => {
@@ -18,5 +23,16 @@ describe('keyword 关键词 chip 解析', () => {
     const existing = ['t1', 't2']
     const result = mergeKeywords(existing, 'a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v', 5)
     expect(result).toEqual(['t1', 't2', 'a', 'b', 'c'])
+  })
+  it('parseKeywordText parses comma and newline separated keywords with dedupe', () => {
+    expect(parseKeywordText('AI, Codex\nAI，Cursor')).toEqual([
+      'AI',
+      'Codex',
+      'Cursor',
+    ])
+  })
+
+  it('formatKeywordText writes one keyword per line', () => {
+    expect(formatKeywordText(['AI', 'Codex'])).toBe('AI\nCodex')
   })
 })

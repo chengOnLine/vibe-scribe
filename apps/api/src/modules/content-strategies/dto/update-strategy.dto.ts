@@ -44,6 +44,20 @@ export class UpdateStrategyDto {
   @IsString()
   tone?: string
 
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @IsString({ each: true })
+  includeKeywords?: string[]
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @IsString({ each: true })
+  excludeKeywords?: string[]
+
+  @IsOptional()
+  @IsIn(['loose', 'standard', 'strict'])
+  relevanceMode?: 'loose' | 'standard' | 'strict'
+
   @IsOptional()
   @IsIn([CommonConfigStatus.Active, CommonConfigStatus.Disabled])
   status?: CommonConfigStatus

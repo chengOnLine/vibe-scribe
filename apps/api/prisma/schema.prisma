@@ -295,6 +295,9 @@ model ContentStrategy {
   painPoints   String?            @map("pain_points") @db.Text
   angles       String?            @db.Text
   tone         String?            @db.Text
+  includeKeywords Json?           @map("include_keywords")
+  excludeKeywords Json?           @map("exclude_keywords")
+  relevanceMode String            @default("standard") @map("relevance_mode") @db.VarChar(16)
   status       CommonConfigStatus @default(active)
   isCurrent    Boolean            @default(false) @map("is_current")
   createdAt    DateTime           @default(now()) @map("created_at")

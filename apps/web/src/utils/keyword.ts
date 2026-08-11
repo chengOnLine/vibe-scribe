@@ -1,16 +1,15 @@
 /**
- * 关键词 chip 解析工具：
- * - 按 Enter / 中英文逗号切分
- * - 去重、空串丢弃、长度上限
+ * Keyword parsing helpers.
+ * Supports English comma, Chinese comma, and newlines.
  */
 export function splitKeywords(input: string): string[] {
   return input
-    .split(/[,，]/)
-    .map((s) => s.trim())
+    .split(/[,\uff0c\n\r]/)
+    .map((item) => item.trim())
     .filter(Boolean)
 }
 
-/** 将新输入合并进已有标签：去重 + 上限 */
+/** Merge new text input into existing tags with dedupe and max count. */
 export function mergeKeywords(
   existing: string[],
   input: string,
@@ -21,4 +20,12 @@ export function mergeKeywords(
     if (!next.includes(part) && next.length < max) next.push(part)
   }
   return next
+}
+
+export function parseKeywordText(input: string): string[] {
+  return [...new Set(splitKeywords(input))]
+}
+
+export function formatKeywordText(keywords: string[] | null | undefined): string {
+  return (keywords ?? []).join('\n')
 }

@@ -30,28 +30,7 @@ const STRATEGY_STOP_WORDS = new Set([
   '工作',
 ])
 
-const DEVELOPER_STRATEGY_MARKERS = [
-  'ai',
-  'aigc',
-  'gpt',
-  'claude',
-  'codex',
-  'cursor',
-  'agent',
-  'vibe',
-  'coding',
-  '开发',
-  '开发者',
-  '前端',
-  '编程',
-  '代码',
-  '模型',
-  '工具',
-  '工作流',
-  '小程序',
-  '技术',
-  '程序员',
-]
+const RELEVANCE_MODES = new Set(['loose', 'standard', 'strict'])
 
 const opportunityInclude = {
   strategy: true,
@@ -362,12 +341,13 @@ export class DashboardService {
 
   private filterRelevantHotspots(hotspots: any[], strategy: any | null) {
     if (!strategy) return hotspots
+    const config = this.getStrategyRelevanceConfig(strategy)
     return hotspots
       .map((hotspot) => ({
         hotspot,
-        relevanceScore: this.scoreHotspotRelevance(hotspot, strategy),
+        relevanceScore: this.scoreHotspotRelevance(hotspot, strategy, config),
       }))
-      .filter((item) => item.relevanceScore > 0)
+      .filter((item) => this.passesRelevanceMode(item.relevanceScore, config.mode))
       .sort((a, b) => {
         if (b.relevanceScore !== a.relevanceScore) {
           return b.relevanceScore - a.relevanceScore
@@ -379,14 +359,23 @@ export class DashboardService {
 
   private filterRelevantOpportunityRecords(records: any[], strategy: any | null) {
     if (!strategy) return records
+    const config = this.getStrategyRelevanceConfig(strategy)
     return records.filter((record) =>
       record.hotspots?.some(
-        (item: any) => this.scoreHotspotRelevance(item.hotspot, strategy) > 0,
+        (item: any) =>
+          this.passesRelevanceMode(
+            this.scoreHotspotRelevance(item.hotspot, strategy, config),
+            config.mode,
+          ),
       ),
     )
   }
 
-  private scoreHotspotRelevance(hotspot: any, strategy: any) {
+  private scoreHotspotRelevance(
+    hotspot: any,
+    strategy: any,
+    config = this.getStrategyRelevanceConfig(strategy),
+  ) {
     const hotspotText = this.normalizeText(
       [
         hotspot.title,
@@ -398,6 +387,9 @@ export class DashboardService {
         .filter(Boolean)
         .join(' '),
     )
+    if (config.excludeKeywords.some((keyword) => hotspotText.includes(keyword))) {
+      return -1
+    }
     const strategyText = this.normalizeText(
       [
         strategy.name,
@@ -416,12 +408,41 @@ export class DashboardService {
     for (const token of tokens) {
       if (hotspotText.includes(token)) score += token.length >= 4 ? 2 : 1
     }
-    if (this.isDeveloperStrategy(strategyText)) {
-      for (const marker of DEVELOPER_STRATEGY_MARKERS) {
-        if (hotspotText.includes(marker)) score += marker.length >= 4 ? 2 : 1
-      }
+    for (const keyword of config.includeKeywords) {
+      if (hotspotText.includes(keyword)) score += 2
     }
     return score
+  }
+
+  private getStrategyRelevanceConfig(strategy: any) {
+    const mode =
+      typeof strategy.relevanceMode === 'string' &&
+      RELEVANCE_MODES.has(strategy.relevanceMode)
+        ? strategy.relevanceMode
+        : 'standard'
+    return {
+      includeKeywords: this.normalizeConfigKeywords(strategy.includeKeywords),
+      excludeKeywords: this.normalizeConfigKeywords(strategy.excludeKeywords),
+      mode,
+    }
+  }
+
+  private normalizeConfigKeywords(value: unknown) {
+    if (!Array.isArray(value)) return []
+    return [
+      ...new Set(
+        value
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => this.normalizeText(item.trim()))
+          .filter(Boolean),
+      ),
+    ]
+  }
+
+  private passesRelevanceMode(score: number, mode: string) {
+    if (score <= 0) return false
+    if (mode === 'strict') return score >= 2
+    return true
   }
 
   private normalizeText(text: string) {
@@ -431,10 +452,6 @@ export class DashboardService {
   private extractStrategyTokens(text: string) {
     const matches = text.match(/[a-z0-9+#.]{2,}|[\u4e00-\u9fa5]{2,}/g) ?? []
     return matches.filter((token) => !STRATEGY_STOP_WORDS.has(token))
-  }
-
-  private isDeveloperStrategy(strategyText: string) {
-    return DEVELOPER_STRATEGY_MARKERS.some((marker) => strategyText.includes(marker))
   }
 
   private mapOpportunity(record: any) {

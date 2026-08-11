@@ -14,6 +14,8 @@ export interface PlatformStyleBinding {
   styleName?: string
 }
 
+export type StrategyRelevanceMode = 'loose' | 'standard' | 'strict'
+
 /** 内容策略 */
 export interface ContentStrategy {
   id: string
@@ -28,6 +30,9 @@ export interface ContentStrategy {
   angles?: string | null
   /** 语气与风格 */
   tone?: string | null
+  includeKeywords?: string[] | null
+  excludeKeywords?: string[] | null
+  relevanceMode: StrategyRelevanceMode
   status: CommonConfigStatus
   isCurrent: boolean
   platformStyles?: PlatformStyleBinding[]

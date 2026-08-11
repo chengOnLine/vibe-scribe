@@ -20,6 +20,9 @@ const strategyInclude = {
   platformStyles: { include: { style: true } },
 } satisfies Prisma.ContentStrategyInclude
 
+const DEFAULT_RELEVANCE_MODE = 'standard'
+const RELEVANCE_MODES = new Set(['loose', 'standard', 'strict'])
+
 type StrategyWithPlatformStyles = Prisma.ContentStrategyGetPayload<{
   include: typeof strategyInclude
 }>
@@ -30,6 +33,7 @@ export class ContentStrategiesService {
 
   async create(dto: CreateStrategyDto) {
     const { platformStyles = [], ...strategyData } = dto
+    const recommendationBoundary = this.normalizeRecommendationBoundary(strategyData)
     const created = await this.prisma.$transaction(async (tx) => {
       const strategy = await tx.contentStrategy.create({
         data: {
@@ -41,6 +45,7 @@ export class ContentStrategiesService {
           painPoints: strategyData.painPoints ?? null,
           angles: strategyData.angles ?? null,
           tone: strategyData.tone ?? null,
+          ...recommendationBoundary,
           status: strategyData.status ?? CommonConfigStatus.Active,
         },
       })
@@ -92,8 +97,12 @@ export class ContentStrategiesService {
   async update(id: string, dto: UpdateStrategyDto) {
     await this.findOne(id)
     const { platformStyles, ...rest } = dto
+    const data = {
+      ...rest,
+      ...this.normalizeRecommendationBoundary(rest),
+    }
     const updated = await this.prisma.$transaction(async (tx) => {
-      await tx.contentStrategy.update({ where: { id }, data: rest })
+      await tx.contentStrategy.update({ where: { id }, data })
       if (platformStyles !== undefined) {
         await this.replacePlatformStyles(tx, id, platformStyles)
       }
@@ -185,5 +194,39 @@ export class ContentStrategiesService {
         styleName: item.style.name,
       })),
     }
+  }
+
+  private normalizeRecommendationBoundary(input: {
+    includeKeywords?: string[]
+    excludeKeywords?: string[]
+    relevanceMode?: string
+  }) {
+    const data: {
+      includeKeywords?: string[]
+      excludeKeywords?: string[]
+      relevanceMode?: string
+    } = {}
+    if (input.includeKeywords !== undefined) {
+      data.includeKeywords = this.normalizeKeywords(input.includeKeywords)
+    }
+    if (input.excludeKeywords !== undefined) {
+      data.excludeKeywords = this.normalizeKeywords(input.excludeKeywords)
+    }
+    if (input.relevanceMode !== undefined) {
+      data.relevanceMode = RELEVANCE_MODES.has(input.relevanceMode)
+        ? input.relevanceMode
+        : DEFAULT_RELEVANCE_MODE
+    }
+    return data
+  }
+
+  private normalizeKeywords(keywords: string[]) {
+    return [
+      ...new Set(
+        keywords
+          .map((keyword) => keyword.trim())
+          .filter((keyword) => keyword.length > 0),
+      ),
+    ]
   }
 }

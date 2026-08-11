@@ -20,10 +20,12 @@ import ViewToggle from '@/components/common/ViewToggle.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
 import { strategyApi, styleApi } from '@/services/config.api'
 import { useConfigModule } from '@/composables/useConfigModule'
+import { formatKeywordText, parseKeywordText } from '@/utils/keyword'
 import {
   PublishingPlatform,
   type ContentStrategy,
   type PlatformStyleBinding,
+  type StrategyRelevanceMode,
   type StyleProfile,
 } from '@vibe-scribe/shared'
 
@@ -46,6 +48,8 @@ const platformLabels: Record<string, string> = Object.fromEntries(
   platformOptions.map((item) => [item.value, item.label]),
 )
 const styleProfiles = ref<StyleProfile[]>([])
+const includeKeywordText = ref('')
+const excludeKeywordText = ref('')
 const platformStyleIds = reactive<Record<PublishingPlatform, string | null>>({
   [PublishingPlatform.Xiaohongshu]: null,
   [PublishingPlatform.Toutiao]: null,
@@ -61,9 +65,18 @@ const form = reactive<Partial<ContentStrategy>>({
   painPoints: '',
   angles: '',
   tone: '',
+  includeKeywords: [],
+  excludeKeywords: [],
+  relevanceMode: 'standard',
   status: 'active',
   platformStyles: [],
 })
+
+const relevanceModeOptions: Array<{ label: string; value: StrategyRelevanceMode }> = [
+  { label: '宽松：尽量多给灵感', value: 'loose' },
+  { label: '标准：兼顾数量和相关性', value: 'standard' },
+  { label: '严格：宁可少也别跑偏', value: 'strict' },
+]
 
 function resetPlatformStyleIds(bindings: PlatformStyleBinding[] = []) {
   for (const option of platformOptions) {
@@ -113,9 +126,14 @@ function openCreate() {
     painPoints: '',
     angles: '',
     tone: '',
+    includeKeywords: [],
+    excludeKeywords: [],
+    relevanceMode: 'standard',
     status: 'active',
     platformStyles: [],
   })
+  includeKeywordText.value = ''
+  excludeKeywordText.value = ''
   resetPlatformStyleIds()
   mod.openCreate()
 }
@@ -130,9 +148,14 @@ function openEdit(item: ContentStrategy) {
     painPoints: item.painPoints ?? '',
     angles: item.angles ?? '',
     tone: item.tone ?? '',
+    includeKeywords: item.includeKeywords ?? [],
+    excludeKeywords: item.excludeKeywords ?? [],
+    relevanceMode: item.relevanceMode ?? 'standard',
     status: item.status,
     platformStyles: item.platformStyles ?? [],
   })
+  includeKeywordText.value = formatKeywordText(item.includeKeywords)
+  excludeKeywordText.value = formatKeywordText(item.excludeKeywords)
   resetPlatformStyleIds(item.platformStyles ?? [])
   mod.openEdit(item.id)
 }
@@ -147,7 +170,13 @@ async function submit() {
     return
   }
   try {
-    await mod.submit({ ...form, platformStyles: selectedPlatformStyles() })
+    await mod.submit({
+      ...form,
+      includeKeywords: parseKeywordText(includeKeywordText.value),
+      excludeKeywords: parseKeywordText(excludeKeywordText.value),
+      relevanceMode: (form.relevanceMode ?? 'standard') as StrategyRelevanceMode,
+      platformStyles: selectedPlatformStyles(),
+    })
     message.success('已保存')
   } catch (e) {
     message.error((e as Error).message)
@@ -285,6 +314,28 @@ onMounted(() => {
         </n-form-item>
         <n-form-item label="语气与风格">
           <n-input v-model:value="form.tone" placeholder="例如：事实优先、像同事交流、结论明确" />
+        </n-form-item>
+        <n-form-item label="推荐关键词">
+          <n-input
+            v-model:value="includeKeywordText"
+            type="textarea"
+            :rows="3"
+            placeholder="每行一个，或用逗号分隔；例如：AI、Cursor、Codex、前端"
+          />
+        </n-form-item>
+        <n-form-item label="排除关键词">
+          <n-input
+            v-model:value="excludeKeywordText"
+            type="textarea"
+            :rows="2"
+            placeholder="例如：国际政治、娱乐八卦、体育赛事"
+          />
+        </n-form-item>
+        <n-form-item label="推荐严格度">
+          <n-select
+            v-model:value="form.relevanceMode"
+            :options="relevanceModeOptions"
+          />
         </n-form-item>
         <n-form-item label="小红书默认风格">
           <n-select

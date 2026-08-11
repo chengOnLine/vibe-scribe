@@ -14,6 +14,9 @@ const strategyRecord = {
   painPoints: null,
   angles: null,
   tone: null,
+  includeKeywords: null,
+  excludeKeywords: null,
+  relevanceMode: 'standard',
   status: 'active',
   isCurrent: false,
   platformStyles: [],
@@ -113,6 +116,37 @@ describe('ContentStrategiesService', () => {
           styleId: 'style-xhs',
         },
       ]),
+    })
+  })
+
+  it('create normalizes recommendation boundary fields', async () => {
+    prisma.contentStrategy.create.mockResolvedValue(strategyRecord)
+    prisma.contentStrategy.findUnique.mockResolvedValue({
+      ...strategyRecord,
+      includeKeywords: ['AI', 'Codex'],
+      excludeKeywords: ['国际政治'],
+      relevanceMode: 'strict',
+    })
+
+    const result = await service.create({
+      name: 'AI 开发者策略',
+      audience: '前端开发新手',
+      includeKeywords: [' AI ', 'Codex', '', 'AI'],
+      excludeKeywords: [' 国际政治 ', '', '国际政治'],
+      relevanceMode: 'strict',
+    } as any)
+
+    expect(prisma.contentStrategy.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        includeKeywords: ['AI', 'Codex'],
+        excludeKeywords: ['国际政治'],
+        relevanceMode: 'strict',
+      }),
+    })
+    expect(result).toMatchObject({
+      includeKeywords: ['AI', 'Codex'],
+      excludeKeywords: ['国际政治'],
+      relevanceMode: 'strict',
     })
   })
 
@@ -219,6 +253,38 @@ describe('ContentStrategiesService', () => {
     await service.update('strategy-1', { platformStyles: [] })
     expect(prisma.strategyPlatformStyle.deleteMany).toHaveBeenCalledTimes(2)
     expect(prisma.strategyPlatformStyle.createMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('update normalizes recommendation boundary fields', async () => {
+    prisma.contentStrategy.findUnique
+      .mockResolvedValueOnce(strategyRecord)
+      .mockResolvedValueOnce({
+        ...strategyRecord,
+        includeKeywords: ['美妆', '护肤'],
+        excludeKeywords: ['国际政治'],
+        relevanceMode: 'loose',
+      })
+    prisma.contentStrategy.update.mockResolvedValue(strategyRecord)
+
+    const result = await service.update('strategy-1', {
+      includeKeywords: [' 美妆 ', '护肤', '美妆'],
+      excludeKeywords: ['国际政治', ' '],
+      relevanceMode: 'loose',
+    } as any)
+
+    expect(prisma.contentStrategy.update).toHaveBeenCalledWith({
+      where: { id: 'strategy-1' },
+      data: expect.objectContaining({
+        includeKeywords: ['美妆', '护肤'],
+        excludeKeywords: ['国际政治'],
+        relevanceMode: 'loose',
+      }),
+    })
+    expect(result).toMatchObject({
+      includeKeywords: ['美妆', '护肤'],
+      excludeKeywords: ['国际政治'],
+      relevanceMode: 'loose',
+    })
   })
 
   it('remove deletes an existing record', async () => {

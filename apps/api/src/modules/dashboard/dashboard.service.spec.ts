@@ -9,6 +9,9 @@ const currentStrategy = {
   name: 'AI 开发者热点行动指南',
   audience: '初级开发者',
   angles: '开发者影响 / 可执行实验',
+  includeKeywords: ['Claude Code', 'AI 代理', 'Codex', 'Cursor'],
+  excludeKeywords: ['国际政治'],
+  relevanceMode: 'standard',
 }
 
 const hotspots = [
@@ -57,6 +60,57 @@ const unrelatedHotspot = {
   sourceId: 'source-3',
   sourceText: '36氪',
   sourceUrl: 'https://36kr.com/p/politics',
+  collectedAt: '2026-08-11T00:00:00.000Z',
+  status: 'active',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+}
+
+const beautyHotspot = {
+  id: 'beauty-1',
+  title: '秋冬玻尿酸精华用法突然火了',
+  keyword: '玻尿酸',
+  keywords: ['玻尿酸', '精华', '秋冬'],
+  heatScore: 88,
+  summary: '博主讨论秋冬精华的使用方法',
+  content: null,
+  sourceId: 'source-4',
+  sourceText: '小红书',
+  sourceUrl: 'https://example.com/beauty',
+  collectedAt: '2026-08-11T00:00:00.000Z',
+  status: 'active',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+}
+
+const developerOnlyHotspot = {
+  id: 'dev-only-1',
+  title: 'Codex 插件开发实践',
+  keyword: 'Codex',
+  keywords: ['Codex', '插件', '开发'],
+  heatScore: 99,
+  summary: '开发者讨论 AI 编程工具链',
+  content: null,
+  sourceId: 'source-5',
+  sourceText: '掘金',
+  sourceUrl: 'https://juejin.cn/post/dev-only',
+  collectedAt: '2026-08-11T00:00:00.000Z',
+  status: 'active',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+}
+
+const excludedBeautyHotspot = {
+  id: 'excluded-beauty-1',
+  title: 'Codex 玻尿酸内容模板突然刷屏',
+  keyword: '玻尿酸',
+  keywords: ['玻尿酸', 'Codex'],
+  heatScore: 98,
+  summary: '命中护肤，但也命中策略排除词 Codex',
+  content: null,
+  sourceId: 'source-6',
+  sourceText: '小红书',
+  sourceUrl: 'https://example.com/excluded-beauty',
   collectedAt: '2026-08-11T00:00:00.000Z',
   status: 'active',
   createdAt: new Date(),
@@ -226,6 +280,66 @@ describe('DashboardService', () => {
     expect(aiInput.hotspots).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ id: 'politics-1' })]),
     )
+  })
+
+  it('refreshRecommendations follows configured strategy keywords instead of hardcoded developer terms', async () => {
+    prisma.contentStrategy.findFirst.mockResolvedValue({
+      id: 'strategy-beauty',
+      name: '小红书护肤新手策略',
+      industry: '美妆',
+      audience: '护肤新手',
+      angles: '产品选择',
+      includeKeywords: ['玻尿酸'],
+      excludeKeywords: ['Codex'],
+      relevanceMode: 'strict',
+    })
+    prisma.hotspot.findMany.mockResolvedValue([
+      excludedBeautyHotspot,
+      unrelatedHotspot,
+      beautyHotspot,
+    ])
+    ai.recommendStructuredOpportunities.mockResolvedValueOnce({
+      degraded: false,
+      warnings: [],
+      items: [
+        {
+          title: '敏感肌秋冬护肤流程怎么做',
+          angle: '从新手避坑角度拆护肤流程',
+          reason: '热点命中护肤和敏感肌',
+          score: 88,
+          hotspots: [{ hotspotId: 'beauty-1', role: 'primary', relevanceScore: 95 }],
+        },
+      ],
+    })
+    prisma.creationOpportunity.create.mockResolvedValue({
+      id: 'beauty-opportunity',
+      batchId: 'batch-1',
+      title: '敏感肌秋冬护肤流程怎么做',
+      angle: '从新手避坑角度拆护肤流程',
+      reason: '热点命中护肤和敏感肌',
+      score: 88,
+      verificationStatus: 'verified',
+      degraded: false,
+      strategyId: 'strategy-beauty',
+      warnings: [],
+      createdAt: new Date('2026-08-11T00:00:00.000Z'),
+      hotspots: [
+        {
+          hotspotId: 'beauty-1',
+          role: 'primary',
+          relevanceScore: 95,
+          hotspot: beautyHotspot,
+        },
+      ],
+      strategy: { id: 'strategy-beauty', name: '小红书护肤新手策略' },
+    })
+
+    await service.refreshRecommendations({ limit: 3 })
+
+    const aiInput = ai.recommendStructuredOpportunities.mock.calls[0][0]
+    expect(aiInput.hotspots).toEqual([
+      expect.objectContaining({ id: 'beauty-1' }),
+    ])
   })
 
   it('startWriting converts a legacy recommendation into material and article', async () => {
