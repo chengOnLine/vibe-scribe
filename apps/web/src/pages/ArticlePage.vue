@@ -142,6 +142,7 @@ onMounted(fetchList)
           <!-- 正文区：网格模式隐藏标题（封面覆盖层已展示）；列表模式完整展示 -->
           <div class="card-body">
             <strong class="card-title">{{ item.title || item.topic || item.angle || '（未命名）' }}</strong>
+            <p v-if="viewMode === 'list' && item.summary" class="record-desc">{{ item.summary }}</p>
 
             <!-- 底部工具栏（状态 + 信息在左，按钮在右） -->
             <div class="record-toolbar" @click.stop>
@@ -239,6 +240,10 @@ onMounted(fetchList)
 
 .article-grid.is-list .cover-gradient,
 .article-grid.is-list .cover-content {
+  display: none;
+}
+
+.article-grid.is-list .cover-summary {
   display: none;
 }
 

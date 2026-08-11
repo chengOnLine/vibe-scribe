@@ -270,6 +270,9 @@ onMounted(fetchList)
               <p>{{ materialPreview(item) }}</p>
             </div>
           </div>
+          <div v-if="viewMode === 'list' && item.type === 'article'" class="record-title">
+            <strong>{{ item.title }}</strong>
+          </div>
 
           <!-- 媒体包：标题 + 缩略图区 -->
           <template v-else>
@@ -498,7 +501,6 @@ onMounted(fetchList)
   display: flex;
   flex-direction: column;
   gap: 8px;
-  height: 400px;
   overflow: hidden;
   min-width: 0;
 }
@@ -721,8 +723,76 @@ onMounted(fetchList)
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: auto;
   padding-top: 4px;
+}
+
+.material-grid.is-list .record-card {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "cover title toolbar"
+    "cover meta toolbar";
+  align-items: center;
+  gap: 12px 16px;
+  min-height: 150px;
+  padding: 12px;
+}
+
+.material-grid.is-list .cover-block,
+.material-grid.is-list .preview-block {
+  grid-area: cover;
+  width: 220px;
+  height: 126px;
+  aspect-ratio: auto;
+}
+
+.material-grid.is-list .record-title {
+  grid-area: title;
+  min-width: 0;
+  align-self: end;
+}
+
+.material-grid.is-list .record-title strong {
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+}
+
+.material-grid.is-list .record-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-self: start;
+  min-width: 0;
+}
+
+.material-grid.is-list .record-toolbar {
+  grid-area: toolbar;
+  justify-content: flex-end;
+  align-self: center;
+  padding-top: 0;
+  flex-shrink: 0;
+}
+
+.material-grid.is-list .cover-overlay {
+  padding: 28px 12px 10px;
+}
+
+@media (max-width: 900px) {
+  .material-grid.is-list .record-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .material-grid.is-list .cover-block,
+  .material-grid.is-list .preview-block {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+  }
+
+  .material-grid.is-list .record-toolbar {
+    justify-content: flex-start;
+  }
 }
 
 /* 编辑按钮 — 白底 + Moon Mist 边框 */
