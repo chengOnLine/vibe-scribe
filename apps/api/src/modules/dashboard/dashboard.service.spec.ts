@@ -46,6 +46,23 @@ const hotspots = [
   },
 ]
 
+const unrelatedHotspot = {
+  id: 'politics-1',
+  title: '伊朗媒体发布伊朗最高领袖视频',
+  keyword: '伊朗',
+  keywords: ['伊朗', '最高领袖', '视频'],
+  heatScore: 99,
+  summary: '国际政治新闻，媒体发布相关视频',
+  content: null,
+  sourceId: 'source-3',
+  sourceText: '36氪',
+  sourceUrl: 'https://36kr.com/p/politics',
+  collectedAt: '2026-08-11T00:00:00.000Z',
+  status: 'active',
+  createdAt: new Date(),
+  updatedAt: new Date(),
+}
+
 function createMockPrisma() {
   const mock = {
     contentStrategy: { findFirst: jest.fn() },
@@ -172,6 +189,43 @@ describe('DashboardService', () => {
         expect.objectContaining({ id: 'h2', role: 'context' }),
       ],
     })
+  })
+
+  it('refreshRecommendations filters unrelated high-heat hotspots before asking AI', async () => {
+    prisma.contentStrategy.findFirst.mockResolvedValue({
+      ...currentStrategy,
+      name: 'AI 开发者热点行动指南',
+      audience: '前端开发新手',
+      angles: 'AI 编程工具 / Vibe Coding / 前端工作流',
+    })
+    prisma.hotspot.findMany.mockResolvedValue([unrelatedHotspot, ...hotspots])
+    prisma.creationOpportunity.create.mockResolvedValue({
+      id: '18531e1f-59fc-42d1-82ff-387ae7643ff0',
+      batchId: 'batch-1',
+      title: 'Cursor 转 Codex 后前端新手该怎么选',
+      angle: '用一个小实验比较两种 AI 编程工作流',
+      reason: '热点来自开发者工具链，符合当前策略',
+      score: 88,
+      verificationStatus: 'verified',
+      degraded: false,
+      strategyId: currentStrategy.id,
+      warnings: [],
+      createdAt: new Date('2026-08-11T00:00:00.000Z'),
+      hotspots: [
+        { hotspotId: 'h1', role: 'primary', relevanceScore: 95, hotspot: hotspots[0] },
+      ],
+      strategy: currentStrategy,
+    })
+
+    await service.refreshRecommendations({ limit: 3 })
+
+    const aiInput = ai.recommendStructuredOpportunities.mock.calls[0][0]
+    expect(aiInput.hotspots).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'h1' })]),
+    )
+    expect(aiInput.hotspots).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'politics-1' })]),
+    )
   })
 
   it('startWriting converts a legacy recommendation into material and article', async () => {

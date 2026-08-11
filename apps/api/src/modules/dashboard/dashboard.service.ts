@@ -16,6 +16,43 @@ import type { RefreshRecommendationsDto } from './dto/refresh-recommendations.dt
 
 const OPP_PREFIX = 'opp-'
 
+const STRATEGY_STOP_WORDS = new Set([
+  '内容',
+  '热点',
+  '行动',
+  '指南',
+  '影响',
+  '实验',
+  '新手',
+  '当前',
+  '策略',
+  '创作',
+  '工作',
+])
+
+const DEVELOPER_STRATEGY_MARKERS = [
+  'ai',
+  'aigc',
+  'gpt',
+  'claude',
+  'codex',
+  'cursor',
+  'agent',
+  'vibe',
+  'coding',
+  '开发',
+  '开发者',
+  '前端',
+  '编程',
+  '代码',
+  '模型',
+  '工具',
+  '工作流',
+  '小程序',
+  '技术',
+  '程序员',
+]
+
 const opportunityInclude = {
   strategy: true,
   hotspots: { include: { hotspot: true } },
@@ -46,8 +83,12 @@ export class DashboardService {
           include: opportunityInclude,
         }),
       ])
-    const recommendations = opportunities.length
-      ? opportunities.map((item) => this.mapOpportunity(item))
+    const relevantOpportunities = this.filterRelevantOpportunityRecords(
+      opportunities,
+      currentStrategy ?? null,
+    )
+    const recommendations = relevantOpportunities.length
+      ? relevantOpportunities.map((item) => this.mapOpportunity(item))
       : await this.buildLegacyRecommendations({
           strategy: currentStrategy ?? null,
           limit: 10,
@@ -73,16 +114,18 @@ export class DashboardService {
         })
     const limit = dto.limit ?? 5
     const warnings: string[] = []
-    let hotspots = await this.loadCandidateHotspots()
+    let hotspots = await this.loadRelevantCandidateHotspots(strategy ?? null)
     const sourceCount = new Set(hotspots.map((item) => item.sourceId).filter(Boolean)).size
     if (hotspots.length < 3 || sourceCount < 2) {
       try {
         await this.hotspots.collect({}, { skipEnrich: true })
-        hotspots = await this.loadCandidateHotspots()
+        hotspots = await this.loadRelevantCandidateHotspots(strategy ?? null)
       } catch (error) {
         warnings.push(`热点补采失败：${(error as Error).message}`)
       }
     }
+
+    if (!hotspots.length) return { items: [] }
 
     const recommendation = await this.ai.recommendStructuredOpportunities({
       strategy: strategy
@@ -312,6 +355,88 @@ export class DashboardService {
     })
   }
 
+  private async loadRelevantCandidateHotspots(strategy: any | null) {
+    const hotspots = await this.loadCandidateHotspots()
+    return this.filterRelevantHotspots(hotspots, strategy)
+  }
+
+  private filterRelevantHotspots(hotspots: any[], strategy: any | null) {
+    if (!strategy) return hotspots
+    return hotspots
+      .map((hotspot) => ({
+        hotspot,
+        relevanceScore: this.scoreHotspotRelevance(hotspot, strategy),
+      }))
+      .filter((item) => item.relevanceScore > 0)
+      .sort((a, b) => {
+        if (b.relevanceScore !== a.relevanceScore) {
+          return b.relevanceScore - a.relevanceScore
+        }
+        return (b.hotspot.heatScore ?? 0) - (a.hotspot.heatScore ?? 0)
+      })
+      .map((item) => item.hotspot)
+  }
+
+  private filterRelevantOpportunityRecords(records: any[], strategy: any | null) {
+    if (!strategy) return records
+    return records.filter((record) =>
+      record.hotspots?.some(
+        (item: any) => this.scoreHotspotRelevance(item.hotspot, strategy) > 0,
+      ),
+    )
+  }
+
+  private scoreHotspotRelevance(hotspot: any, strategy: any) {
+    const hotspotText = this.normalizeText(
+      [
+        hotspot.title,
+        hotspot.keyword,
+        Array.isArray(hotspot.keywords) ? hotspot.keywords.join(' ') : '',
+        hotspot.summary,
+        hotspot.sourceText,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+    const strategyText = this.normalizeText(
+      [
+        strategy.name,
+        strategy.audience,
+        strategy.angles,
+        strategy.industry,
+        strategy.businessGoal,
+        strategy.painPoints,
+        strategy.tone,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+    const tokens = new Set(this.extractStrategyTokens(strategyText))
+    let score = 0
+    for (const token of tokens) {
+      if (hotspotText.includes(token)) score += token.length >= 4 ? 2 : 1
+    }
+    if (this.isDeveloperStrategy(strategyText)) {
+      for (const marker of DEVELOPER_STRATEGY_MARKERS) {
+        if (hotspotText.includes(marker)) score += marker.length >= 4 ? 2 : 1
+      }
+    }
+    return score
+  }
+
+  private normalizeText(text: string) {
+    return text.toLowerCase().replace(/\s+/g, ' ')
+  }
+
+  private extractStrategyTokens(text: string) {
+    const matches = text.match(/[a-z0-9+#.]{2,}|[\u4e00-\u9fa5]{2,}/g) ?? []
+    return matches.filter((token) => !STRATEGY_STOP_WORDS.has(token))
+  }
+
+  private isDeveloperStrategy(strategyText: string) {
+    return DEVELOPER_STRATEGY_MARKERS.some((marker) => strategyText.includes(marker))
+  }
+
   private mapOpportunity(record: any) {
     return {
       id: record.id,
@@ -342,8 +467,11 @@ export class DashboardService {
     strategy: { id: string; name: string; audience: string; angles: string | null } | null
     limit: number
   }) {
-    const hotspots = await this.loadCandidateHotspots()
     const strategy = opts.strategy
+    const hotspots = this.filterRelevantHotspots(
+      await this.loadCandidateHotspots(),
+      strategy,
+    )
     return hotspots.slice(0, opts.limit).map((hotspot) => ({
       id: `${OPP_PREFIX}${hotspot.id}`,
       hotspotId: hotspot.id,
