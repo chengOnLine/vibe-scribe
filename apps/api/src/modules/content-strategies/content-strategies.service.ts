@@ -5,11 +5,13 @@ import {
 } from '@nestjs/common'
 import {
   CommonConfigStatus,
+  OperationActorType,
   PublishingPlatform,
   StyleStatus,
 } from '@vibe-scribe/shared'
 import { Prisma } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { PageResult } from '../../common/response'
 import type { CreateStrategyDto } from './dto/create-strategy.dto'
 import type { PlatformStyleDto } from './dto/platform-style.dto'
@@ -29,7 +31,10 @@ type StrategyWithPlatformStyles = Prisma.ContentStrategyGetPayload<{
 
 @Injectable()
 export class ContentStrategiesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly operationLogs: OperationLogsService,
+  ) {}
 
   async create(dto: CreateStrategyDto) {
     const { platformStyles = [], ...strategyData } = dto
@@ -55,7 +60,17 @@ export class ContentStrategiesService {
         include: strategyInclude,
       })
     })
-    return this.mapStrategy(created)
+    const view = this.mapStrategy(created)
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'content_strategies',
+      action: 'create',
+      targetType: 'content_strategy',
+      targetId: view.id,
+      targetTitle: view.name,
+      summary: `创建内容策略：${view.name}`,
+    })
+    return view
   }
 
   async findPage(query: StrategyQueryDto): Promise<PageResult<unknown>> {
@@ -111,23 +126,58 @@ export class ContentStrategiesService {
         include: strategyInclude,
       })
     })
-    return this.mapStrategy(updated)
+    const view = this.mapStrategy(updated)
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'content_strategies',
+      action: 'update',
+      targetType: 'content_strategy',
+      targetId: id,
+      targetTitle: view.name,
+      summary: `更新内容策略：${view.name}`,
+      detail: { platformStyleCount: dto.platformStyles?.length ?? 0 },
+    })
+    return view
   }
 
   async remove(id: string) {
-    await this.findOne(id)
-    return this.prisma.contentStrategy.delete({ where: { id } })
+    const strategy = await this.findOne(id)
+    const deleted = await this.prisma.contentStrategy.delete({ where: { id } })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'content_strategies',
+      action: 'delete',
+      targetType: 'content_strategy',
+      targetId: id,
+      targetTitle: strategy.name,
+      summary: `删除内容策略：${strategy.name}`,
+    })
+    return deleted
   }
 
   async setStatus(id: string, status: CommonConfigStatus) {
-    await this.findOne(id)
-    return this.prisma.contentStrategy.update({ where: { id }, data: { status } })
+    const strategy = await this.findOne(id)
+    const updated = await this.prisma.contentStrategy.update({
+      where: { id },
+      data: { status },
+    })
+    const isActive = status === CommonConfigStatus.Active
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'content_strategies',
+      action: isActive ? 'enable' : 'disable',
+      targetType: 'content_strategy',
+      targetId: id,
+      targetTitle: strategy.name,
+      summary: `${isActive ? '启用' : '停用'}内容策略：${strategy.name}`,
+    })
+    return updated
   }
 
   /** 设为当前策略：先取消其他策略的 isCurrent，再设置本条 */
   async setCurrent(id: string) {
-    await this.findOne(id)
-    return this.prisma.$transaction(async (tx) => {
+    const strategy = await this.findOne(id)
+    const updated = await this.prisma.$transaction(async (tx) => {
       await tx.contentStrategy.updateMany({
         where: { id: { not: id } },
         data: { isCurrent: false },
@@ -137,6 +187,16 @@ export class ContentStrategiesService {
         data: { isCurrent: true },
       })
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'content_strategies',
+      action: 'set_current_strategy',
+      targetType: 'content_strategy',
+      targetId: id,
+      targetTitle: strategy.name,
+      summary: `设为当前策略：${strategy.name}`,
+    })
+    return updated
   }
 
   /** 读取当前启用且 isCurrent 的策略（首页推荐用） */

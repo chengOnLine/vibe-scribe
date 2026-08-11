@@ -2,6 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
 import { ContentStrategiesService } from './content-strategies.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { CreateStrategyDto } from './dto/create-strategy.dto'
 
 const strategyRecord = {
@@ -56,17 +57,20 @@ function createMockPrisma() {
 describe('ContentStrategiesService', () => {
   let service: ContentStrategiesService
   let prisma: ReturnType<typeof createMockPrisma>
+  let operationLogs: { record: jest.Mock }
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ContentStrategiesService,
         { provide: PrismaService, useValue: createMockPrisma() },
+        { provide: OperationLogsService, useValue: { record: jest.fn() } },
       ],
     }).compile()
 
     service = module.get<ContentStrategiesService>(ContentStrategiesService)
     prisma = module.get(PrismaService)
+    operationLogs = module.get(OperationLogsService)
   })
 
   it('create writes and returns a strategy', async () => {
@@ -333,5 +337,103 @@ describe('ContentStrategiesService', () => {
     })
     const result = await service.setStatus('strategy-1', 'disabled')
     expect(result.status).toBe('disabled')
+  })
+
+  it('create records an operation log', async () => {
+    prisma.contentStrategy.create.mockResolvedValue(strategyRecord)
+    prisma.contentStrategy.findUnique.mockResolvedValue(strategyRecord)
+    await service.create({
+      name: 'AI 开发者热点行动指南',
+      audience: '初级开发者',
+    })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorType: 'user',
+        module: 'content_strategies',
+        action: 'create',
+        targetType: 'content_strategy',
+        targetId: 'strategy-1',
+        summary: '创建内容策略：AI 开发者热点行动指南',
+      }),
+    )
+  })
+
+  it('setStatus enable records an enable log', async () => {
+    prisma.contentStrategy.findUnique.mockResolvedValue(strategyRecord)
+    prisma.contentStrategy.update.mockResolvedValue({
+      ...strategyRecord,
+      status: 'active',
+    })
+    await service.setStatus('strategy-1', 'active')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'enable',
+        summary: '启用内容策略：AI 开发者热点行动指南',
+      }),
+    )
+  })
+
+  it('setStatus disable records a disable log', async () => {
+    prisma.contentStrategy.findUnique.mockResolvedValue(strategyRecord)
+    prisma.contentStrategy.update.mockResolvedValue({
+      ...strategyRecord,
+      status: 'disabled',
+    })
+    await service.setStatus('strategy-1', 'disabled')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'disable',
+        summary: '停用内容策略：AI 开发者热点行动指南',
+      }),
+    )
+  })
+
+  it('update records platform style count in detail', async () => {
+    prisma.styleProfile.findMany.mockResolvedValue([
+      { id: 'style-xhs', status: 'active', applicablePlatforms: ['xiaohongshu'] },
+    ])
+    prisma.contentStrategy.findUnique
+      .mockResolvedValueOnce(strategyRecord)
+      .mockResolvedValueOnce({ ...strategyRecord, platformStyles: [] })
+    prisma.contentStrategy.update.mockResolvedValue(strategyRecord)
+    await service.update('strategy-1', {
+      name: '新名字',
+      platformStyles: [{ platform: 'xiaohongshu', styleId: 'style-xhs' }],
+    })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'update',
+        summary: '更新内容策略：AI 开发者热点行动指南',
+        detail: { platformStyleCount: 1 },
+      }),
+    )
+  })
+
+  it('remove records a delete log', async () => {
+    prisma.contentStrategy.findUnique.mockResolvedValue(strategyRecord)
+    prisma.contentStrategy.delete.mockResolvedValue(strategyRecord)
+    await service.remove('strategy-1')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'delete',
+        summary: '删除内容策略：AI 开发者热点行动指南',
+      }),
+    )
+  })
+
+  it('setCurrent records a set_current_strategy log', async () => {
+    prisma.contentStrategy.findUnique.mockResolvedValue(strategyRecord)
+    prisma.contentStrategy.update.mockResolvedValue({
+      ...strategyRecord,
+      isCurrent: true,
+    })
+    prisma.contentStrategy.updateMany.mockResolvedValue({ count: 1 })
+    await service.setCurrent('strategy-1')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'set_current_strategy',
+        summary: '设为当前策略：AI 开发者热点行动指南',
+      }),
+    )
   })
 })

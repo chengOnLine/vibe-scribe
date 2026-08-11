@@ -1,20 +1,29 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { CommonConfigStatus, ModelPurpose } from '@vibe-scribe/shared'
+import {
+  CommonConfigStatus,
+  ModelPurpose,
+  OperationActorType,
+  OperationResult,
+} from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
 import { isTestPlaceholderKey } from '../../security/key-utils'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { PageResult } from '../../common/response'
 import type { CreateModelDto } from './dto/create-model.dto'
 import type { UpdateModelDto } from './dto/update-model.dto'
 import type { ModelQueryDto } from './dto/model-query.dto'
 
 /** 返回给前端的模型视图：隐藏明文 Key，仅暴露脱敏结果 */
-function toViewModel(record: {
-  apiKeyEncrypted: string
-  [key: string]: unknown
-}, crypto: CryptoService) {
+function toViewModel<T extends { apiKeyEncrypted: string }>(
+  record: T,
+  crypto: CryptoService,
+): Omit<T, 'apiKeyEncrypted'> & { apiKeyMasked: string } {
   const { apiKeyEncrypted, ...rest } = record
-  return { ...rest, apiKeyMasked: crypto.mask(apiKeyEncrypted) }
+  return {
+    ...rest,
+    apiKeyMasked: crypto.mask(apiKeyEncrypted),
+  } as Omit<T, 'apiKeyEncrypted'> & { apiKeyMasked: string }
 }
 
 @Injectable()
@@ -22,6 +31,7 @@ export class ModelsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
+    private readonly operationLogs: OperationLogsService,
   ) {}
 
   async create(dto: CreateModelDto) {
@@ -35,6 +45,22 @@ export class ModelsService {
         status: dto.status ?? CommonConfigStatus.Active,
         purposes: dto.purposes ?? [ModelPurpose.General],
         description: dto.description ?? null,
+      },
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'models',
+      action: 'create',
+      targetType: 'model_config',
+      targetId: record.id,
+      targetTitle: record.name,
+      summary: `创建模型配置：${record.name}`,
+      detail: {
+        protocol: record.protocol,
+        modelId: record.modelId,
+        baseUrl: record.baseUrl,
+        purposes: record.purposes,
+        status: record.status,
       },
     })
     return toViewModel(record, this.crypto)
@@ -79,7 +105,7 @@ export class ModelsService {
   }
 
   async update(id: string, dto: UpdateModelDto) {
-    await this.findOne(id)
+    const existing = await this.findOne(id)
     const { apiKey, ...rest } = dto
     // apiKey 为空 → data 不含 apiKeyEncrypted，Prisma 保留原密文
     const data = {
@@ -90,25 +116,60 @@ export class ModelsService {
       where: { id },
       data,
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'models',
+      action: 'update',
+      targetType: 'model_config',
+      targetId: id,
+      targetTitle: existing.name,
+      summary: `更新模型配置：${existing.name}`,
+      detail: {
+        modelId: updated.modelId,
+        baseUrl: updated.baseUrl,
+        status: updated.status,
+        ...(dto.apiKey ? { keyChanged: true } : {}),
+      },
+    })
     return toViewModel(updated, this.crypto)
   }
 
   async remove(id: string) {
-    await this.findOne(id)
-    return this.prisma.modelConfig.delete({ where: { id } })
+    const existing = await this.findOne(id)
+    const deleted = await this.prisma.modelConfig.delete({ where: { id } })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'models',
+      action: 'delete',
+      targetType: 'model_config',
+      targetId: id,
+      targetTitle: existing.name,
+      summary: `删除模型配置：${existing.name}`,
+    })
+    return deleted
   }
 
   async setStatus(id: string, status: CommonConfigStatus) {
-    await this.findOne(id)
+    const existing = await this.findOne(id)
     const updated = await this.prisma.modelConfig.update({
       where: { id },
       data: { status },
+    })
+    const isActive = status === CommonConfigStatus.Active
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'models',
+      action: isActive ? 'enable' : 'disable',
+      targetType: 'model_config',
+      targetId: id,
+      targetTitle: existing.name,
+      summary: `${isActive ? '启用' : '停用'}模型配置：${existing.name}`,
     })
     return toViewModel(updated, this.crypto)
   }
 
   /**
-   * 测试模型连通性（真实探测）：
+   * 测试模型连通性（真实探测）并记录操作日志（失败时附错误信息）：
    * - 测试占位 key：诚实返回失败并提示无法验证
    * - 真实 key：先 GET /models，JSON 响应则校验 modelId 在列表中
    * - /models 不可用（非 JSON）时：发送最小 chat 请求探活并验证 modelId
@@ -116,19 +177,45 @@ export class ModelsService {
   async testConnection(id: string) {
     const record = await this.prisma.modelConfig.findUnique({ where: { id } })
     if (!record) throw new NotFoundException('模型配置不存在')
+    const result = await this.runConnectionTest(record)
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'models',
+      action: 'test_model_connection',
+      targetType: 'model_config',
+      targetId: id,
+      targetTitle: record.name,
+      summary: `测试模型连接：${record.name}`,
+      result: result.success ? OperationResult.Success : OperationResult.Failed,
+      detail: { latencyMs: result.latencyMs, message: result.message },
+      ...(result.success ? {} : { errorCode: 'CONNECTION_FAILED', errorMessage: result.message }),
+    })
+    return result
+  }
 
+  /**
+   * 实际连通性探测（不含日志）。提取自 testConnection：解密失败 / 测试占位 key 提前返回，
+   * 其余路径逐步从 GET /models 回退到 chat probe。每次调用恰好触发一次探测。
+   */
+  private async runConnectionTest(record: {
+    id: string
+    apiKeyEncrypted: string
+    baseUrl: string
+    protocol: string
+    modelId: string
+  }): Promise<{ success: boolean; latencyMs: number; modelId: string; message: string }> {
     let apiKey: string
     try {
       apiKey = this.crypto.decrypt(record.apiKeyEncrypted)
     } catch {
-      return { success: false, latencyMs: 0, modelId: id, message: 'API Key 解密失败，请重新保存' }
+      return { success: false, latencyMs: 0, modelId: record.id, message: 'API Key 解密失败，请重新保存' }
     }
 
     if (isTestPlaceholderKey(apiKey)) {
       return {
         success: false,
         latencyMs: 0,
-        modelId: id,
+        modelId: record.id,
         message: '当前为测试占位 Key，无法验证真实连通性。请填写真实 API Key 后再测试',
       }
     }
@@ -170,12 +257,12 @@ export class ModelsService {
               return {
                 success: false,
                 latencyMs,
-                modelId: id,
+                modelId: record.id,
                 message: `模型 ID "${record.modelId}" 不在可用列表中（前 10 个可用：${available || '无'}）。请检查 modelId 是否填写正确`,
               }
             }
             // modelId 在列表中，验证通过
-            return { success: true, latencyMs, modelId: id, message: '连接成功' }
+            return { success: true, latencyMs, modelId: record.id, message: '连接成功' }
           }
           // JSON 响应但 data 为空，回退到 chat probe
         }
@@ -187,7 +274,7 @@ export class ModelsService {
     }
 
     // Step 2：/models 不可用，发送最小 chat 请求验证 modelId
-    return this.probeWithChat(id, record.modelId, baseUrl, apiKey, isAnthropic)
+    return this.probeWithChat(record.id, record.modelId, baseUrl, apiKey, isAnthropic)
   }
 
   /**

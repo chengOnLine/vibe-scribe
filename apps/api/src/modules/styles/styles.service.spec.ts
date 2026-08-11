@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
 import { StyleStatus } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { StylesService } from './styles.service'
 
 const styleRecord = {
@@ -33,17 +34,20 @@ function createMockPrisma() {
 describe('StylesService', () => {
   let service: StylesService
   let prisma: ReturnType<typeof createMockPrisma>
+  let operationLogs: { record: jest.Mock }
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         StylesService,
         { provide: PrismaService, useValue: createMockPrisma() },
+        { provide: OperationLogsService, useValue: { record: jest.fn() } },
       ],
     }).compile()
 
     service = module.get<StylesService>(StylesService)
     prisma = module.get(PrismaService)
+    operationLogs = module.get(OperationLogsService)
   })
 
   it('defaults create status to draft', async () => {
@@ -132,5 +136,66 @@ describe('StylesService', () => {
     prisma.styleProfile.findUnique.mockResolvedValue(styleRecord)
     prisma.styleProfile.delete.mockResolvedValue(styleRecord)
     await expect(service.remove('style-1')).resolves.toBeDefined()
+  })
+
+  it('create records an operation log', async () => {
+    prisma.styleProfile.create.mockResolvedValue({
+      ...styleRecord,
+      name: '新风格',
+    })
+    await service.create({ name: '新风格', prompt: 'p' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorType: 'user',
+        module: 'styles',
+        action: 'create',
+        targetType: 'style',
+        targetId: 'style-1',
+        summary: '创建风格：新风格',
+      }),
+    )
+  })
+
+  it('setStatus enable records an enable log', async () => {
+    prisma.styleProfile.findUnique.mockResolvedValue(styleRecord)
+    prisma.styleProfile.update.mockResolvedValue({
+      ...styleRecord,
+      status: 'active',
+    })
+    await service.setStatus('style-1', StyleStatus.Active)
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'enable',
+        summary: '启用风格：清晰方法论',
+      }),
+    )
+  })
+
+  it('setStatus archive records an archive log', async () => {
+    prisma.styleProfile.findUnique.mockResolvedValue(styleRecord)
+    prisma.styleProfile.update.mockResolvedValue({
+      ...styleRecord,
+      status: 'archived',
+    })
+    await service.setStatus('style-1', StyleStatus.Archived)
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'archive',
+        summary: '归档风格：清晰方法论',
+      }),
+    )
+  })
+
+  it('update records an update log with the existing name', async () => {
+    prisma.styleProfile.findUnique.mockResolvedValue(styleRecord)
+    prisma.styleProfile.update.mockResolvedValue(styleRecord)
+    await service.update('style-1', { name: '新名称' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'update',
+        targetTitle: '清晰方法论',
+        summary: '更新风格：清晰方法论',
+      }),
+    )
   })
 })

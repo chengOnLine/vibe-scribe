@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { HotspotsModule } from '../hotspots/hotspots.module'
 import { HotspotsService } from '../hotspots/hotspots.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsModule } from '../operation-logs/operation-logs.module'
 import { ScheduledTasksController } from './scheduled-tasks.controller'
 import { ScheduledTasksService, TASKS } from './scheduled-tasks.service'
 import { createTasks } from './tasks'
@@ -11,7 +12,7 @@ import { createTasks } from './tasks'
  * ScheduleModule.forRoot() 已在 AppModule 注册（@Global，SchedulerRegistry 全局可用）。
  */
 @Module({
-  imports: [HotspotsModule],
+  imports: [HotspotsModule, OperationLogsModule],
   controllers: [ScheduledTasksController],
   providers: [
     ScheduledTasksService,

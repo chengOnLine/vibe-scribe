@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { CommonConfigStatus } from '@vibe-scribe/shared'
+import { CommonConfigStatus, OperationActorType } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { PageResult } from '../../common/response'
 import type { CreateSourceDto } from './dto/create-source.dto'
 import type { UpdateSourceDto } from './dto/update-source.dto'
@@ -8,10 +9,13 @@ import type { SourceQueryDto } from './dto/source-query.dto'
 
 @Injectable()
 export class SourcesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly operationLogs: OperationLogsService,
+  ) {}
 
   async create(dto: CreateSourceDto) {
-    return this.prisma.sourceConfig.create({
+    const source = await this.prisma.sourceConfig.create({
       data: {
         name: dto.name,
         status: dto.status,
@@ -21,6 +25,16 @@ export class SourcesService {
         description: dto.description ?? null,
       },
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'sources',
+      action: 'create',
+      targetType: 'source',
+      targetId: source.id,
+      targetTitle: source.name,
+      summary: `创建信源：${source.name}`,
+    })
+    return source
   }
 
   async findPage(query: SourceQueryDto): Promise<PageResult<unknown>> {
@@ -57,17 +71,54 @@ export class SourcesService {
   }
 
   async update(id: string, dto: UpdateSourceDto) {
-    await this.findOne(id)
-    return this.prisma.sourceConfig.update({ where: { id }, data: dto })
+    const existing = await this.findOne(id)
+    const updated = await this.prisma.sourceConfig.update({
+      where: { id },
+      data: dto,
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'sources',
+      action: 'update',
+      targetType: 'source',
+      targetId: id,
+      targetTitle: existing.name,
+      summary: `更新信源：${existing.name}`,
+    })
+    return updated
   }
 
   async remove(id: string) {
-    await this.findOne(id)
-    return this.prisma.sourceConfig.delete({ where: { id } })
+    const source = await this.findOne(id)
+    const deleted = await this.prisma.sourceConfig.delete({ where: { id } })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'sources',
+      action: 'delete',
+      targetType: 'source',
+      targetId: id,
+      targetTitle: source.name,
+      summary: `删除信源：${source.name}`,
+    })
+    return deleted
   }
 
   async setStatus(id: string, status: CommonConfigStatus) {
-    await this.findOne(id)
-    return this.prisma.sourceConfig.update({ where: { id }, data: { status } })
+    const source = await this.findOne(id)
+    const updated = await this.prisma.sourceConfig.update({
+      where: { id },
+      data: { status },
+    })
+    const isActive = status === CommonConfigStatus.Active
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'sources',
+      action: isActive ? 'enable' : 'disable',
+      targetType: 'source',
+      targetId: id,
+      targetTitle: source.name,
+      summary: `${isActive ? '启用' : '停用'}信源：${source.name}`,
+    })
+    return updated
   }
 }

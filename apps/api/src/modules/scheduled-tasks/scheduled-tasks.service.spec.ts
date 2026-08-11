@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { NotFoundException } from '@nestjs/common'
 import { SchedulerRegistry } from '@nestjs/schedule'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { ScheduledTasksService, TASKS } from './scheduled-tasks.service'
 import type { ScheduledTask } from './task.interface'
 
@@ -37,6 +38,7 @@ const taskC: ScheduledTask = {
 
 describe('ScheduledTasksService', () => {
   let service: ScheduledTasksService
+  let operationLogs: { record: jest.Mock }
   let prisma: {
     scheduledTaskRun: { create: jest.Mock; findMany: jest.Mock; findFirst: jest.Mock }
     scheduledTaskConfig: { findMany: jest.Mock; findUnique: jest.Mock; upsert: jest.Mock }
@@ -86,10 +88,12 @@ describe('ScheduledTasksService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: TASKS, useValue: [taskA, taskB, taskC] },
         { provide: SchedulerRegistry, useValue: schedulerRegistry },
+        { provide: OperationLogsService, useValue: { record: jest.fn() } },
       ],
     }).compile()
 
     service = module.get(ScheduledTasksService)
+    operationLogs = module.get(OperationLogsService)
   })
 
   afterEach(() => {
@@ -200,6 +204,8 @@ describe('ScheduledTasksService', () => {
             resolveRun = resolve
           }),
       )
+      // 第一次调用最终成功落库，需要 create 返回含 id 的 run 记录
+      prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-ok' })
 
       const first = service.runTask('a.task')
       // 第一次尚未结束，第二次应跳过
@@ -207,6 +213,74 @@ describe('ScheduledTasksService', () => {
       expect(second.status).toBe('skipped')
       // 跳过视图同样携带时间戳（TaskRunView.startedAt 必填）
       expect(second.startedAt).toBeInstanceOf(Date)
+
+      resolveRun!({ ok: true, detail: 'A 完成' })
+      await first
+    })
+
+    it('成功执行记录操作日志（含 taskRunId）', async () => {
+      ;(taskC.run as jest.Mock).mockResolvedValue({
+        ok: true,
+        detail: '采集新增 3 条',
+        params: { sourceIds: ['s1'] },
+      })
+      prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-1' })
+
+      await service.runTask('hotspot.collect')
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorType: 'scheduled_task',
+          module: 'scheduled_tasks',
+          action: 'run_task',
+          result: 'success',
+          taskRunId: 'run-1',
+          summary: '执行任务成功：定时采集热点',
+          detail: { runId: 'run-1' },
+        }),
+      )
+    })
+
+    it('任务失败记录 failed 日志（含 taskRunId 与 errorMessage）', async () => {
+      ;(taskA.run as jest.Mock).mockRejectedValue(new Error('执行出错'))
+      prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-fail' })
+
+      await service.runTask('a.task')
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorType: 'scheduled_task',
+          module: 'scheduled_tasks',
+          action: 'run_task',
+          result: 'failed',
+          taskRunId: 'run-fail',
+          errorCode: 'TASK_RUN_FAILED',
+          errorMessage: '执行出错',
+          summary: '执行任务失败：任务A',
+        }),
+      )
+    })
+
+    it('重入跳过记录 partial_success 日志', async () => {
+      let resolveRun: (v: unknown) => void
+      ;(taskA.run as jest.Mock).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveRun = resolve
+          }),
+      )
+      // 第一次调用最终成功落库，需要 create 返回含 id 的 run 记录
+      prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-ok' })
+
+      const first = service.runTask('a.task')
+      await service.runTask('a.task') // 第二次被跳过
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'run_task',
+          result: 'partial_success',
+          summary: '执行任务跳过（正在执行中）：任务A',
+        }),
+      )
 
       resolveRun!({ ok: true, detail: 'A 完成' })
       await first
@@ -272,6 +346,37 @@ describe('ScheduledTasksService', () => {
       const job = schedulerRegistry.addCronJob.mock.calls.find(([n]) => n === 'hotspot.collect')[1]
       expect(job.cronTime.source).toBe('0 8 * * *')
       expect(cfg).toMatchObject({ schedule: '0 8 * * *', params: expect.anything() })
+    })
+
+    it('updateConfig 记录更新任务配置日志', async () => {
+      const upsertedRow = {
+        taskKey: 'hotspot.collect',
+        cron: '0 8 * * *',
+        enabled: true,
+        params: null,
+      }
+      prisma.scheduledTaskConfig.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(upsertedRow)
+      prisma.scheduledTaskConfig.upsert.mockResolvedValue(upsertedRow)
+      schedulerRegistry.doesExist.mockReturnValue(true)
+
+      await service.updateConfig('hotspot.collect', {
+        cron: '0 8 * * *',
+        enabled: true,
+      })
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorType: 'user',
+          module: 'scheduled_tasks',
+          action: 'update_task_config',
+          targetType: 'scheduled_task',
+          targetId: 'hotspot.collect',
+          summary: '更新任务配置：定时采集热点',
+          detail: { cron: '0 8 * * *', enabled: true },
+        }),
+      )
     })
   })
 

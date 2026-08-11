@@ -6,8 +6,10 @@ import {
 } from '@nestjs/common'
 import { SchedulerRegistry } from '@nestjs/schedule'
 import { CronJob } from 'cron'
+import { OperationActorType, OperationResult } from '@vibe-scribe/shared'
 import type { Prisma } from '@prisma/client'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { ScheduledTask } from './task.interface'
 import type { UpdateTaskConfigDto } from './dto/update-task-config.dto'
 
@@ -45,6 +47,7 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
     private readonly prisma: PrismaService,
     private readonly schedulerRegistry: SchedulerRegistry,
     @Inject(TASKS) private readonly tasks: ScheduledTask[],
+    private readonly operationLogs: OperationLogsService,
   ) {}
 
   /** 应用启动后按生效配置注册 cron（DB 配置 > env > 默认；总开关关闭则全部不注册） */
@@ -144,6 +147,16 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
       update: merged,
       create: { taskKey: key, ...merged },
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'scheduled_tasks',
+      action: 'update_task_config',
+      targetType: 'scheduled_task',
+      targetId: key,
+      targetTitle: task.name,
+      summary: `更新任务配置：${task.name}`,
+      detail: { cron: merged.cron, enabled: merged.enabled },
+    })
     // 立即重建 cron（总开关关闭时不注册）
     if ((process.env.TASK_SCHEDULING_ENABLED ?? 'true') !== 'false') {
       this.registerTask(task, this.effective(task, row))
@@ -160,6 +173,16 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
   async runTask(key: string): Promise<TaskRunView> {
     const task = this.findTask(key)
     if (this.running.has(key)) {
+      await this.operationLogs.record({
+        actorType: OperationActorType.ScheduledTask,
+        module: 'scheduled_tasks',
+        action: 'run_task',
+        targetType: 'scheduled_task',
+        targetId: key,
+        targetTitle: task.name,
+        result: OperationResult.PartialSuccess,
+        summary: `执行任务跳过（正在执行中）：${task.name}`,
+      })
       return {
         taskKey: key,
         taskName: task.name,
@@ -185,6 +208,18 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
           finishedAt,
         },
       })
+      await this.operationLogs.record({
+        actorType: OperationActorType.ScheduledTask,
+        module: 'scheduled_tasks',
+        action: 'run_task',
+        targetType: 'scheduled_task',
+        targetId: key,
+        targetTitle: task.name,
+        result: OperationResult.Success,
+        taskRunId: record.id,
+        summary: `执行任务成功：${task.name}`,
+        detail: { runId: record.id },
+      })
       return {
         taskKey: key,
         taskName: task.name,
@@ -198,7 +233,7 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
     } catch (err) {
       const finishedAt = new Date()
       const message = err instanceof Error ? err.message : String(err)
-      await this.prisma.scheduledTaskRun.create({
+      const record = await this.prisma.scheduledTaskRun.create({
         data: {
           taskKey: key,
           taskName: task.name,
@@ -207,6 +242,19 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
           startedAt,
           finishedAt,
         },
+      })
+      await this.operationLogs.record({
+        actorType: OperationActorType.ScheduledTask,
+        module: 'scheduled_tasks',
+        action: 'run_task',
+        targetType: 'scheduled_task',
+        targetId: key,
+        targetTitle: task.name,
+        result: OperationResult.Failed,
+        taskRunId: record.id,
+        errorCode: 'TASK_RUN_FAILED',
+        errorMessage: message,
+        summary: `执行任务失败：${task.name}`,
       })
       return {
         taskKey: key,

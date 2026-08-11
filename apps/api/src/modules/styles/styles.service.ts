@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { StyleStatus } from '@vibe-scribe/shared'
+import { OperationActorType, StyleStatus } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { PageResult } from '../../common/response'
 import type { CreateStyleDto } from './dto/create-style.dto'
 import type { UpdateStyleDto } from './dto/update-style.dto'
@@ -8,10 +9,13 @@ import type { StyleQueryDto } from './dto/style-query.dto'
 
 @Injectable()
 export class StylesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly operationLogs: OperationLogsService,
+  ) {}
 
   async create(dto: CreateStyleDto) {
-    return this.prisma.styleProfile.create({
+    const style = await this.prisma.styleProfile.create({
       data: {
         name: dto.name,
         description: dto.description ?? null,
@@ -20,6 +24,16 @@ export class StylesService {
         applicablePlatforms: dto.applicablePlatforms ?? [],
       },
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'styles',
+      action: 'create',
+      targetType: 'style',
+      targetId: style.id,
+      targetTitle: style.name,
+      summary: `创建风格：${style.name}`,
+    })
+    return style
   }
 
   async findPage(query: StyleQueryDto): Promise<PageResult<unknown>> {
@@ -55,24 +69,69 @@ export class StylesService {
   }
 
   async update(id: string, dto: UpdateStyleDto) {
-    await this.findOne(id)
+    const existing = await this.findOne(id)
     const { applicablePlatforms, ...rest } = dto
-    return this.prisma.styleProfile.update({
+    const updated = await this.prisma.styleProfile.update({
       where: { id },
       data: {
         ...rest,
         ...(applicablePlatforms !== undefined ? { applicablePlatforms } : {}),
       },
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'styles',
+      action: 'update',
+      targetType: 'style',
+      targetId: id,
+      targetTitle: existing.name,
+      summary: `更新风格：${existing.name}`,
+    })
+    return updated
   }
 
   async remove(id: string) {
-    await this.findOne(id)
-    return this.prisma.styleProfile.delete({ where: { id } })
+    const style = await this.findOne(id)
+    const deleted = await this.prisma.styleProfile.delete({ where: { id } })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'styles',
+      action: 'delete',
+      targetType: 'style',
+      targetId: id,
+      targetTitle: style.name,
+      summary: `删除风格：${style.name}`,
+    })
+    return deleted
   }
 
   async setStatus(id: string, status: StyleStatus) {
-    await this.findOne(id)
-    return this.prisma.styleProfile.update({ where: { id }, data: { status } })
+    const style = await this.findOne(id)
+    const updated = await this.prisma.styleProfile.update({
+      where: { id },
+      data: { status },
+    })
+    const action =
+      status === StyleStatus.Active
+        ? 'enable'
+        : status === StyleStatus.Draft
+          ? 'disable'
+          : 'archive'
+    const label =
+      status === StyleStatus.Active
+        ? '启用'
+        : status === StyleStatus.Draft
+          ? '停用'
+          : '归档'
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'styles',
+      action,
+      targetType: 'style',
+      targetId: id,
+      targetTitle: style.name,
+      summary: `${label}风格：${style.name}`,
+    })
+    return updated
   }
 }

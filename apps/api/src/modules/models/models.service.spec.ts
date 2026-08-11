@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common'
 import { ModelsService } from './models.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 
 const modelRecord = {
   id: 'model-1',
@@ -39,6 +40,7 @@ function createCrypto() {
 describe('ModelsService', () => {
   let service: ModelsService
   let prisma: ReturnType<typeof createMockPrisma>
+  let operationLogs: { record: jest.Mock }
   const crypto = createCrypto()
 
   beforeEach(async () => {
@@ -47,11 +49,13 @@ describe('ModelsService', () => {
         ModelsService,
         { provide: PrismaService, useValue: createMockPrisma() },
         { provide: CryptoService, useValue: crypto },
+        { provide: OperationLogsService, useValue: { record: jest.fn() } },
       ],
     }).compile()
 
     service = module.get<ModelsService>(ModelsService)
     prisma = module.get(PrismaService)
+    operationLogs = module.get(OperationLogsService)
   })
 
   it('create 加密存储 API Key，返回脱敏结果且不含明文', async () => {
@@ -111,6 +115,63 @@ describe('ModelsService', () => {
   it('findOne 不存在抛 NotFound', async () => {
     prisma.modelConfig.findUnique.mockResolvedValue(null)
     await expect(service.findOne('nope')).rejects.toBeInstanceOf(NotFoundException)
+  })
+
+  it('create 记录操作日志且 detail 不含 API Key', async () => {
+    prisma.modelConfig.create.mockImplementation(({ data }) => ({
+      ...modelRecord,
+      apiKeyEncrypted: data.apiKeyEncrypted,
+    }))
+    await service.create({
+      protocol: 'openai_compatible',
+      name: 'GPT',
+      modelId: 'gpt-4o-mini',
+      baseUrl: 'https://x.com',
+      apiKey: 'sk-plain-secret-123456789',
+    })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorType: 'user',
+        module: 'models',
+        action: 'create',
+        targetType: 'model_config',
+        targetId: 'model-1',
+        summary: '创建模型配置：GPT 写作主模型',
+      }),
+    )
+    const arg = operationLogs.record.mock.calls[0][0]
+    expect(arg.detail).toEqual(
+      expect.not.objectContaining({
+        apiKey: expect.anything(),
+        apiKeyEncrypted: expect.anything(),
+      }),
+    )
+    expect(JSON.stringify(arg)).not.toContain('sk-plain-secret')
+  })
+
+  it('update 传新 apiKey 记录 keyChanged 且不含密钥', async () => {
+    prisma.modelConfig.findUnique.mockResolvedValue(modelRecord)
+    prisma.modelConfig.update.mockImplementation(({ data }) => ({
+      ...modelRecord,
+      apiKeyEncrypted: data.apiKeyEncrypted ?? modelRecord.apiKeyEncrypted,
+    }))
+    await service.update('model-1', { apiKey: 'new-secret-key-xyz' })
+    const arg = operationLogs.record.mock.calls[0][0]
+    expect(arg.detail).toEqual(expect.objectContaining({ keyChanged: true }))
+    expect(JSON.stringify(arg)).not.toContain('new-secret-key-xyz')
+    expect(JSON.stringify(arg)).not.toContain('apiKeyEncrypted')
+  })
+
+  it('setStatus 启用记录 enable 日志', async () => {
+    prisma.modelConfig.findUnique.mockResolvedValue(modelRecord)
+    prisma.modelConfig.update.mockResolvedValue({ ...modelRecord, status: 'active' })
+    await service.setStatus('model-1', 'active')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'enable',
+        summary: '启用模型配置：GPT 写作主模型',
+      }),
+    )
   })
 
   describe('testConnection 真实连通性测试', () => {
@@ -348,6 +409,33 @@ describe('ModelsService', () => {
       const result = await service.testConnection('model-1')
       expect(result.success).toBe(true)
       expect(fetchSpy).toHaveBeenCalledTimes(2)
+    })
+
+    it('testConnection 成功记录操作日志（恰好一次）', async () => {
+      const realModel = {
+        ...modelRecord,
+        apiKeyEncrypted: crypto.encrypt('sk-real-abcdef1234567890'),
+      }
+      prisma.modelConfig.findUnique.mockResolvedValue(realModel)
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Map([['content-type', 'application/json']]),
+        json: async () => ({ data: [{ id: 'gpt-4o-mini' }] }),
+        text: async () => '{}',
+      } as never)
+      const result = await service.testConnection('model-1')
+      expect(result.success).toBe(true)
+      expect(operationLogs.record).toHaveBeenCalledTimes(1)
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          module: 'models',
+          action: 'test_model_connection',
+          result: 'success',
+          summary: '测试模型连接：GPT 写作主模型',
+          detail: expect.objectContaining({ latencyMs: expect.any(Number) }),
+        }),
+      )
     })
   })
 })
