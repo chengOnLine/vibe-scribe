@@ -130,6 +130,19 @@ enum ArticleVersionSource {
   restore
 }
 
+enum OperationActorType {
+  user
+  system
+  ai
+  scheduled_task
+}
+
+enum OperationResult {
+  success
+  failed
+  partial_success
+}
+
 model Article {
   id                 String        @id @default(uuid())
   userId             String?       @map("user_id")
@@ -476,4 +489,42 @@ model ArticleVersion {
   @@index([articleId])
   @@index([generationTraceId])
   @@map("article_versions")
+}
+
+model OperationLog {
+  id              String             @id @default(uuid())
+  actorType       OperationActorType @map("actor_type")
+  actorId         String?            @map("actor_id") @db.VarChar(64)
+  actorName       String?            @map("actor_name") @db.VarChar(255)
+  module          String             @db.VarChar(64)
+  action          String             @db.VarChar(64)
+  result          OperationResult    @default(success)
+  targetType      String?            @map("target_type") @db.VarChar(64)
+  targetId        String?            @map("target_id") @db.VarChar(64)
+  targetTitle     String?            @map("target_title") @db.VarChar(255)
+  summary         String             @db.VarChar(512)
+  detail          Json?
+  diff            Json?
+  metadata        Json?
+  requestId       String?            @map("request_id") @db.VarChar(64)
+  correlationId   String?            @map("correlation_id") @db.VarChar(64)
+  traceId         String?            @map("trace_id") @db.VarChar(64)
+  taskRunId       String?            @map("task_run_id") @db.VarChar(64)
+  method          String?            @db.VarChar(16)
+  path            String?            @db.VarChar(255)
+  ip              String?            @db.VarChar(64)
+  userAgent       String?            @map("user_agent") @db.VarChar(512)
+  durationMs      Int?               @map("duration_ms")
+  errorCode       String?            @map("error_code") @db.VarChar(64)
+  errorMessage    String?            @map("error_message") @db.Text
+  createdAt       DateTime           @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([module, action])
+  @@index([targetType, targetId])
+  @@index([actorType, actorId])
+  @@index([result])
+  @@index([requestId])
+  @@index([correlationId])
+  @@map("operation_logs")
 }
