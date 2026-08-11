@@ -330,6 +330,10 @@ onUnmounted(() => {
                 <span class="placeholder-badge">{{ (item.sourceName || '热点').slice(0, 2) }}</span>
               </div>
               <span v-if="selectedIds.includes(item.id)" class="check-badge">✓</span>
+              <div v-if="item.summary" class="cover-summary">
+                <span class="summary-label">摘要</span>
+                <p>{{ item.summary }}</p>
+              </div>
               <div class="cover-overlay">
                 <div class="overlay-tags">
                   <n-tag v-if="item.heatScore != null" size="tiny" :type="item.heatScore >= 80 ? 'error' : 'warning'">
@@ -361,7 +365,6 @@ onUnmounted(() => {
               <span v-for="k in visibleKeywords(item)" :key="k" class="kw-chip">{{ k }}</span>
               <span v-if="hiddenKeywordCount(item)" class="kw-chip is-muted">+{{ hiddenKeywordCount(item) }}</span>
             </div>
-            <p v-if="item.summary" class="record-desc">{{ item.summary }}</p>
           </template>
 
           <!-- 列表模式：横向布局，封面在左，信息在右 -->
@@ -378,6 +381,10 @@ onUnmounted(() => {
                 <span class="placeholder-badge">{{ (item.sourceName || '热点').slice(0, 2) }}</span>
               </div>
               <span v-if="selectedIds.includes(item.id)" class="check-badge">✓</span>
+              <div v-if="item.summary" class="cover-summary">
+                <span class="summary-label">摘要</span>
+                <p>{{ item.summary }}</p>
+              </div>
             </div>
             <div class="list-body">
               <div class="record-top">
@@ -395,7 +402,6 @@ onUnmounted(() => {
                 <span v-for="k in visibleKeywords(item)" :key="k" class="kw-chip">{{ k }}</span>
                 <span v-if="hiddenKeywordCount(item)" class="kw-chip is-muted">+{{ hiddenKeywordCount(item) }}</span>
               </div>
-              <p v-if="item.summary" class="record-desc">{{ item.summary }}</p>
               <div class="record-meta">
                 <span class="meta-source">来源：{{ item.sourceName || '未知' }}</span>
                 <span v-if="item.collectedAt">{{ item.collectedAt.slice(0, 10) }}</span>
@@ -702,6 +708,59 @@ onUnmounted(() => {
     rgba(0, 0, 0, 0) 76%
   );
   pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.cover-summary {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px;
+  color: #fff;
+  background:
+    linear-gradient(to top, rgba(20, 28, 22, 0.92) 0%, rgba(20, 28, 22, 0.76) 56%, rgba(20, 28, 22, 0.32) 100%),
+    radial-gradient(circle at 20% 12%, rgba(255, 255, 255, 0.16), transparent 34%);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+}
+
+.record-card:hover .cover-summary {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.record-card:hover .cover-overlay {
+  opacity: 0;
+}
+
+.summary-label {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cover-summary p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 13px;
+  line-height: 1.68;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .overlay-tags {
@@ -776,12 +835,6 @@ onUnmounted(() => {
   padding: 8px 14px 0;
 }
 
-/* 网格模式下卡片底部的摘要（列表模式的在 .list-body 内） */
-.record-card > .record-desc {
-  min-height: 48px;
-  padding: 8px 14px 14px;
-}
-
 /* ============================================
    列表模式：横向布局
    ============================================ */
@@ -853,6 +906,14 @@ onUnmounted(() => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.list-cover .cover-summary {
+  padding: 12px;
+}
+
+.list-cover .cover-summary p {
+  -webkit-line-clamp: 4;
 }
 
 .record-meta {
