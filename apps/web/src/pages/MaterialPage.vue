@@ -198,11 +198,16 @@ function materialPreview(item: Material): string {
 
 function visibleMediaFiles(item: Material) {
   const files = item.mediaFiles ?? []
-  return files.length > 9 ? files.slice(0, 8) : files.slice(0, 9)
+  return files.length > 6 ? files.slice(0, 5) : files.slice(0, 6)
 }
 
 function hiddenMediaCount(item: Material) {
-  return Math.max((item.mediaFiles?.length ?? 0) - 8, 0)
+  return Math.max((item.mediaFiles?.length ?? 0) - 5, 0)
+}
+
+function mediaPlaceholderCount(item: Material) {
+  const count = item.mediaFiles?.length ?? 0
+  return Math.max(6 - count, 0)
 }
 
 onMounted(fetchList)
@@ -259,51 +264,55 @@ onMounted(fetchList)
         <!-- 素材卡片 -->
         <article v-for="item in items" :key="item.id" class="record-card">
           <!-- 文章素材：封面块（正文首图 / 品牌渐变占位），标题叠封面上 -->
-          <div v-if="item.type === 'article'" class="cover-block">
-            <img
-              v-if="coverFor(item)"
-              :src="coverFor(item)"
-              :alt="item.title"
-              loading="lazy"
-              class="cover-img"
-            >
-            <div v-else class="cover-placeholder">
-              <span class="placeholder-badge">文章</span>
-            </div>
-            <div class="cover-overlay">
-              <span class="cover-type-tag">文章素材</span>
-              <strong class="cover-title" :title="item.title">{{ item.title }}</strong>
-            </div>
-            <div v-if="materialPreview(item)" class="cover-summary">
-              <span class="summary-label">预览</span>
-              <p>{{ materialPreview(item) }}</p>
-            </div>
-          </div>
-          <div v-if="viewMode === 'list' && item.type === 'article'" class="record-title">
-            <strong>{{ item.title }}</strong>
-          </div>
-
-          <!-- 媒体包：标题 + 缩略图区 -->
-          <template v-else>
-            <div class="record-title">
-              <strong>{{ item.title }}</strong>
-            </div>
-            <div v-if="(item.mediaFiles?.length ?? 0) > 0" class="preview-block preview-media">
-              <div class="media-thumbs">
-                <div v-for="f in visibleMediaFiles(item)" :key="f.id" class="media-thumb">
-                  <n-image :src="f.url" width="100%" height="100%" object-fit="cover" preview-disabled />
-                </div>
-                <div v-if="(item.mediaFiles?.length ?? 0) > 9" class="media-thumb more">
-                  +{{ hiddenMediaCount(item) }}
-                </div>
+          <template v-if="item.type === 'article'">
+            <div class="cover-block">
+              <img
+                v-if="coverFor(item)"
+                :src="coverFor(item)"
+                :alt="item.title"
+                loading="lazy"
+                class="cover-img"
+              >
+              <div v-else class="cover-placeholder">
+                <span class="placeholder-badge">文章</span>
+              </div>
+              <div class="cover-overlay">
+                <span class="cover-type-tag">文章素材</span>
+                <strong class="cover-title" :title="item.title">{{ item.title }}</strong>
               </div>
               <div v-if="materialPreview(item)" class="cover-summary">
                 <span class="summary-label">预览</span>
                 <p>{{ materialPreview(item) }}</p>
               </div>
             </div>
-            <div v-else class="preview-block preview-media is-empty">
-              <span>暂无媒体</span>
+            <div v-if="viewMode === 'list'" class="record-title">
+              <strong>{{ item.title }}</strong>
+            </div>
+          </template>
+
+          <!-- 媒体包：标题 + 缩略图区 -->
+          <template v-else>
+            <div class="record-title">
+              <strong>{{ item.title }}</strong>
+            </div>
+            <div class="preview-block preview-media">
+              <div class="media-thumbs">
+                <div v-for="f in visibleMediaFiles(item)" :key="f.id" class="media-thumb">
+                  <n-image :src="f.url" width="100%" height="100%" object-fit="cover" preview-disabled />
+                </div>
+                <div v-if="(item.mediaFiles?.length ?? 0) > 6" class="media-thumb more">
+                  +{{ hiddenMediaCount(item) }}
+                </div>
+                <div
+                  v-for="idx in mediaPlaceholderCount(item)"
+                  :key="`placeholder-${item.id}-${idx}`"
+                  class="media-thumb placeholder"
+                />
+              </div>
+              <div v-if="materialPreview(item)" class="cover-summary">
+                <span class="summary-label">预览</span>
+                <p>{{ materialPreview(item) }}</p>
+              </div>
             </div>
           </template>
 
@@ -670,7 +679,7 @@ onMounted(fetchList)
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
   padding: 8px;
-  aspect-ratio: 1;
+  aspect-ratio: 3 / 2;
 }
 
 .media-thumb {
@@ -681,11 +690,6 @@ onMounted(fetchList)
   background: radial-gradient(circle at 70% 25%, rgba(99, 118, 99, 0.16) 0%, rgba(99, 118, 99, 0) 42%), #F6F1E7;
 }
 
-.media-thumb:first-child:last-child {
-  grid-column: 1 / -1;
-  grid-row: 1 / -1;
-}
-
 .media-thumb.more {
   display: flex;
   align-items: center;
@@ -694,6 +698,13 @@ onMounted(fetchList)
   color: var(--vs-text-secondary);
   font-size: 13px;
   font-weight: 700;
+}
+
+.media-thumb.placeholder {
+  border-style: dashed;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.5), rgba(246, 241, 231, 0.84)),
+    radial-gradient(circle at 70% 25%, rgba(99, 118, 99, 0.1), transparent 42%);
 }
 
 .preview-media.is-empty {
