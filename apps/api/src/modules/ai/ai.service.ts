@@ -422,12 +422,13 @@ export class AIService {
     })
     if (!res.ok) throw new Error(`模型调用失败: ${res.status}`)
     const json = (await res.json()) as {
-      content?: { text?: string }[]
+      content?: { type?: string; text?: string }[]
       choices?: { message?: { content?: string } }[]
     }
-    const text = (json.choices?.[0]?.message?.content ??
-      json.content?.[0]?.text ??
-      '') as string
+    const anthropicText =
+      json.content?.find((item) => item.type === 'text' && item.text)?.text ??
+      json.content?.find((item) => item.text)?.text
+    const text = (json.choices?.[0]?.message?.content ?? anthropicText ?? '') as string
     if (!text.trim()) throw new Error('模型返回为空')
     return text
   }

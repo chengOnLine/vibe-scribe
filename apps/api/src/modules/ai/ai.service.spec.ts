@@ -337,6 +337,49 @@ describe('AIService 模型调用与 mock 降级', () => {
       ])
     })
 
+    it('parses anthropic responses where thinking content appears before text content', async () => {
+      const realModel = {
+        id: 'm-rec-real',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          content: [
+            { type: 'thinking', thinking: 'need produce JSON' },
+            {
+              type: 'text',
+              text: JSON.stringify({
+                items: [
+                  {
+                    title: 'Cursor 转 Codex 后怎么选',
+                    angle: '从前端工作流做对比实验',
+                    reason: '热点直接关联 AI 编程工具迁移',
+                    score: 90,
+                    hotspots: [{ id: 'h1', role: 'primary', relevanceScore: 95 }],
+                  },
+                ],
+              }),
+            },
+          ],
+        }),
+      } as never)
+
+      const result = await service.recommendStructuredOpportunities({
+        strategy: { id: 's1', name: 'AI 开发者热点行动指南', angles: '前端工作流' },
+        hotspots: [{ id: 'h1', title: 'Cursor 转 Codex 大半个月', heatScore: 90 }],
+        limit: 1,
+      })
+
+      expect(result.degraded).toBe(false)
+      expect(result.items[0].title).toBe('Cursor 转 Codex 后怎么选')
+    })
+
     it('rejects structured recommendations that reference unknown hotspot ids', async () => {
       await expect(
         service.parseStructuredRecommendationsForTest(
