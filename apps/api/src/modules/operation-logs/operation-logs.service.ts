@@ -90,6 +90,20 @@ const OPERATION_LOG_ACTIONS = [
   { value: 'update_task_config', label: '更新任务配置', module: 'scheduled_tasks' },
 ] satisfies OperationLogFacets['actions']
 
+/** 纯日期格式：YYYY-MM-DD */
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * 将 dateTo 转成 createdAt 查询上界。纯日期（YYYY-MM-DD）钳制到当日 23:59:59.999，
+ * 避免 lte 落在当日 00:00 导致 off-by-one 排除当日日志；完整日期时间串原样转换。
+ */
+function toDateToUpperBound(dateTo: string): Date {
+  if (DATE_ONLY_PATTERN.test(dateTo)) {
+    return new Date(`${dateTo}T23:59:59.999`)
+  }
+  return new Date(dateTo)
+}
+
 @Injectable()
 export class OperationLogsService {
   private readonly logger = new Logger(OperationLogsService.name)
@@ -175,7 +189,7 @@ export class OperationLogsService {
         ? {
             createdAt: {
               ...(dateFrom ? { gte: new Date(dateFrom) } : {}),
-              ...(dateTo ? { lte: new Date(dateTo) } : {}),
+              ...(dateTo ? { lte: toDateToUpperBound(dateTo) } : {}),
             },
           }
         : {}),

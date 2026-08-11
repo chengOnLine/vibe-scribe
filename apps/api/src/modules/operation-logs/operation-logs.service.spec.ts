@@ -186,6 +186,18 @@ describe('OperationLogsService', () => {
     )
   })
 
+  it('list dateTo 为纯日期时钳制到当日末，包含当日且不含次日', async () => {
+    prisma.operationLog.findMany.mockResolvedValue([])
+    prisma.operationLog.count.mockResolvedValue(0)
+    await service.list({ dateTo: '2026-08-11' })
+    const where = prisma.operationLog.findMany.mock.calls[0][0].where
+    const lte = where.createdAt.lte as Date
+    expect(lte.getTime()).toBeGreaterThanOrEqual(
+      new Date('2026-08-11T12:00:00.000Z').getTime(),
+    )
+    expect(lte.getTime()).toBeLessThan(new Date('2026-08-12T00:00:00.000Z').getTime())
+  })
+
   it('detail 按 id 返回记录并补全详情字段', async () => {
     prisma.operationLog.findUnique.mockResolvedValue(operationLogRecord)
     const result = await service.detail('log-1')

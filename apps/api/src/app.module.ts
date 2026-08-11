@@ -18,6 +18,7 @@ import { HotspotsModule } from './modules/hotspots/hotspots.module'
 import { DashboardModule } from './modules/dashboard/dashboard.module'
 import { AIModule } from './modules/ai/ai.module'
 import { ScheduledTasksModule } from './modules/scheduled-tasks/scheduled-tasks.module'
+import { OperationLogsModule } from './modules/operation-logs/operation-logs.module'
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { ScheduledTasksModule } from './modules/scheduled-tasks/scheduled-tasks.
     DashboardModule,
     AIModule,
     ScheduledTasksModule,
+    OperationLogsModule,
   ],
   controllers: [AppController],
 })
