@@ -4,8 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
-import { MaterialSourceType, MaterialStatus, MaterialType } from '@vibe-scribe/shared'
+import {
+  MaterialSourceType,
+  MaterialStatus,
+  MaterialType,
+  OperationActorType,
+} from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { PageResult } from '../../common/response'
 import type { CreateArticleMaterialDto } from './dto/create-article-material.dto'
 import type { CreateMediaPackDto } from './dto/create-media-pack.dto'
@@ -27,7 +33,10 @@ const materialInclude = {
 
 @Injectable()
 export class MaterialsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly operationLogs: OperationLogsService,
+  ) {}
 
   /** 新建文章素材 */
   async createArticleMaterial(dto: CreateArticleMaterialDto) {
@@ -35,7 +44,7 @@ export class MaterialsService {
     if (!keyword) {
       throw new BadRequestException({ message: '素材必须维护至少一个关键字', field: 'keywords' })
     }
-    return this.prisma.material.create({
+    const material = await this.prisma.material.create({
       data: {
         type: MaterialType.Article,
         title: dto.title,
@@ -50,6 +59,17 @@ export class MaterialsService {
       },
       include: materialInclude,
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'materials',
+      action: 'create_material',
+      targetType: 'material',
+      targetId: material.id,
+      targetTitle: material.title,
+      summary: `创建素材：${material.title}`,
+      detail: { type: material.type, sourceType: material.sourceType },
+    })
+    return material
   }
 
   /** 新建媒体包：关联已上传文件 */
@@ -61,8 +81,8 @@ export class MaterialsService {
     if (!dto.mediaFileIds.length) {
       throw new BadRequestException({ message: '媒体包至少需要 1 个文件', field: 'mediaFileIds' })
     }
-    return this.prisma.$transaction(async (tx) => {
-      const material = await tx.material.create({
+    const material = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.material.create({
         data: {
           type: MaterialType.MediaPack,
           title: dto.title,
@@ -75,13 +95,28 @@ export class MaterialsService {
       })
       await tx.mediaFile.updateMany({
         where: { id: { in: dto.mediaFileIds } },
-        data: { materialId: material.id },
+        data: { materialId: created.id },
       })
       return tx.material.findUniqueOrThrow({
-        where: { id: material.id },
+        where: { id: created.id },
         include: materialInclude,
       })
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'materials',
+      action: 'create_material',
+      targetType: 'material',
+      targetId: material.id,
+      targetTitle: material.title,
+      summary: `创建媒体包：${material.title}`,
+      detail: {
+        type: 'media_pack',
+        sourceType: 'manual_upload',
+        fileCount: dto.mediaFileIds.length,
+      },
+    })
+    return material
   }
 
   async findPage(query: MaterialQueryDto): Promise<PageResult<unknown>> {
@@ -146,7 +181,7 @@ export class MaterialsService {
       keywordData = { keyword, keywords }
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       if (mediaFileIds && existing.type === MaterialType.MediaPack) {
         await tx.mediaFile.updateMany({
           where: { materialId: id },
@@ -166,6 +201,17 @@ export class MaterialsService {
         include: materialInclude,
       })
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'materials',
+      action: 'update_material',
+      targetType: 'material',
+      targetId: id,
+      targetTitle: updated.title,
+      summary: `更新素材：${updated.title}`,
+      detail: { type: updated.type },
+    })
+    return updated
   }
 
   /** 删除素材：被引用时返回 409 冲突，提示影响 */
@@ -186,6 +232,15 @@ export class MaterialsService {
       )
     }
     await this.prisma.material.delete({ where: { id } })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'materials',
+      action: 'delete',
+      targetType: 'material',
+      targetId: id,
+      targetTitle: existing.title,
+      summary: `删除素材：${existing.title}`,
+    })
     return { deleted: true }
   }
 
@@ -194,7 +249,7 @@ export class MaterialsService {
     const material = await this.prisma.material.findUnique({ where: { id } })
     if (!material) throw new NotFoundException('素材不存在')
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       let articleId = dto.articleId
       if (!articleId) {
         const article = await tx.article.create({
@@ -218,6 +273,17 @@ export class MaterialsService {
       })
       return { articleId, materialId: id }
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'materials',
+      action: 'cite_material',
+      targetType: 'material',
+      targetId: id,
+      targetTitle: material.title,
+      summary: `引用素材到工作台：${material.title}`,
+      detail: { articleId: result.articleId },
+    })
+    return result
   }
 
   /** 按热点/原链接/标题查重（热点转素材用） */

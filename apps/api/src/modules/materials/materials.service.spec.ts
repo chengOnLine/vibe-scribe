@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common'
 import { MaterialsService } from './materials.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { MaterialType } from '@vibe-scribe/shared'
 
 const materialRecord = {
@@ -46,14 +47,20 @@ function createMockPrisma() {
 describe('MaterialsService', () => {
   let service: MaterialsService
   let prisma: ReturnType<typeof createMockPrisma>
+  let operationLogs: { record: jest.Mock }
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [MaterialsService, { provide: PrismaService, useValue: createMockPrisma() }],
+      providers: [
+        MaterialsService,
+        { provide: PrismaService, useValue: createMockPrisma() },
+        { provide: OperationLogsService, useValue: { record: jest.fn() } },
+      ],
     }).compile()
 
     service = module.get<MaterialsService>(MaterialsService)
     prisma = module.get(PrismaService)
+    operationLogs = module.get(OperationLogsService)
   })
 
   it('createArticleMaterial 无关键字抛 BadRequest', async () => {
@@ -113,6 +120,90 @@ describe('MaterialsService', () => {
     prisma.material.findUnique.mockResolvedValue({ ...materialRecord, articles: [] })
     prisma.material.delete.mockResolvedValue(materialRecord)
     await expect(service.remove('material-1')).resolves.toEqual({ deleted: true })
+  })
+
+  it('createArticleMaterial 成功时记录操作日志', async () => {
+    prisma.material.create.mockResolvedValue(materialRecord)
+    await service.createArticleMaterial({ title: '实测报告', body: '正文', keywords: ['AI'] })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'materials',
+        action: 'create_material',
+        targetType: 'material',
+        targetId: 'material-1',
+      }),
+    )
+  })
+
+  it('createMediaPack 成功时记录操作日志', async () => {
+    prisma.material.create.mockResolvedValue({ ...materialRecord, id: 'pack-1', type: 'media_pack' })
+    prisma.material.findUniqueOrThrow.mockResolvedValue({ ...materialRecord, id: 'pack-1', type: 'media_pack' })
+    await service.createMediaPack({
+      title: '截图包',
+      keywords: ['截图'],
+      mediaFileIds: ['f1', 'f2'],
+    })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'materials',
+        action: 'create_material',
+        targetType: 'material',
+        targetId: 'pack-1',
+      }),
+    )
+  })
+
+  it('update 成功时记录操作日志', async () => {
+    prisma.material.findUnique.mockResolvedValue(materialRecord)
+    prisma.material.update.mockResolvedValue(materialRecord)
+    prisma.material.findUniqueOrThrow.mockResolvedValue(materialRecord)
+    await service.update('material-1', { title: '新标题' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'materials',
+        action: 'update_material',
+        targetType: 'material',
+        targetId: 'material-1',
+      }),
+    )
+  })
+
+  it('remove 被引用冲突时不记录日志', async () => {
+    prisma.material.findUnique.mockResolvedValue({
+      ...materialRecord,
+      articles: [{ article: { id: 'a1', title: '文章1' } }],
+    })
+    await expect(service.remove('material-1')).rejects.toBeInstanceOf(ConflictException)
+    expect(operationLogs.record).not.toHaveBeenCalled()
+  })
+
+  it('remove 未被引用删除时记录操作日志', async () => {
+    prisma.material.findUnique.mockResolvedValue({ ...materialRecord, articles: [] })
+    prisma.material.delete.mockResolvedValue(materialRecord)
+    await service.remove('material-1')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'materials',
+        action: 'delete',
+        targetType: 'material',
+        targetId: 'material-1',
+      }),
+    )
+  })
+
+  it('citeToWorkbench 成功时记录操作日志', async () => {
+    prisma.material.findUnique.mockResolvedValue(materialRecord)
+    prisma.article.findUnique.mockResolvedValue({ id: 'a1' })
+    prisma.articleMaterial.upsert.mockResolvedValue({})
+    await service.citeToWorkbench('material-1', { articleId: 'a1' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'materials',
+        action: 'cite_material',
+        targetType: 'material',
+        targetId: 'material-1',
+      }),
+    )
   })
 
   it('citeToWorkbench 无 articleId 时创建新文章', async () => {

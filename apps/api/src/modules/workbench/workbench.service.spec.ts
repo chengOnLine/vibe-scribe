@@ -3,6 +3,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { WorkbenchService } from './workbench.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { ArticleStatus } from '@vibe-scribe/shared'
 
 const aiMock = {
@@ -61,6 +62,7 @@ function createMockPrisma() {
 describe('WorkbenchService', () => {
   let service: WorkbenchService
   let prisma: ReturnType<typeof createMockPrisma>
+  let operationLogs: { record: jest.Mock }
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -68,11 +70,13 @@ describe('WorkbenchService', () => {
         WorkbenchService,
         { provide: PrismaService, useValue: createMockPrisma() },
         { provide: AIService, useValue: aiMock },
+        { provide: OperationLogsService, useValue: { record: jest.fn() } },
       ],
     }).compile()
 
     service = module.get<WorkbenchService>(WorkbenchService)
     prisma = module.get(PrismaService)
+    operationLogs = module.get(OperationLogsService)
   })
 
   it('getArticle 不存在抛 NotFound', async () => {
@@ -184,5 +188,74 @@ describe('WorkbenchService', () => {
     expect(prisma.articleVersion.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ source: 'ai_generate', generationTraceId: 'trace-1' }),
     })
+  })
+
+  it('createArticle 成功时记录操作日志', async () => {
+    prisma.article.create.mockResolvedValue(articleRecord)
+    await service.createArticle({ title: '新文章' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'workbench',
+        action: 'create',
+        targetType: 'article',
+        targetId: 'a1',
+      }),
+    )
+  })
+
+  it('save 成功时记录保存草稿日志', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      body: '正文内容',
+      status: ArticleStatus.Draft,
+    })
+    await service.save('a1', { body: '正文内容' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'workbench',
+        action: 'save_draft',
+        targetType: 'article',
+        targetId: 'a1',
+      }),
+    )
+  })
+
+  it('complete 成功时记录完成日志', async () => {
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      title: '标题',
+      body: '正文',
+      status: ArticleStatus.Completed,
+    })
+    await service.complete('a1', { title: '标题', body: '正文' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'workbench',
+        action: 'complete_article',
+        targetType: 'article',
+        targetId: 'a1',
+      }),
+    )
+  })
+
+  it('generateDraft 成功时记录 AI 生成日志并带 versionId', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    prisma.generationTrace.create.mockResolvedValue({ id: 'trace-1' })
+    prisma.articleVersion.create.mockResolvedValue({ id: 'version-1' })
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      status: ArticleStatus.Draft,
+    })
+    await service.generateDraft('a1', {})
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'workbench',
+        action: 'generate_draft',
+        targetType: 'article',
+        targetId: 'a1',
+        metadata: { versionId: 'version-1' },
+      }),
+    )
   })
 })

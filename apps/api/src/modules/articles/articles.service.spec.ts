@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { ArticlesService } from './articles.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { ArticleStatus } from '@vibe-scribe/shared'
 
 const articleRecord = {
@@ -38,14 +39,20 @@ function createMockPrisma() {
 describe('ArticlesService', () => {
   let service: ArticlesService
   let prisma: ReturnType<typeof createMockPrisma>
+  let operationLogs: { record: jest.Mock }
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ArticlesService, { provide: PrismaService, useValue: createMockPrisma() }],
+      providers: [
+        ArticlesService,
+        { provide: PrismaService, useValue: createMockPrisma() },
+        { provide: OperationLogsService, useValue: { record: jest.fn() } },
+      ],
     }).compile()
 
     service = module.get<ArticlesService>(ArticlesService)
     prisma = module.get(PrismaService)
+    operationLogs = module.get(OperationLogsService)
   })
 
   it('create 全部为空抛 BadRequest', async () => {
@@ -113,5 +120,72 @@ describe('ArticlesService', () => {
     prisma.article.findUnique.mockResolvedValue(articleRecord)
     prisma.article.delete.mockResolvedValue(articleRecord)
     await expect(service.remove('article-1')).resolves.toEqual({ deleted: true })
+  })
+
+  it('create 成功时记录操作日志', async () => {
+    prisma.article.create.mockResolvedValue(articleRecord)
+    await service.create({ topic: 'AI 写作' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'articles',
+        action: 'create',
+        targetType: 'article',
+        targetId: 'article-1',
+      }),
+    )
+  })
+
+  it('archive 成功时记录操作日志', async () => {
+    prisma.article.findUnique.mockResolvedValue({ ...articleRecord, status: 'draft' })
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      status: 'archived',
+      archivedFromStatus: 'draft',
+    })
+    await service.archive('article-1')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'articles',
+        action: 'archive',
+        targetType: 'article',
+        targetId: 'article-1',
+      }),
+    )
+  })
+
+  it('restore 成功时记录操作日志', async () => {
+    prisma.article.findUnique.mockResolvedValue({
+      ...articleRecord,
+      status: 'archived',
+      archivedFromStatus: 'completed',
+    })
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      status: 'completed',
+      archivedFromStatus: null,
+    })
+    await service.restore('article-1')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'articles',
+        action: 'restore',
+        targetType: 'article',
+        targetId: 'article-1',
+      }),
+    )
+  })
+
+  it('remove 成功时记录操作日志', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    prisma.article.delete.mockResolvedValue(articleRecord)
+    await service.remove('article-1')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'articles',
+        action: 'delete',
+        targetType: 'article',
+        targetId: 'article-1',
+      }),
+    )
   })
 })

@@ -1,6 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
-import { ArticleStatus, ArticleSourceMode } from '@vibe-scribe/shared'
+import {
+  ArticleStatus,
+  ArticleSourceMode,
+  OperationActorType,
+} from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { PageResult } from '../../common/response'
 import type { CreateArticleDto } from './dto/create-article.dto'
 import type { UpdateArticleDto } from './dto/update-article.dto'
@@ -40,7 +45,10 @@ async function fillCoverImages<T extends { coverImageIds?: unknown }>(
 
 @Injectable()
 export class ArticlesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly operationLogs: OperationLogsService,
+  ) {}
 
   async create(dto: CreateArticleDto) {
     const hasContent = [
@@ -56,7 +64,7 @@ export class ArticlesService {
         field: 'title',
       })
     }
-    return this.prisma.article.create({
+    const article = await this.prisma.article.create({
       data: {
         title: dto.title ?? null,
         topic: dto.topic ?? null,
@@ -70,6 +78,16 @@ export class ArticlesService {
       },
       include: articleInclude,
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'create',
+      targetType: 'article',
+      targetId: article.id,
+      targetTitle: article.title,
+      summary: `创建文章：${article.title}`,
+    })
+    return article
   }
 
   async findPage(query: ArticleQueryDto): Promise<PageResult<unknown>> {
@@ -124,7 +142,17 @@ export class ArticlesService {
       include: articleInclude,
     })
     const [filled] = await fillCoverImages(this.prisma, [updated])
-    return this.toViewModel(filled, true)
+    const view = this.toViewModel(filled, true)
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'update',
+      targetType: 'article',
+      targetId: id,
+      targetTitle: updated.title,
+      summary: `更新文章：${updated.title}`,
+    })
+    return view
   }
 
   /** 归档：记录归档前状态 */
@@ -137,7 +165,18 @@ export class ArticlesService {
       include: articleInclude,
     })
     const [filled] = await fillCoverImages(this.prisma, [updated])
-    return this.toViewModel(filled, true)
+    const view = this.toViewModel(filled, true)
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'archive',
+      targetType: 'article',
+      targetId: id,
+      targetTitle: record.title as string | null,
+      metadata: { archivedFromStatus: record.status },
+      summary: `归档文章：${record.title}`,
+    })
+    return view
   }
 
   /** 恢复：回到归档前状态（缺省草稿） */
@@ -151,12 +190,32 @@ export class ArticlesService {
       include: articleInclude,
     })
     const [filled] = await fillCoverImages(this.prisma, [updated])
-    return this.toViewModel(filled, true)
+    const view = this.toViewModel(filled, true)
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'restore',
+      targetType: 'article',
+      targetId: id,
+      targetTitle: record.title as string | null,
+      metadata: { restoredFromStatus: record.status },
+      summary: `恢复文章：${record.title}`,
+    })
+    return view
   }
 
   async remove(id: string) {
-    await this.findOne(id)
+    const record = await this.findOne(id)
     await this.prisma.article.delete({ where: { id } })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'delete',
+      targetType: 'article',
+      targetId: id,
+      targetTitle: record.title as string | null,
+      summary: `删除文章：${record.title}`,
+    })
     return { deleted: true }
   }
 

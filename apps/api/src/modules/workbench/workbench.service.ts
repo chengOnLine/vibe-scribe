@@ -9,9 +9,11 @@ import {
   GenerationAction,
   GenerationStatus,
   GenerationTargetType,
+  OperationActorType,
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { transitionArticleStatus } from '../articles/article-status'
 import type { SaveWorkbenchDto } from './dto/save-workbench.dto'
 import type { AddWorkbenchMaterialDto } from './dto/add-workbench-material.dto'
@@ -34,6 +36,7 @@ export class WorkbenchService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ai: AIService,
+    private readonly operationLogs: OperationLogsService,
   ) {}
 
   /** 打开工作台文章 */
@@ -54,6 +57,15 @@ export class WorkbenchService {
         summary: payload.summary ?? null,
         status: ArticleStatus.Idea,
       },
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'workbench',
+      action: 'create',
+      targetType: 'article',
+      targetId: article.id,
+      targetTitle: article.title ?? null,
+      summary: '创建工作台文章',
     })
     return { articleId: article.id }
   }
@@ -86,6 +98,16 @@ export class WorkbenchService {
       },
       include: workbenchInclude,
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'workbench',
+      action: 'save_draft',
+      targetType: 'article',
+      targetId: articleId,
+      targetTitle: existing.title ?? null,
+      detail: { status: nextStatus },
+      summary: `保存工作台：${updated.title}`,
+    })
     return this.resolveView(updated)
   }
 
@@ -116,6 +138,15 @@ export class WorkbenchService {
       },
       include: workbenchInclude,
     })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'workbench',
+      action: 'complete_article',
+      targetType: 'article',
+      targetId: articleId,
+      targetTitle: title,
+      summary: `标记完成：${title}`,
+    })
     return this.resolveView(updated)
   }
 
@@ -137,6 +168,15 @@ export class WorkbenchService {
         }),
       ),
     )
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'workbench',
+      action: 'cite_material',
+      targetType: 'article',
+      targetId: dto.materialIds[0],
+      metadata: { articleId, materialCount: dto.materialIds.length },
+      summary: `添加素材引用（${dto.materialIds.length} 个）`,
+    })
     return this.getArticle(articleId)
   }
 
@@ -144,6 +184,15 @@ export class WorkbenchService {
   async removeMaterial(articleId: string, materialId: string) {
     await this.prisma.articleMaterial.deleteMany({
       where: { articleId, materialId, usageType: 'reference' },
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'workbench',
+      action: 'delete',
+      targetType: 'article',
+      targetId: materialId,
+      metadata: { articleId },
+      summary: `移除素材引用：${materialId}`,
     })
     return { removed: true }
   }
@@ -167,6 +216,15 @@ export class WorkbenchService {
       where: { id: articleId },
       data: { coverImageIds: dto.mediaFileIds },
       include: workbenchInclude,
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'workbench',
+      action: 'update',
+      targetType: 'article',
+      targetId: articleId,
+      summary: '更新封面图',
+      detail: { count: dto.mediaFileIds.length },
     })
     return this.resolveView(updated)
   }
@@ -239,7 +297,7 @@ export class WorkbenchService {
     })
 
     // 记录版本
-    await this.prisma.articleVersion.create({
+    const version = await this.prisma.articleVersion.create({
       data: {
         articleId,
         title: generated.title,
@@ -256,6 +314,18 @@ export class WorkbenchService {
         data: { status: ArticleStatus.Draft, title: generated.title },
       })
     }
+
+    await this.operationLogs.record({
+      actorType: OperationActorType.Ai,
+      module: 'workbench',
+      action: 'generate_draft',
+      targetType: 'article',
+      targetId: articleId,
+      targetTitle: article.title ?? null,
+      traceId: trace.id,
+      metadata: { versionId: version.id },
+      summary: 'AI 生成初稿',
+    })
 
     return {
       title: generated.title,
