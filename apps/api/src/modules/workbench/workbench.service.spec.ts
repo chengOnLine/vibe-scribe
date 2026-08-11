@@ -258,4 +258,55 @@ describe('WorkbenchService', () => {
       }),
     )
   })
+
+  it('addMaterials 成功时记录引用素材日志（target 为素材）', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    prisma.articleMaterial.upsert.mockResolvedValue({})
+    await service.addMaterials('a1', { materialIds: ['m1', 'm2'] })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'workbench',
+        action: 'cite_material',
+        targetType: 'material',
+        targetId: 'm1',
+        metadata: { articleId: 'a1', materialCount: 2 },
+      }),
+    )
+  })
+
+  it('addMaterials 空数组不记录日志', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    await service.addMaterials('a1', { materialIds: [] })
+    expect(operationLogs.record).not.toHaveBeenCalled()
+  })
+
+  it('removeMaterial 成功时记录移除日志（target 为素材）', async () => {
+    prisma.articleMaterial.deleteMany.mockResolvedValue({ count: 1 })
+    await service.removeMaterial('a1', 'm1')
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'workbench',
+        action: 'delete',
+        targetType: 'material',
+        targetId: 'm1',
+      }),
+    )
+  })
+
+  it('setCoverImages 成功时记录更新日志', async () => {
+    prisma.mediaFile.findMany.mockResolvedValue([{ id: 'f1', kind: 'image' }])
+    prisma.article.update.mockResolvedValue({
+      ...articleRecord,
+      coverImageIds: ['f1'],
+    })
+    await service.setCoverImages('a1', { mediaFileIds: ['f1'] })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'workbench',
+        action: 'update',
+        targetType: 'article',
+        targetId: 'a1',
+      }),
+    )
+  })
 })

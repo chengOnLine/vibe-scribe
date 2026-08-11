@@ -209,7 +209,7 @@ export class MaterialsService {
       targetId: id,
       targetTitle: updated.title,
       summary: `更新素材：${updated.title}`,
-      detail: { type: updated.type },
+      detail: { type: updated.type, sourceType: updated.sourceType },
     })
     return updated
   }

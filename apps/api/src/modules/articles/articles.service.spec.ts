@@ -188,4 +188,18 @@ describe('ArticlesService', () => {
       }),
     )
   })
+
+  it('update 成功时记录操作日志', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
+    prisma.article.update.mockResolvedValue(articleRecord)
+    await service.update('article-1', { title: '新标题' })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'articles',
+        action: 'update',
+        targetType: 'article',
+        targetId: 'article-1',
+      }),
+    )
+  })
 })

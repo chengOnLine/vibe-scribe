@@ -168,15 +168,17 @@ export class WorkbenchService {
         }),
       ),
     )
-    await this.operationLogs.record({
-      actorType: OperationActorType.User,
-      module: 'workbench',
-      action: 'cite_material',
-      targetType: 'article',
-      targetId: dto.materialIds[0],
-      metadata: { articleId, materialCount: dto.materialIds.length },
-      summary: `添加素材引用（${dto.materialIds.length} 个）`,
-    })
+    if (dto.materialIds.length > 0) {
+      await this.operationLogs.record({
+        actorType: OperationActorType.User,
+        module: 'workbench',
+        action: 'cite_material',
+        targetType: 'material',
+        targetId: dto.materialIds[0],
+        metadata: { articleId, materialCount: dto.materialIds.length },
+        summary: `添加素材引用（${dto.materialIds.length} 个）`,
+      })
+    }
     return this.getArticle(articleId)
   }
 
@@ -189,7 +191,7 @@ export class WorkbenchService {
       actorType: OperationActorType.User,
       module: 'workbench',
       action: 'delete',
-      targetType: 'article',
+      targetType: 'material',
       targetId: materialId,
       metadata: { articleId },
       summary: `移除素材引用：${materialId}`,
