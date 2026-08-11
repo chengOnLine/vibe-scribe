@@ -269,3 +269,33 @@ export const STYLE_STATUS_LABELS: Record<StyleStatus, string> = {
   [StyleStatus.Disabled]: '停用',
   [StyleStatus.Archived]: '已归档',
 }
+
+export const OperationActorType = {
+  User: 'user',
+  System: 'system',
+  Ai: 'ai',
+  ScheduledTask: 'scheduled_task',
+} as const
+export type OperationActorType =
+  (typeof OperationActorType)[keyof typeof OperationActorType]
+
+export const OperationResult = {
+  Success: 'success',
+  Failed: 'failed',
+  PartialSuccess: 'partial_success',
+} as const
+export type OperationResult =
+  (typeof OperationResult)[keyof typeof OperationResult]
+
+export const OPERATION_ACTOR_TYPE_LABELS: Record<OperationActorType, string> = {
+  [OperationActorType.User]: '用户',
+  [OperationActorType.System]: '系统',
+  [OperationActorType.Ai]: 'AI',
+  [OperationActorType.ScheduledTask]: '定时任务',
+}
+
+export const OPERATION_RESULT_LABELS: Record<OperationResult, string> = {
+  [OperationResult.Success]: '成功',
+  [OperationResult.Failed]: '失败',
+  [OperationResult.PartialSuccess]: '部分成功',
+}
