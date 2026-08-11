@@ -112,9 +112,14 @@ export class HotspotsService {
    * 真实采集热点：按启用信源匹配采集器 → 拉取真实数据 → 按 sourceUrl 去重入库。
    * 摘要/正文取自来源（不伪造），缺失的摘要/关键词入库后由 AI 富化补全。
    * options.skipEnrich：定时任务模式跳过 AI 富化（热度刷新只关心采集与热度，不产生 AI 开销）
+   * options.actorType：触发者类型（用户手动采集为 user，定时任务为 scheduled_task，系统自动补采为 system）
    */
-  async collect(dto: CollectHotspotsDto, options?: { skipEnrich?: boolean }) {
+  async collect(
+    dto: CollectHotspotsDto,
+    options?: { skipEnrich?: boolean; actorType?: OperationActorType },
+  ) {
     const skipEnrich = options?.skipEnrich ?? false
+    const actorType = options?.actorType ?? OperationActorType.User
     const sources = await this.prisma.sourceConfig.findMany({
       where: {
         status: 'active',
@@ -123,7 +128,7 @@ export class HotspotsService {
     })
     if (!sources.length) {
       await this.operationLogs.record({
-        actorType: OperationActorType.User,
+        actorType,
         module: 'hotspots',
         action: 'collect_hotspots',
         targetType: 'hotspot',
@@ -202,7 +207,7 @@ export class HotspotsService {
     // AI 富化缺失摘要/关键词的热点（并发 3，失败静默降级，不阻断采集）；定时刷新模式跳过
     if (!skipEnrich) await this.enrichInBatches(createdIds)
     await this.operationLogs.record({
-      actorType: OperationActorType.User,
+      actorType,
       module: 'hotspots',
       action: 'collect_hotspots',
       targetType: 'hotspot',

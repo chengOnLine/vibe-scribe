@@ -100,7 +100,10 @@ export class DashboardService {
     const sourceCount = new Set(hotspots.map((item) => item.sourceId).filter(Boolean)).size
     if (hotspots.length < 3 || sourceCount < 2) {
       try {
-        await this.hotspots.collect({}, { skipEnrich: true })
+        await this.hotspots.collect(
+          {},
+          { skipEnrich: true, actorType: OperationActorType.System },
+        )
         hotspots = await this.loadRelevantCandidateHotspots(strategy ?? null)
       } catch (error) {
         warnings.push(`热点补采失败：${(error as Error).message}`)
@@ -362,7 +365,7 @@ export class DashboardService {
         update: {},
         create: { articleId: article.id, materialId, usageType: 'reference' },
       })
-      return { articleId: article.id, materialIds: [materialId] }
+      return { articleId: article.id, materialIds: [materialId], reused: !!existing }
     })
   }
 

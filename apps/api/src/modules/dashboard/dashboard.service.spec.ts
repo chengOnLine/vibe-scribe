@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing'
+import { OperationActorType } from '@vibe-scribe/shared'
 import { AIService } from '../ai/ai.service'
 import { HotspotsService } from '../hotspots/hotspots.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
@@ -362,6 +363,11 @@ describe('DashboardService', () => {
     const result = await service.refreshRecommendations({ limit: 3 })
 
     expect(result.items).toEqual([])
+    // 热点不足时系统自动补采，actorType 记录为 system（非用户手动操作）
+    expect(hotspotsService.collect).toHaveBeenCalledWith(
+      {},
+      { skipEnrich: true, actorType: OperationActorType.System },
+    )
     expect(operationLogs.record).toHaveBeenCalledWith(
       expect.objectContaining({
         module: 'dashboard',
@@ -382,7 +388,11 @@ describe('DashboardService', () => {
 
     const result = await service.startWriting('opp-h1')
 
-    expect(result).toEqual({ articleId: 'new-article', materialIds: ['new-mat'] })
+    expect(result).toEqual({
+      articleId: 'new-article',
+      materialIds: ['new-mat'],
+      reused: false,
+    })
     expect(prisma.article.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ sourceMode: 'strategy_hotspot' }),
     })
@@ -393,6 +403,35 @@ describe('DashboardService', () => {
         targetType: 'recommendation',
         targetId: 'opp-h1',
         metadata: expect.objectContaining({ articleId: 'new-article', materialIds: ['new-mat'] }),
+        summary: '从推荐开始创作',
+      }),
+    )
+  })
+
+  it('startWriting legacy 命中已有素材时返回 reused: true（不重复创建）', async () => {
+    prisma.hotspot.findUnique.mockResolvedValue(hotspots[0])
+    prisma.material.findFirst.mockResolvedValue({ id: 'existing-mat' })
+    prisma.article.create.mockResolvedValue({ id: 'article-1' })
+    prisma.articleMaterial.upsert.mockResolvedValue({})
+
+    const result = await service.startWriting('opp-h1')
+
+    expect(prisma.material.create).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      articleId: 'article-1',
+      materialIds: ['existing-mat'],
+      reused: true,
+    })
+    expect(operationLogs.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        module: 'dashboard',
+        action: 'start_writing_from_recommendation',
+        targetId: 'opp-h1',
+        metadata: expect.objectContaining({
+          articleId: 'article-1',
+          materialIds: ['existing-mat'],
+          reused: true,
+        }),
         summary: '从推荐开始创作',
       }),
     )

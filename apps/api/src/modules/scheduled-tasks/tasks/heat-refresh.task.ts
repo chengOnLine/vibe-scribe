@@ -1,3 +1,4 @@
+import { OperationActorType } from '@vibe-scribe/shared'
 import { HotspotsService } from '../../hotspots/hotspots.service'
 import type { ScheduledTask, TaskRunResult } from '../task.interface'
 
@@ -17,7 +18,10 @@ export class HeatRefreshTask implements ScheduledTask {
   constructor(private readonly hotspots: HotspotsService) {}
 
   async run(): Promise<TaskRunResult> {
-    const result = await this.hotspots.collect({}, { skipEnrich: true })
+    const result = await this.hotspots.collect(
+      {},
+      { skipEnrich: true, actorType: OperationActorType.ScheduledTask },
+    )
     return {
       ok: true,
       detail: `采集新增 ${result.collectedCount} 条，已存在 ${result.skippedCount} 条（热度已刷新）`,

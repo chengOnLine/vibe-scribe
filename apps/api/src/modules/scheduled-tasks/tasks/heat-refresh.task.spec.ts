@@ -1,3 +1,4 @@
+import { OperationActorType } from '@vibe-scribe/shared'
 import { HeatRefreshTask } from './heat-refresh.task'
 
 describe('HeatRefreshTask', () => {
@@ -14,7 +15,10 @@ describe('HeatRefreshTask', () => {
 
     const result = await task.run()
 
-    expect(hotspots.collect).toHaveBeenCalledWith({}, { skipEnrich: true })
+    expect(hotspots.collect).toHaveBeenCalledWith(
+      {},
+      { skipEnrich: true, actorType: OperationActorType.ScheduledTask },
+    )
     expect(result.ok).toBe(true)
     expect(result.detail).toContain('新增 3')
     expect(result.detail).toContain('已存在 10')

@@ -4,7 +4,7 @@ import { HotspotsService } from './hotspots.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
-import { MaterialSourceType, MaterialType } from '@vibe-scribe/shared'
+import { MaterialSourceType, MaterialType, OperationActorType } from '@vibe-scribe/shared'
 
 const hotspotRecord = {
   id: 'hotspot-1',
@@ -192,6 +192,30 @@ describe('HotspotsService', () => {
           metadata: expect.objectContaining({ collectedCount: 0, skippedCount: 0 }),
           summary: '采集热点：新增 0 条，跳过 0 条重复',
         }),
+      )
+    })
+
+    it('collect 记录 actorType：默认 user，显式传入时透传给日志', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([])
+      // 默认（用户手动采集）记录 user
+      await service.collect({})
+      expect(operationLogsMock.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({ actorType: OperationActorType.User }),
+      )
+      // 定时任务传入 scheduled_task → 日志按实际触发者记录
+      await service.collect({}, { actorType: OperationActorType.ScheduledTask })
+      expect(operationLogsMock.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({ actorType: OperationActorType.ScheduledTask }),
+      )
+      // 主路径同样透传
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'source-36kr', name: '36氪', url: 'https://36kr.com', type: 'media_site', status: 'active' },
+      ])
+      prisma.hotspot.findFirst.mockResolvedValue(null)
+      prisma.hotspot.create.mockResolvedValue({ id: 'new-hotspot' })
+      await service.collect({}, { actorType: OperationActorType.System })
+      expect(operationLogsMock.record).toHaveBeenLastCalledWith(
+        expect.objectContaining({ actorType: OperationActorType.System }),
       )
     })
 

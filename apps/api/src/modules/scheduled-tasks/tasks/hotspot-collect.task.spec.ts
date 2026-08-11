@@ -1,3 +1,4 @@
+import { OperationActorType } from '@vibe-scribe/shared'
 import { HotspotCollectTask } from './hotspot-collect.task'
 import { PrismaService } from '../../../prisma/prisma.service'
 import { HotspotsService } from '../../hotspots/hotspots.service'
@@ -26,7 +27,7 @@ describe('HotspotCollectTask', () => {
 
     expect(hotspots.collect).toHaveBeenCalledWith(
       { sourceIds: [], keyword: undefined },
-      { skipEnrich: false },
+      { skipEnrich: false, actorType: OperationActorType.ScheduledTask },
     )
     expect(result).toMatchObject({
       ok: true,
@@ -45,7 +46,7 @@ describe('HotspotCollectTask', () => {
 
     expect(hotspots.collect).toHaveBeenCalledWith(
       { sourceIds: ['s1', 's2'], keyword: 'AI' },
-      { skipEnrich: true },
+      { skipEnrich: true, actorType: OperationActorType.ScheduledTask },
     )
     expect(result.params).toEqual({ sourceIds: ['s1', 's2'], keyword: 'AI', skipEnrich: true })
   })
@@ -58,7 +59,7 @@ describe('HotspotCollectTask', () => {
 
     expect(hotspots.collect).toHaveBeenCalledWith(
       { sourceIds: [], keyword: undefined },
-      { skipEnrich: false },
+      { skipEnrich: false, actorType: OperationActorType.ScheduledTask },
     )
   })
 })

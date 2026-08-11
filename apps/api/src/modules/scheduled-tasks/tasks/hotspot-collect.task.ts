@@ -1,3 +1,4 @@
+import { OperationActorType } from '@vibe-scribe/shared'
 import { PrismaService } from '../../../prisma/prisma.service'
 import { HotspotsService } from '../../hotspots/hotspots.service'
 import type { ScheduledTask, TaskRunResult } from '../task.interface'
@@ -45,7 +46,7 @@ export class HotspotCollectTask implements ScheduledTask {
 
     const result = await this.hotspots.collect(
       { sourceIds: params.sourceIds, keyword: params.keyword },
-      { skipEnrich: params.skipEnrich },
+      { skipEnrich: params.skipEnrich, actorType: OperationActorType.ScheduledTask },
     )
     return {
       ok: true,
