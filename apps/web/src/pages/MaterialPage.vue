@@ -189,6 +189,13 @@ function previewText(body: string): string {
   return t.length > 120 ? `${t.slice(0, 120)}…` : t
 }
 
+function materialPreview(item: Material): string {
+  if (item.aiSummary) return item.aiSummary
+  if (item.description) return item.description
+  if (item.type === 'article' && item.body) return previewText(item.body)
+  return ''
+}
+
 onMounted(fetchList)
 </script>
 
@@ -258,6 +265,10 @@ onMounted(fetchList)
               <span class="cover-type-tag">文章素材</span>
               <strong class="cover-title" :title="item.title">{{ item.title }}</strong>
             </div>
+            <div v-if="materialPreview(item)" class="cover-summary">
+              <span class="summary-label">预览</span>
+              <p>{{ materialPreview(item) }}</p>
+            </div>
           </div>
 
           <!-- 媒体包：标题 + 缩略图区 -->
@@ -274,18 +285,12 @@ onMounted(fetchList)
                   +{{ (item.mediaFiles?.length ?? 0) - 4 }}
                 </div>
               </div>
+              <div v-if="materialPreview(item)" class="cover-summary">
+                <span class="summary-label">预览</span>
+                <p>{{ materialPreview(item) }}</p>
+              </div>
             </div>
           </template>
-
-          <!-- 文章：正文短摘要（2 行） -->
-          <p v-if="item.type === 'article' && item.body" class="article-excerpt">
-            {{ previewText(item.body) }}
-          </p>
-
-          <!-- 描述/AI摘要 -->
-          <div v-if="item.aiSummary || item.description" class="record-desc">
-            {{ item.aiSummary || item.description }}
-          </div>
 
           <!-- 元信息 -->
           <div class="record-meta">
@@ -474,7 +479,7 @@ onMounted(fetchList)
 .material-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 10px;
+  gap: 16px;
   margin-bottom: 16px;
 }
 
@@ -488,13 +493,14 @@ onMounted(fetchList)
 .record-card {
   background: var(--vs-surface);
   border: 1px solid var(--vs-border-card);
-  border-radius: var(--vs-radius);
+  border-radius: calc(var(--vs-radius) + 2px);
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   height: 400px;
   overflow: hidden;
+  min-width: 0;
 }
 
 /* 标题（媒体包用；文章素材标题在封面上） */
@@ -555,6 +561,60 @@ onMounted(fetchList)
   display: flex;
   flex-direction: column;
   gap: 4px;
+  transition: opacity 0.18s ease;
+  pointer-events: none;
+}
+
+.cover-summary {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px;
+  color: #fff;
+  background:
+    linear-gradient(to top, rgba(20, 28, 22, 0.92) 0%, rgba(20, 28, 22, 0.76) 56%, rgba(20, 28, 22, 0.32) 100%),
+    radial-gradient(circle at 20% 12%, rgba(255, 255, 255, 0.16), transparent 34%);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+}
+
+.record-card:hover .cover-summary {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.record-card:hover .cover-overlay {
+  opacity: 0;
+}
+
+.summary-label {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cover-summary p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 13px;
+  line-height: 1.68;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .cover-type-tag {
@@ -583,6 +643,7 @@ onMounted(fetchList)
 .preview-block {
   border-radius: var(--vs-radius);
   overflow: hidden;
+  position: relative;
 }
 
 .preview-media {

@@ -133,14 +133,15 @@ onMounted(fetchList)
                 <span v-for="t in item.tags.slice(0, 3)" :key="t" class="cover-tag">{{ t }}</span>
               </div>
             </div>
+            <div v-if="item.summary" class="cover-summary">
+              <span class="summary-label">摘要</span>
+              <p>{{ item.summary }}</p>
+            </div>
           </div>
 
           <!-- 正文区：网格模式隐藏标题（封面覆盖层已展示）；列表模式完整展示 -->
           <div class="card-body">
             <strong class="card-title">{{ item.title || item.topic || item.angle || '（未命名）' }}</strong>
-
-            <!-- 摘要 -->
-            <p v-if="item.summary" class="record-desc">{{ item.summary }}</p>
 
             <!-- 底部工具栏（状态 + 信息在左，按钮在右） -->
             <div class="record-toolbar" @click.stop>
@@ -309,6 +310,7 @@ onMounted(fetchList)
   height: 60%;
   background: linear-gradient(transparent, rgba(0,0,0,0.55));
   pointer-events: none;
+  transition: opacity 0.18s ease;
 }
 
 /* 封面文字区 */
@@ -321,6 +323,61 @@ onMounted(fetchList)
   display: flex;
   flex-direction: column;
   gap: 6px;
+  transition: opacity 0.18s ease;
+  pointer-events: none;
+}
+
+.cover-summary {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px;
+  color: #fff;
+  background:
+    linear-gradient(to top, rgba(20, 28, 22, 0.92) 0%, rgba(20, 28, 22, 0.76) 56%, rgba(20, 28, 22, 0.32) 100%),
+    radial-gradient(circle at 20% 12%, rgba(255, 255, 255, 0.16), transparent 34%);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+}
+
+.record-card:hover .cover-summary {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.record-card:hover .cover-gradient,
+.record-card:hover .cover-content {
+  opacity: 0;
+}
+
+.summary-label {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cover-summary p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 13px;
+  line-height: 1.68;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .cover-title {
