@@ -38,6 +38,26 @@ export interface RecommendOpportunitiesInput {
   limit?: number
 }
 
+export interface StructuredOpportunityHotspot {
+  hotspotId: string
+  role: 'primary' | 'context' | 'evidence'
+  relevanceScore: number
+}
+
+export interface StructuredOpportunitySuggestion {
+  title: string
+  angle: string
+  reason: string
+  score: number
+  hotspots: StructuredOpportunityHotspot[]
+}
+
+export interface StructuredOpportunityResult {
+  items: StructuredOpportunitySuggestion[]
+  degraded: boolean
+  warnings: string[]
+}
+
 export interface OpportunitySuggestion {
   hotspotId: string
   title: string
@@ -205,6 +225,49 @@ export class AIService {
       }
     }
     return this.mockOpportunities(hotspots, strategy)
+  }
+
+  async recommendStructuredOpportunities(
+    input: RecommendOpportunitiesInput,
+  ): Promise<StructuredOpportunityResult> {
+    const limit = input.limit ?? 5
+    const hotspots = input.hotspots.slice(0, Math.max(limit * 2, limit))
+    const model = await this.pickModel(ModelPurpose.RecommendOpportunities)
+    const warnings: string[] = []
+
+    if (model && this.isRealKey(model.apiKeyEncrypted)) {
+      try {
+        const text = await this.callModelText(
+          model,
+          this.buildRecommendationPrompt(input.strategy, hotspots, limit),
+          1200,
+        )
+        return {
+          items: await this.parseStructuredRecommendations(text, hotspots, limit),
+          degraded: false,
+          warnings,
+        }
+      } catch (error) {
+        warnings.push(
+          `AI 推荐解析失败，已降级为规则推荐：${(error as Error).message}`,
+        )
+      }
+    } else {
+      warnings.push('未配置可用的真实推荐模型，已使用规则推荐')
+    }
+
+    return {
+      items: this.mockStructuredOpportunities(hotspots, input.strategy, limit),
+      degraded: true,
+      warnings,
+    }
+  }
+
+  async parseStructuredRecommendationsForTest(
+    text: string,
+    hotspots: { id: string; title: string }[],
+  ) {
+    return this.parseStructuredRecommendations(text, hotspots, 10)
   }
 
   /**
@@ -439,6 +502,108 @@ export class AIService {
       angle: `${angleBase}：${h.title}`,
       reason: h.heatScore != null ? `热点热度 ${h.heatScore}，可作选题参考` : '可作选题参考',
     }))
+  }
+
+  private mockStructuredOpportunities(
+    hotspots: { id: string; title: string; heatScore?: number | null }[],
+    strategy?: { name?: string; angles?: string | null } | null,
+    limit = 5,
+  ): StructuredOpportunitySuggestion[] {
+    const angleBase = strategy?.angles?.split(/[\s,，/、]/)[0] ?? '结合热点'
+    return hotspots.slice(0, limit).map((h, index) => {
+      const context = hotspots.find((item) => item.id !== h.id)
+      return {
+        title: h.title,
+        angle: `${angleBase}：${h.title}`,
+        reason:
+          h.heatScore != null
+            ? `热点热度 ${h.heatScore}，适合结合当前策略生成选题`
+            : '适合结合当前策略生成选题',
+        score: Math.min(95, h.heatScore ?? 70),
+        hotspots: [
+          { hotspotId: h.id, role: 'primary', relevanceScore: 90 },
+          ...(context && index % 2 === 0
+            ? [{ hotspotId: context.id, role: 'context' as const, relevanceScore: 70 }]
+            : []),
+        ],
+      }
+    })
+  }
+
+  private buildRecommendationPrompt(
+    strategy: RecommendOpportunitiesInput['strategy'],
+    hotspots: { id: string; title: string; heatScore?: number | null }[],
+    limit: number,
+  ) {
+    return [
+      `你是内容选题助手。请根据当前内容策略和热点列表，生成 ${limit} 个创作角度。`,
+      `策略名称：${strategy?.name ?? '通用'}`,
+      `策略角度：${strategy?.angles ?? '未设置'}`,
+      '要求：每个角度可以关联 1-3 个热点；只能使用给定热点 id；不得编造热点。',
+      '只输出 JSON，不要 Markdown。格式：{"items":[{"title":"...","angle":"...","reason":"...","score":80,"hotspots":[{"id":"h1","role":"primary","relevanceScore":90}]}]}',
+      `热点列表：${hotspots
+        .map((h) => `${h.id}: ${h.title}（热度 ${h.heatScore ?? '-'}）`)
+        .join('\n')}`,
+    ].join('\n')
+  }
+
+  private async parseStructuredRecommendations(
+    text: string,
+    hotspots: { id: string; title: string }[],
+    limit: number,
+  ): Promise<StructuredOpportunitySuggestion[]> {
+    const knownIds = new Set(hotspots.map((item) => item.id))
+    const jsonText = text
+      .trim()
+      .replace(/^```(?:json)?/i, '')
+      .replace(/```$/i, '')
+      .trim()
+    const parsed = JSON.parse(jsonText) as { items?: unknown[] }
+    if (!Array.isArray(parsed.items)) {
+      throw new Error('structured recommendation items missing')
+    }
+    return parsed.items.slice(0, limit).map((raw) => {
+      const item = raw as {
+        title?: unknown
+        angle?: unknown
+        reason?: unknown
+        score?: unknown
+        hotspots?: unknown[]
+      }
+      const evidence = Array.isArray(item.hotspots) ? item.hotspots : []
+      const mappedHotspots = evidence.map((rawHotspot, index) => {
+        const hotspot = rawHotspot as {
+          id?: unknown
+          hotspotId?: unknown
+          role?: unknown
+          relevanceScore?: unknown
+        }
+        const hotspotId = String(hotspot.id ?? hotspot.hotspotId ?? '')
+        if (!knownIds.has(hotspotId)) {
+          throw new Error(`unknown hotspot id: ${hotspotId}`)
+        }
+        const role = ['primary', 'context', 'evidence'].includes(
+          String(hotspot.role),
+        )
+          ? (hotspot.role as 'primary' | 'context' | 'evidence')
+          : index === 0
+            ? 'primary'
+            : 'context'
+        return {
+          hotspotId,
+          role,
+          relevanceScore: Number(hotspot.relevanceScore ?? 70),
+        }
+      })
+      if (!mappedHotspots.length) throw new Error('recommendation has no hotspots')
+      return {
+        title: String(item.title ?? ''),
+        angle: String(item.angle ?? item.title ?? ''),
+        reason: String(item.reason ?? ''),
+        score: Math.max(0, Math.min(100, Number(item.score ?? 70))),
+        hotspots: mappedHotspots,
+      }
+    })
   }
 
   /** 解析真实模型返回的「标题 | 角度 | 理由」行 */

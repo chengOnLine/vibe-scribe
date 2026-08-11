@@ -1,22 +1,56 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { DashboardService } from './dashboard.service'
+import { AIService } from '../ai/ai.service'
+import { HotspotsService } from '../hotspots/hotspots.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { DashboardService } from './dashboard.service'
 
 const currentStrategy = {
-  id: 'strategy-ai-office',
-  name: 'AI 办公实测博主',
-  audience: '职场人',
-  angles: '趋势解读 / 痛点拆解',
+  id: 'strategy-dev-ai',
+  name: 'AI 开发者热点行动指南',
+  audience: '初级开发者',
+  angles: '开发者影响 / 可执行实验',
 }
+
 const hotspots = [
-  { id: 'h1', title: 'AI 写作实测', keyword: 'AI写作', keywords: ['AI写作'], heatScore: 90, summary: null, content: null, sourceId: null, sourceText: null, sourceUrl: null, collectedAt: null, status: 'active', createdAt: new Date(), updatedAt: new Date() },
-  { id: 'h2', title: '会议纪要工具', keyword: '会议纪要', keywords: ['会议纪要'], heatScore: 40, summary: null, content: null, sourceId: null, sourceText: null, sourceUrl: null, collectedAt: null, status: 'active', createdAt: new Date(), updatedAt: new Date() },
+  {
+    id: 'h1',
+    title: 'Claude Code 发布新能力',
+    keyword: 'Claude Code',
+    keywords: ['Claude Code'],
+    heatScore: 90,
+    summary: 'Claude Code 新能力摘要',
+    content: null,
+    sourceId: 'source-1',
+    sourceText: '掘金',
+    sourceUrl: 'https://juejin.cn/post/1',
+    collectedAt: '2026-08-11T00:00:00.000Z',
+    status: 'active',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  },
+  {
+    id: 'h2',
+    title: '前端团队开始用 AI 代理',
+    keyword: 'AI 代理',
+    keywords: ['AI 代理'],
+    heatScore: 80,
+    summary: 'AI 代理进入前端团队',
+    content: null,
+    sourceId: 'source-2',
+    sourceText: '36氪',
+    sourceUrl: 'https://36kr.com/p/1',
+    collectedAt: '2026-08-11T00:00:00.000Z',
+    status: 'active',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  },
 ]
 
 function createMockPrisma() {
   const mock = {
     contentStrategy: { findFirst: jest.fn() },
-    hotspot: { count: jest.fn(), findMany: jest.fn() },
+    hotspot: { count: jest.fn(), findMany: jest.fn(), findUnique: jest.fn() },
+    creationOpportunity: { create: jest.fn(), findMany: jest.fn() },
     material: { count: jest.fn(), findFirst: jest.fn(), create: jest.fn() },
     article: { count: jest.fn(), create: jest.fn() },
     articleMaterial: { upsert: jest.fn() },
@@ -29,52 +63,125 @@ function createMockPrisma() {
 describe('DashboardService', () => {
   let service: DashboardService
   let prisma: ReturnType<typeof createMockPrisma>
+  let ai: { recommendStructuredOpportunities: jest.Mock }
+  let hotspotsService: { collect: jest.Mock }
 
   beforeEach(async () => {
     const mock = createMockPrisma()
+    ai = {
+      recommendStructuredOpportunities: jest.fn().mockResolvedValue({
+        degraded: false,
+        warnings: [],
+        items: [
+          {
+            title: 'AI 编程热点怎么影响前端新手',
+            angle: '从一个小实验判断是否值得跟进',
+            reason: '两个热点都指向 AI 编程工作流变化',
+            score: 88,
+            hotspots: [
+              { hotspotId: 'h1', role: 'primary', relevanceScore: 95 },
+              { hotspotId: 'h2', role: 'context', relevanceScore: 75 },
+            ],
+          },
+        ],
+      }),
+    }
+    hotspotsService = { collect: jest.fn().mockResolvedValue({ collectedCount: 0 }) }
+
     const module: TestingModule = await Test.createTestingModule({
-      providers: [DashboardService, { provide: PrismaService, useValue: mock }],
+      providers: [
+        DashboardService,
+        { provide: PrismaService, useValue: mock },
+        { provide: AIService, useValue: ai },
+        { provide: HotspotsService, useValue: hotspotsService },
+      ],
     }).compile()
 
     service = module.get<DashboardService>(DashboardService)
     prisma = module.get(PrismaService)
   })
 
-  it('summary 返回概览统计与推荐角度', async () => {
+  it('summary returns overview stats and existing recommendations', async () => {
     prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
     prisma.hotspot.count.mockResolvedValue(6)
     prisma.material.count.mockResolvedValue(3)
     prisma.article.count.mockResolvedValue(5)
+    prisma.creationOpportunity.findMany.mockResolvedValue([])
     prisma.hotspot.findMany.mockResolvedValue(hotspots)
+
     const result = await service.summary()
-    expect(result.currentStrategyName).toBe('AI 办公实测博主')
+
+    expect(result.currentStrategyName).toBe('AI 开发者热点行动指南')
     expect(result.hotspotCount).toBe(6)
     expect(result.materialCount).toBe(3)
     expect(result.recommendations.length).toBeGreaterThan(0)
-    expect(result.recommendations[0].strategyName).toBe('AI 办公实测博主')
+    expect(result.recommendations[0].strategyName).toBe(currentStrategy.name)
   })
 
-  it('推荐包含原因、分数与来源热点', async () => {
+  it('refreshRecommendations persists AI opportunities with multiple hotspot evidence', async () => {
     prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
     prisma.hotspot.findMany.mockResolvedValue(hotspots)
-    const { items } = await service.refreshRecommendations({})
-    expect(items.length).toBe(2)
-    expect(items[0]).toMatchObject({
-      id: 'opp-h1',
-      hotspotId: 'h1',
-      strategyId: 'strategy-ai-office',
-      hotspotCount: 1,
+    prisma.creationOpportunity.create.mockResolvedValue({
+      id: 'opp-1',
+      batchId: 'batch-1',
+      title: 'AI 编程热点怎么影响前端新手',
+      angle: '从一个小实验判断是否值得跟进',
+      reason: '两个热点都指向 AI 编程工作流变化',
+      score: 88,
+      verificationStatus: 'verified',
+      degraded: false,
+      strategyId: currentStrategy.id,
+      warnings: [],
+      createdAt: new Date('2026-08-11T00:00:00.000Z'),
+      hotspots: [
+        { hotspotId: 'h1', role: 'primary', relevanceScore: 95, hotspot: hotspots[0] },
+        { hotspotId: 'h2', role: 'context', relevanceScore: 75, hotspot: hotspots[1] },
+      ],
+      strategy: currentStrategy,
     })
-    expect(items[0].reason).toContain('热度')
+
+    const { items } = await service.refreshRecommendations({ limit: 3 })
+
+    expect(ai.recommendStructuredOpportunities).toHaveBeenCalledWith(
+      expect.objectContaining({
+        strategy: expect.objectContaining({ id: currentStrategy.id }),
+        hotspots: expect.arrayContaining([expect.objectContaining({ id: 'h1' })]),
+      }),
+    )
+    expect(prisma.creationOpportunity.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        strategyId: currentStrategy.id,
+        hotspots: {
+          createMany: {
+            data: expect.arrayContaining([
+              { hotspotId: 'h1', role: 'primary', relevanceScore: 95 },
+              { hotspotId: 'h2', role: 'context', relevanceScore: 75 },
+            ]),
+          },
+        },
+      }),
+      include: expect.any(Object),
+    })
+    expect(items[0]).toMatchObject({
+      id: 'opp-1',
+      verificationStatus: 'verified',
+      hotspotCount: 2,
+      hotspots: [
+        expect.objectContaining({ id: 'h1', role: 'primary' }),
+        expect.objectContaining({ id: 'h2', role: 'context' }),
+      ],
+    })
   })
 
-  it('startWriting 转素材并创建文章返回 articleId', async () => {
-    prisma.hotspot.findUnique = jest.fn().mockResolvedValue(hotspots[0])
+  it('startWriting converts a legacy recommendation into material and article', async () => {
+    prisma.hotspot.findUnique.mockResolvedValue(hotspots[0])
     prisma.material.findFirst.mockResolvedValue(null)
     prisma.material.create.mockResolvedValue({ id: 'new-mat' })
     prisma.article.create.mockResolvedValue({ id: 'new-article' })
     prisma.articleMaterial.upsert.mockResolvedValue({})
+
     const result = await service.startWriting('opp-h1')
+
     expect(result).toEqual({ articleId: 'new-article', materialIds: ['new-mat'] })
     expect(prisma.article.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ sourceMode: 'strategy_hotspot' }),

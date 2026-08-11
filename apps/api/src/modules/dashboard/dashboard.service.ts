@@ -1,42 +1,56 @@
+import { randomUUID } from 'crypto'
 import { Injectable } from '@nestjs/common'
-import { ArticleStatus, ArticleSourceMode, MaterialStatus, MaterialSourceType, MaterialType } from '@vibe-scribe/shared'
+import {
+  ArticleSourceMode,
+  ArticleStatus,
+  MaterialStatus,
+  MaterialSourceType,
+  MaterialType,
+  OpportunityVerificationStatus,
+} from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
+import { AIService } from '../ai/ai.service'
+import { HotspotsService } from '../hotspots/hotspots.service'
 import type { RefreshRecommendationsDto } from './dto/refresh-recommendations.dto'
 
-/** 推荐对象前缀：recommendationId = opp-{hotspotId} */
 const OPP_PREFIX = 'opp-'
 
-export interface Opportunity {
-  id: string
-  hotspotId: string
-  title: string
-  angle: string
-  reason: string
-  score: number
-  strategyId: string | null
-  strategyName: string | null
-  hotspotCount: number
-  createdAt: string
+const opportunityInclude = {
+  strategy: true,
+  hotspots: { include: { hotspot: true } },
 }
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ai: AIService,
+    private readonly hotspots: HotspotsService,
+  ) {}
 
-  /** 首页概览 + 推荐 */
   async summary() {
     const currentStrategy = await this.prisma.contentStrategy.findFirst({
       where: { isCurrent: true, status: 'active' },
     })
-    const [hotspotCount, materialCount, articleCount] = await Promise.all([
-      this.prisma.hotspot.count({ where: { status: 'active' } }),
-      this.prisma.material.count({ where: { status: MaterialStatus.Active } }),
-      this.prisma.article.count({ where: { status: { not: ArticleStatus.Archived } } }),
-    ])
-    const recommendations = await this.buildRecommendations({
-      strategy: currentStrategy ?? null,
-      limit: 10,
-    })
+    const [hotspotCount, materialCount, articleCount, opportunities] =
+      await Promise.all([
+        this.prisma.hotspot.count({ where: { status: 'active' } }),
+        this.prisma.material.count({ where: { status: MaterialStatus.Active } }),
+        this.prisma.article.count({
+          where: { status: { not: ArticleStatus.Archived } },
+        }),
+        this.prisma.creationOpportunity.findMany({
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          include: opportunityInclude,
+        }),
+      ])
+    const recommendations = opportunities.length
+      ? opportunities.map((item) => this.mapOpportunity(item))
+      : await this.buildLegacyRecommendations({
+          strategy: currentStrategy ?? null,
+          limit: 10,
+        })
     return {
       currentStrategyName: currentStrategy?.name ?? null,
       hotspotCount,
@@ -47,7 +61,6 @@ export class DashboardService {
     }
   }
 
-  /** 刷新推荐（基于当前/指定策略 + 热点规则生成） */
   async refreshRecommendations(dto: RefreshRecommendationsDto) {
     const strategy = dto.strategyIds?.length
       ? await this.prisma.contentStrategy.findFirst({
@@ -57,14 +70,69 @@ export class DashboardService {
       : await this.prisma.contentStrategy.findFirst({
           where: { isCurrent: true, status: 'active' },
         })
-    const recommendations = await this.buildRecommendations({
-      strategy: strategy ?? null,
-      limit: dto.limit ?? 10,
+    const limit = dto.limit ?? 5
+    const warnings: string[] = []
+    let hotspots = await this.loadCandidateHotspots()
+    const sourceCount = new Set(hotspots.map((item) => item.sourceId).filter(Boolean)).size
+    if (hotspots.length < 3 || sourceCount < 2) {
+      try {
+        await this.hotspots.collect({}, { skipEnrich: true })
+        hotspots = await this.loadCandidateHotspots()
+      } catch (error) {
+        warnings.push(`热点补采失败：${(error as Error).message}`)
+      }
+    }
+
+    const recommendation = await this.ai.recommendStructuredOpportunities({
+      strategy: strategy
+        ? { id: strategy.id, name: strategy.name, angles: strategy.angles }
+        : null,
+      hotspots: hotspots.map((item) => ({
+        id: item.id,
+        title: item.title,
+        heatScore: item.heatScore,
+      })),
+      limit,
     })
-    return { items: recommendations }
+    const byId = new Map(hotspots.map((item) => [item.id, item]))
+    const batchId = randomUUID()
+    const created = []
+    for (const item of recommendation.items) {
+      const evidence = item.hotspots.filter((hotspot) => byId.has(hotspot.hotspotId))
+      if (!evidence.length) continue
+      created.push(
+        await this.prisma.creationOpportunity.create({
+          data: {
+            batchId,
+            title: item.title,
+            angle: item.angle,
+            reason: item.reason,
+            score: item.score,
+            verificationStatus: recommendation.degraded
+              ? OpportunityVerificationStatus.Degraded
+              : OpportunityVerificationStatus.Verified,
+            degraded: recommendation.degraded,
+            strategyId: strategy?.id ?? null,
+            ...(strategy ? { styleSnapshot: { strategyName: strategy.name } } : {}),
+            generationSnapshot: { source: recommendation.degraded ? 'rules' : 'ai' },
+            warnings: [...warnings, ...recommendation.warnings],
+            hotspots: {
+              createMany: {
+                data: evidence.map((hotspot) => ({
+                  hotspotId: hotspot.hotspotId,
+                  role: hotspot.role,
+                  relevanceScore: hotspot.relevanceScore,
+                })),
+              },
+            },
+          },
+          include: opportunityInclude,
+        }),
+      )
+    }
+    return { items: created.map((item) => this.mapOpportunity(item)) }
   }
 
-  /** 从推荐进入创作：转素材 + 建文章 + 建引用 */
   async startWriting(recommendationId: string) {
     if (!recommendationId.startsWith(OPP_PREFIX)) {
       return { articleId: null, materialIds: [] }
@@ -73,7 +141,6 @@ export class DashboardService {
     const hotspot = await this.prisma.hotspot.findUnique({ where: { id: hotspotId } })
     if (!hotspot) return { articleId: null, materialIds: [] }
 
-    // 热点转素材（去重）
     const existing = await this.prisma.material.findFirst({
       where: { hotspotId, status: { not: MaterialStatus.Archived } },
     })
@@ -124,54 +191,73 @@ export class DashboardService {
     })
   }
 
-  /** 规则生成推荐：热度过硬排序 + 与策略关键词重叠加分 */
-  private async buildRecommendations(opts: {
-    strategy: { id: string; name: string; audience: string; angles: string | null } | null
-    limit: number
-  }): Promise<Opportunity[]> {
-    const hotspots = await this.prisma.hotspot.findMany({
+  private loadCandidateHotspots() {
+    return this.prisma.hotspot.findMany({
       where: { status: 'active' },
       orderBy: [{ heatScore: 'desc' }, { createdAt: 'desc' }],
       take: 30,
     })
+  }
+
+  private mapOpportunity(record: any) {
+    return {
+      id: record.id,
+      title: record.title,
+      angle: record.angle,
+      reason: record.reason ?? null,
+      score: record.score,
+      verificationStatus: record.verificationStatus,
+      degraded: record.degraded,
+      strategyId: record.strategyId ?? null,
+      strategyName: record.strategy?.name ?? null,
+      hotspotCount: record.hotspots.length,
+      hotspots: record.hotspots.map((item: any) => ({
+        id: item.hotspot.id,
+        title: item.hotspot.title,
+        sourceText: item.hotspot.sourceText ?? null,
+        sourceUrl: item.hotspot.sourceUrl ?? null,
+        collectedAt: item.hotspot.collectedAt ?? null,
+        role: item.role,
+        relevanceScore: item.relevanceScore,
+      })),
+      warnings: Array.isArray(record.warnings) ? record.warnings : [],
+      createdAt: record.createdAt.toISOString(),
+    }
+  }
+
+  private async buildLegacyRecommendations(opts: {
+    strategy: { id: string; name: string; audience: string; angles: string | null } | null
+    limit: number
+  }) {
+    const hotspots = await this.loadCandidateHotspots()
     const strategy = opts.strategy
-    const keywords = [strategy?.name ?? '', strategy?.angles ?? '']
-      .join(' ')
-      .split(/[\s,，/、]/)
-      .filter(Boolean)
-
-    const scored = hotspots.map((h) => {
-      let score = h.heatScore ?? 50
-      const hotspotKw = (h.keywords as string[] | null) ?? [h.keyword]
-      const overlap = keywords.filter((k) =>
-        hotspotKw.some((kw) => kw.includes(k) || k.includes(kw)),
-      ).length
-      score += overlap * 8
-      return {
-        hotspot: h,
-        score: Math.min(score, 99),
-        overlap,
-      }
-    })
-
-    return scored
-      .sort((a, b) => b.score - a.score)
-      .slice(0, opts.limit)
-      .map(({ hotspot, score, overlap }) => ({
-        id: `${OPP_PREFIX}${hotspot.id}`,
-        hotspotId: hotspot.id,
-        title: hotspot.title,
-        angle: overlap > 0 && strategy?.angles
-          ? `${strategy.angles.split(/[\s,，/、]/)[0]}：${hotspot.title}`
-          : `结合当前热点提炼创作角度：${hotspot.title}`,
-        reason: overlap > 0
-          ? `与策略关键词匹配 ${overlap} 项，热点热度 ${hotspot.heatScore ?? '-'}`
-          : `当前热点热度 ${hotspot.heatScore ?? '-'}，可作选题参考`,
-        score,
-        strategyId: strategy?.id ?? null,
-        strategyName: strategy?.name ?? null,
-        hotspotCount: 1,
-        createdAt: new Date().toISOString(),
-      }))
+    return hotspots.slice(0, opts.limit).map((hotspot) => ({
+      id: `${OPP_PREFIX}${hotspot.id}`,
+      hotspotId: hotspot.id,
+      title: hotspot.title,
+      angle: strategy?.angles
+        ? `${strategy.angles.split(/[\s,，/、]/)[0]}：${hotspot.title}`
+        : `结合当前热点提炼创作角度：${hotspot.title}`,
+      reason: `当前热点热度 ${hotspot.heatScore ?? '-'}，可作选题参考`,
+      score: Math.min(hotspot.heatScore ?? 50, 99),
+      verificationStatus: OpportunityVerificationStatus.NeedsReview,
+      degraded: false,
+      strategyId: strategy?.id ?? null,
+      strategyName: strategy?.name ?? null,
+      hotspotCount: 1,
+      hotspots: [
+        {
+          id: hotspot.id,
+          title: hotspot.title,
+          sourceText: hotspot.sourceText ?? null,
+          sourceUrl: hotspot.sourceUrl ?? null,
+          collectedAt: hotspot.collectedAt ?? null,
+          role: 'primary',
+          relevanceScore: 70,
+        },
+      ],
+      warnings: [],
+      createdAt: new Date().toISOString(),
+    }))
   }
 }

@@ -285,6 +285,76 @@ describe('AIService 模型调用与 mock 降级', () => {
   })
 
   describe('recommendOpportunities 角度推荐', () => {
+    it('parses structured JSON recommendations with multiple hotspot ids', async () => {
+      const realModel = {
+        id: 'm-rec-real',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-rec',
+        baseUrl: 'https://x.com',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [
+                    {
+                      title: 'Claude Code 和前端工作流怎么变',
+                      angle: '给新手开发者的可执行实验',
+                      reason: '两个热点共同指向 AI 编程工作流变化',
+                      score: 88,
+                      hotspots: [
+                        { id: 'h1', role: 'primary', relevanceScore: 95 },
+                        { id: 'h2', role: 'context', relevanceScore: 76 },
+                      ],
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      } as never)
+
+      const result = await service.recommendStructuredOpportunities({
+        strategy: { id: 's1', name: 'AI 开发者热点行动指南', angles: '开发者影响' },
+        hotspots: [
+          { id: 'h1', title: 'Claude Code 发布新能力', heatScore: 90 },
+          { id: 'h2', title: '前端团队开始用 AI 代理', heatScore: 80 },
+        ],
+        limit: 3,
+      })
+
+      expect(result.degraded).toBe(false)
+      expect(result.items[0].hotspots.map((item) => item.hotspotId)).toEqual([
+        'h1',
+        'h2',
+      ])
+    })
+
+    it('rejects structured recommendations that reference unknown hotspot ids', async () => {
+      await expect(
+        service.parseStructuredRecommendationsForTest(
+          JSON.stringify({
+            items: [
+              {
+                title: '未知热点',
+                angle: '不该通过',
+                score: 80,
+                hotspots: [{ id: 'missing', role: 'primary', relevanceScore: 80 }],
+              },
+            ],
+          }),
+          [{ id: 'h1', title: '已有热点' }],
+        ),
+      ).rejects.toThrow('unknown hotspot id')
+    })
+
     it('测试 key 走 mock 角度，含策略角度前缀', async () => {
       prisma.modelConfig.findMany.mockResolvedValue([{
         id: 'm-rec',
