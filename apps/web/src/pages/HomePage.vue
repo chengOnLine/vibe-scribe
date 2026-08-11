@@ -12,6 +12,7 @@ import {
 import MainLayout from '@/layouts/MainLayout.vue'
 import ModuleHeader from '@/components/common/ModuleHeader.vue'
 import { dashboardApi, type DashboardData } from '@/services/dashboard.api'
+import { applyRecommendationRefresh } from '@/utils/dashboard'
 import { opportunitySourceSummary, opportunityStatusHint } from '@/utils/opportunity'
 import type { Opportunity } from '@vibe-scribe/shared'
 
@@ -52,8 +53,7 @@ async function refresh() {
   try {
     const res = await dashboardApi.refresh()
     if (data.value) {
-      data.value.recommendations = res.data.items
-      data.value.opportunityCount = res.data.items.length
+      applyRecommendationRefresh(data.value, res.data.items)
     }
     expandedIds.value = new Set()
     message.success('推荐已刷新')

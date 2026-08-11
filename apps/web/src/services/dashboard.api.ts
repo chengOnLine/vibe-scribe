@@ -9,9 +9,11 @@ export interface DashboardData extends DashboardSummary {
 export const dashboardApi = {
   summary: () => http.get<DashboardData>('/dashboard'),
   refresh: (limit = 5) =>
-    http.post<{ items: Opportunity[] }>('/dashboard/recommendations/refresh', {
-      limit,
-    }),
+    http.post<{ items: Opportunity[] }>(
+      '/dashboard/recommendations/refresh',
+      { limit },
+      { timeout: 5 * 60 * 1000 },
+    ),
   startWriting: (recommendationId: string) =>
     http.post<StartWritingResult>(
       `/dashboard/recommendations/${recommendationId}/start-writing`,
