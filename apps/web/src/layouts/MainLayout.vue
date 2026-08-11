@@ -20,6 +20,7 @@ const navItems: NavItem[] = [
   { key: '/sources',        label: '信源管理' },
   { key: '/models',         label: '模型管理' },
   { key: '/scheduled-tasks', label: '定时任务' },
+  { key: '/operation-logs',  label: '日志管理' },
 ]
 
 const route = useRoute()

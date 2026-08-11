@@ -69,6 +69,12 @@ export const router = createRouter({
       component: () => import('@/pages/ScheduledTaskPage.vue'),
       meta: { title: '定时任务', index: '09' },
     },
+    {
+      path: '/operation-logs',
+      name: 'operation-logs',
+      component: () => import('@/pages/OperationLogPage.vue'),
+      meta: { title: '日志管理', index: '10' },
+    },
   ],
 })
 
