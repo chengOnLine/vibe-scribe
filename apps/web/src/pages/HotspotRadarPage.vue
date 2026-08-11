@@ -32,6 +32,14 @@ let observer: IntersectionObserver | null = null
 /** 详情正文：旧纯文本自动转段落，新 HTML 原样渲染（均经服务端白名单清洗） */
 const bodyHtml = computed(() => plainTextToHtml(detail.value?.body))
 
+function visibleKeywords(item: Hotspot, limit = 3) {
+  return (item.keywords ?? []).slice(0, limit)
+}
+
+function hiddenKeywordCount(item: Hotspot, limit = 3) {
+  return Math.max((item.keywords?.length ?? 0) - limit, 0)
+}
+
 // 渠道筛选状态
 const sourceFilter = ref<string | null>(null)
 const enabledSources = ref<SourceConfig[]>([])
@@ -334,9 +342,6 @@ onUnmounted(() => {
                   :title="item.title"
                   @click.stop="openDetail(item)"
                 >{{ item.title }}</strong>
-                <div v-if="item.keywords?.length" class="cover-keywords">
-                  <span v-for="k in item.keywords.slice(0, 4)" :key="k" class="kw-chip">{{ k }}</span>
-                </div>
               </div>
             </div>
             <div class="cover-meta">
@@ -351,6 +356,10 @@ onUnmounted(() => {
                 title="打开原文"
                 @click.stop
               >原文 ↗</a>
+            </div>
+            <div v-if="item.keywords?.length" class="keyword-row grid-keywords">
+              <span v-for="k in visibleKeywords(item)" :key="k" class="kw-chip">{{ k }}</span>
+              <span v-if="hiddenKeywordCount(item)" class="kw-chip is-muted">+{{ hiddenKeywordCount(item) }}</span>
             </div>
             <p v-if="item.summary" class="record-desc">{{ item.summary }}</p>
           </template>
@@ -383,7 +392,8 @@ onUnmounted(() => {
                 </div>
               </div>
               <div v-if="item.keywords?.length" class="keyword-row">
-                <n-tag v-for="k in item.keywords.slice(0, 4)" :key="k" size="tiny" bordered>{{ k }}</n-tag>
+                <span v-for="k in visibleKeywords(item)" :key="k" class="kw-chip">{{ k }}</span>
+                <span v-if="hiddenKeywordCount(item)" class="kw-chip is-muted">+{{ hiddenKeywordCount(item) }}</span>
               </div>
               <p v-if="item.summary" class="record-desc">{{ item.summary }}</p>
               <div class="record-meta">
@@ -581,8 +591,8 @@ onUnmounted(() => {
    ============================================ */
 .hotspot-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
   margin-bottom: 16px;
 }
 
@@ -596,10 +606,11 @@ onUnmounted(() => {
 .record-card {
   background: var(--vs-surface);
   border: 1px solid var(--vs-border-card);
-  border-radius: var(--vs-radius);
+  border-radius: calc(var(--vs-radius) + 2px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-width: 0;
   cursor: pointer;
   transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
 }
@@ -622,7 +633,7 @@ onUnmounted(() => {
 }
 
 .grid-cover {
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 4 / 3;
 }
 
 .cover-img {
@@ -682,13 +693,13 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 5px;
-  padding: 10px;
+  gap: 8px;
+  padding: 12px;
   background: linear-gradient(
     to top,
-    rgba(0, 0, 0, 0.82) 0%,
-    rgba(0, 0, 0, 0.45) 42%,
-    rgba(0, 0, 0, 0) 72%
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(0, 0, 0, 0.38) 48%,
+    rgba(0, 0, 0, 0) 76%
   );
   pointer-events: none;
 }
@@ -697,12 +708,14 @@ onUnmounted(() => {
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
+  max-height: 24px;
+  overflow: hidden;
 }
 
 .cover-title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
-  line-height: 1.35;
+  line-height: 1.42;
   color: #fff;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   display: -webkit-box;
@@ -717,21 +730,23 @@ onUnmounted(() => {
   text-decoration: underline;
 }
 
-.cover-keywords {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  overflow: hidden;
-}
-
 .kw-chip {
   font-size: 11px;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, 0.94);
-  background: rgba(255, 255, 255, 0.2);
+  line-height: 1.5;
+  color: var(--vs-primary);
+  background: var(--vs-primary-soft);
+  border: 1px solid rgba(48, 77, 55, 0.12);
   border-radius: 999px;
-  padding: 1px 7px;
+  padding: 2px 8px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.kw-chip.is-muted {
+  color: var(--vs-text-secondary);
+  background: #f5f1e8;
 }
 
 /* 封面下方元信息 */
@@ -741,8 +756,15 @@ onUnmounted(() => {
   gap: 8px;
   font-size: 12px;
   color: var(--vs-text-secondary);
-  padding: 8px 12px 0;
+  padding: 10px 14px 0;
   flex-wrap: wrap;
+}
+
+.cover-meta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .meta-source {
@@ -750,9 +772,14 @@ onUnmounted(() => {
   color: var(--vs-text);
 }
 
+.grid-keywords {
+  padding: 8px 14px 0;
+}
+
 /* 网格模式下卡片底部的摘要（列表模式的在 .list-body 内） */
 .record-card > .record-desc {
-  padding: 6px 12px 12px;
+  min-height: 48px;
+  padding: 8px 14px 14px;
 }
 
 /* ============================================
@@ -763,7 +790,8 @@ onUnmounted(() => {
 }
 
 .list-cover {
-  width: 200px;
+  width: 180px;
+  min-height: 132px;
   aspect-ratio: auto;
   align-self: stretch;
 }
@@ -778,13 +806,13 @@ onUnmounted(() => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 10px;
+  padding: 14px 16px;
 }
 
 .record-top {
   display: flex;
-  gap: 10px;
+  gap: 14px;
   align-items: flex-start;
 }
 
@@ -814,11 +842,12 @@ onUnmounted(() => {
   flex-shrink: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
+  max-width: 132px;
 }
 
 .record-desc {
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.7;
   color: var(--vs-text-secondary);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -850,9 +879,33 @@ onUnmounted(() => {
 
 .keyword-row {
   display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
   overflow: hidden;
+}
+
+.keyword-row .kw-chip {
+  flex: 0 1 auto;
+}
+
+.keyword-row .kw-chip.is-muted {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 900px) {
+  .hotspot-grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+
+  .hotspot-grid.is-list .record-card {
+    flex-direction: column;
+  }
+
+  .list-cover {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
 }
 
 /* ============================================
