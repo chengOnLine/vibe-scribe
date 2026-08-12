@@ -12,7 +12,10 @@ import {
 import MainLayout from '@/layouts/MainLayout.vue'
 import ModuleHeader from '@/components/common/ModuleHeader.vue'
 import { dashboardApi, type DashboardData } from '@/services/dashboard.api'
-import { applyRecommendationRefresh } from '@/utils/dashboard'
+import {
+  applyRecommendationRefresh,
+  normalizeDashboardRecommendations,
+} from '@/utils/dashboard'
 import { opportunitySourceSummary, opportunityStatusHint } from '@/utils/opportunity'
 import type { Opportunity } from '@vibe-scribe/shared'
 
@@ -40,6 +43,7 @@ async function fetchDashboard() {
   loading.value = true
   try {
     const res = await dashboardApi.summary()
+    normalizeDashboardRecommendations(res.data)
     data.value = res.data
   } catch (e) {
     message.error((e as Error).message)
