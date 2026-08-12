@@ -123,7 +123,12 @@ function createMockPrisma() {
   const mock = {
     contentStrategy: { findFirst: jest.fn() },
     hotspot: { count: jest.fn(), findMany: jest.fn(), findUnique: jest.fn() },
-    creationOpportunity: { create: jest.fn(), findMany: jest.fn(), findUnique: jest.fn() },
+    creationOpportunity: {
+      create: jest.fn(),
+      deleteMany: jest.fn(),
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+    },
     material: { count: jest.fn(), findFirst: jest.fn(), create: jest.fn() },
     article: { count: jest.fn(), create: jest.fn(), findUnique: jest.fn() },
     articleMaterial: { upsert: jest.fn() },
@@ -195,6 +200,47 @@ describe('DashboardService', () => {
     expect(result.recommendations[0].strategyName).toBe(currentStrategy.name)
   })
 
+  it('summary only loads five recommendations for the current strategy', async () => {
+    prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
+    prisma.hotspot.count.mockResolvedValue(6)
+    prisma.material.count.mockResolvedValue(3)
+    prisma.article.count.mockResolvedValue(5)
+    prisma.creationOpportunity.findMany.mockResolvedValue(
+      Array.from({ length: 5 }, (_, index) => ({
+        id: `opportunity-${index + 1}`,
+        batchId: 'latest-batch',
+        title: `recommendation ${index + 1}`,
+        angle: 'developer angle',
+        reason: 'matches current strategy',
+        score: 80,
+        verificationStatus: 'verified',
+        degraded: false,
+        strategyId: currentStrategy.id,
+        warnings: [],
+        createdAt: new Date('2026-08-11T00:00:00.000Z'),
+        hotspots: [
+          {
+            hotspotId: 'h1',
+            role: 'primary',
+            relevanceScore: 90,
+            hotspot: hotspots[0],
+          },
+        ],
+        strategy: currentStrategy,
+      })),
+    )
+
+    const result = await service.summary()
+
+    expect(prisma.creationOpportunity.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { strategyId: currentStrategy.id },
+        take: 5,
+      }),
+    )
+    expect(result.recommendations).toHaveLength(5)
+  })
+
   it('refreshRecommendations persists AI opportunities with multiple hotspot evidence', async () => {
     prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
     prisma.hotspot.findMany.mockResolvedValue(hotspots)
@@ -256,6 +302,37 @@ describe('DashboardService', () => {
         metadata: expect.objectContaining({ generatedCount: 1, degradedCount: 0 }),
         summary: '刷新推荐：生成 1 条',
       }),
+    )
+  })
+
+  it('refreshRecommendations resets old recommendations and caps AI output to five', async () => {
+    prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
+    prisma.hotspot.findMany.mockResolvedValue(hotspots)
+    prisma.creationOpportunity.create.mockResolvedValue({
+      id: 'limited-opportunity',
+      batchId: 'batch-1',
+      title: 'AI coding topic',
+      angle: 'developer angle',
+      reason: 'matches current strategy',
+      score: 88,
+      verificationStatus: 'verified',
+      degraded: false,
+      strategyId: currentStrategy.id,
+      warnings: [],
+      createdAt: new Date('2026-08-11T00:00:00.000Z'),
+      hotspots: [
+        { hotspotId: 'h1', role: 'primary', relevanceScore: 95, hotspot: hotspots[0] },
+      ],
+      strategy: currentStrategy,
+    })
+
+    await service.refreshRecommendations({ limit: 20 })
+
+    expect(prisma.creationOpportunity.deleteMany).toHaveBeenCalledWith({
+      where: { strategyId: currentStrategy.id },
+    })
+    expect(ai.recommendStructuredOpportunities).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 5 }),
     )
   })
 
@@ -363,6 +440,9 @@ describe('DashboardService', () => {
     const result = await service.refreshRecommendations({ limit: 3 })
 
     expect(result.items).toEqual([])
+    expect(prisma.creationOpportunity.deleteMany).toHaveBeenCalledWith({
+      where: { strategyId: currentStrategy.id },
+    })
     // 热点不足时系统自动补采，actorType 记录为 system（非用户手动操作）
     expect(hotspotsService.collect).toHaveBeenCalledWith(
       {},

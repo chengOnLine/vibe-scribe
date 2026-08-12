@@ -17,6 +17,7 @@ import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { RefreshRecommendationsDto } from './dto/refresh-recommendations.dto'
 
 const OPP_PREFIX = 'opp-'
+const DASHBOARD_RECOMMENDATION_LIMIT = 5
 
 const STRATEGY_STOP_WORDS = new Set([
   '内容',
@@ -60,8 +61,9 @@ export class DashboardService {
           where: { status: { not: ArticleStatus.Archived } },
         }),
         this.prisma.creationOpportunity.findMany({
+          where: this.buildOpportunityScope(currentStrategy ?? null),
           orderBy: { createdAt: 'desc' },
-          take: 10,
+          take: DASHBOARD_RECOMMENDATION_LIMIT,
           include: opportunityInclude,
         }),
       ])
@@ -73,7 +75,7 @@ export class DashboardService {
       ? relevantOpportunities.map((item) => this.mapOpportunity(item))
       : await this.buildLegacyRecommendations({
           strategy: currentStrategy ?? null,
-          limit: 10,
+          limit: DASHBOARD_RECOMMENDATION_LIMIT,
         })
     return {
       currentStrategyName: currentStrategy?.name ?? null,
@@ -94,8 +96,9 @@ export class DashboardService {
       : await this.prisma.contentStrategy.findFirst({
           where: { isCurrent: true, status: 'active' },
         })
-    const limit = dto.limit ?? 5
+    const limit = Math.min(dto.limit ?? DASHBOARD_RECOMMENDATION_LIMIT, DASHBOARD_RECOMMENDATION_LIMIT)
     const warnings: string[] = []
+    await this.resetRecommendationOpportunities(strategy ?? null)
     let hotspots = await this.loadRelevantCandidateHotspots(strategy ?? null)
     const sourceCount = new Set(hotspots.map((item) => item.sourceId).filter(Boolean)).size
     if (hotspots.length < 3 || sourceCount < 2) {
@@ -412,6 +415,16 @@ export class DashboardService {
           ),
       ),
     )
+  }
+
+  private buildOpportunityScope(strategy: any | null) {
+    return strategy ? { strategyId: strategy.id } : { strategyId: null }
+  }
+
+  private resetRecommendationOpportunities(strategy: any | null) {
+    return this.prisma.creationOpportunity.deleteMany({
+      where: this.buildOpportunityScope(strategy),
+    })
   }
 
   private scoreHotspotRelevance(
