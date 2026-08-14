@@ -3,6 +3,7 @@ import { Kr36Collector } from './36kr.collector'
 import { JuejinCollector } from './juejin.collector'
 import { SspaiCollector } from './sspai.collector'
 import { TopHubCollector } from './tophub.collector'
+import { ZhihuCollector } from './zhihu.collector'
 
 /** 已注册的采集器 */
 export const COLLECTORS: HotspotCollector[] = [
@@ -10,4 +11,5 @@ export const COLLECTORS: HotspotCollector[] = [
   new JuejinCollector(),
   new SspaiCollector(),
   new TopHubCollector(),
+  new ZhihuCollector(),
 ]
