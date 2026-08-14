@@ -5,6 +5,7 @@ import {
   NButton,
   NEmpty,
   NInput,
+  NInputNumber,
   NModal,
   NSelect,
   NSpin,
@@ -20,6 +21,7 @@ import {
 } from '@/services/scheduled-task.api'
 import { sourceApi } from '@/services/config.api'
 import type { SourceConfig } from '@vibe-scribe/shared'
+import { formatTaskDateTime } from '@/utils/scheduledTask'
 
 const message = useMessage()
 
@@ -31,12 +33,6 @@ const runsLoading = ref(false)
 const runningKey = ref<string | null>(null)
 /** 运行历史按任务过滤（undefined = 全部） */
 const filterKey = ref<string | undefined>(undefined)
-
-/** ISO 时间截到分钟显示：2026-08-09T03:00 → 2026-08-09 03:00 */
-function fmt(s?: string | null): string {
-  if (!s) return '—'
-  return s.slice(0, 16).replace('T', ' ')
-}
 
 async function fetchTasks() {
   loading.value = true
@@ -112,19 +108,21 @@ async function openConfig(task: ScheduledTaskView) {
   configLoading.value = true
   configForm.value = { cron: '', enabled: true, params: {} }
   try {
-    const [cfgRes, srcRes] = await Promise.all([
-      scheduledTaskApi.getConfig(task.key),
-      sourceApi.list({ page: 1, pageSize: 100, status: 'active' }),
-    ])
+    const cfgRes = await scheduledTaskApi.getConfig(task.key)
     const cfg = cfgRes.data
     configForm.value = {
       cron: cfg.schedule,
       enabled: cfg.enabled,
       params: { ...(cfg.params ?? {}) },
     }
-    sourceOptions.value = (
-      (srcRes.data as { items: SourceConfig[] }).items ?? []
-    ).map((s) => ({ label: s.name, value: s.id }))
+    if (task.paramsMeta.some((meta) => meta.type === 'multiSource')) {
+      const srcRes = await sourceApi.list({ page: 1, pageSize: 100, status: 'active' })
+      sourceOptions.value = (
+        (srcRes.data as { items: SourceConfig[] }).items ?? []
+      ).map((s) => ({ label: s.name, value: s.id }))
+    } else {
+      sourceOptions.value = []
+    }
   } catch (e) {
     message.error((e as Error).message)
     configTask.value = null
@@ -143,6 +141,7 @@ async function saveConfig() {
     const v = configForm.value.params[m.key]
     if (m.type === 'multiSource') params[m.key] = Array.isArray(v) ? v : []
     else if (m.type === 'boolean') params[m.key] = Boolean(v)
+    else if (m.type === 'number') params[m.key] = Number(v)
     else params[m.key] = typeof v === 'string' ? v : ''
   }
   configSaving.value = true
@@ -241,7 +240,7 @@ onMounted(refresh)
                 <span class="row-value last-detail">
                   {{ task.lastRun.detail ?? task.lastRun.errorMessage ?? '—' }}
                 </span>
-                <span class="row-time">{{ fmt(task.lastRun.startedAt) }}</span>
+                <span class="row-time">{{ formatTaskDateTime(task.lastRun.startedAt) }}</span>
               </template>
               <span v-else class="row-value">暂无记录</span>
             </div>
@@ -303,7 +302,10 @@ onMounted(refresh)
                 <span class="run-task">{{ run.taskName }}</span>
                 <status-badge :status="run.status" />
                 <span class="run-detail">{{ run.detail ?? run.errorMessage ?? '—' }}</span>
-                <span class="run-time">{{ fmt(run.startedAt) }} ~ {{ fmt(run.finishedAt) }}</span>
+                <span class="run-time">
+                  {{ formatTaskDateTime(run.startedAt) }} ~
+                  {{ formatTaskDateTime(run.finishedAt) }}
+                </span>
               </div>
               <p v-if="run.paramsLine" class="run-params">{{ run.paramsLine }}</p>
             </div>
@@ -356,6 +358,13 @@ onMounted(refresh)
                 v-else-if="m.type === 'text'"
                 v-model:value="configForm.params[m.key]"
                 placeholder="留空 = 不过滤"
+              />
+              <n-input-number
+                v-else-if="m.type === 'number'"
+                v-model:value="configForm.params[m.key]"
+                :min="m.min"
+                :max="m.max"
+                style="flex: 1"
               />
               <n-switch v-else v-model:value="configForm.params[m.key]" />
             </div>

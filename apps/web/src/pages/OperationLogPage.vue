@@ -21,6 +21,7 @@ import type {
   OperationLogListItem,
   OperationLogQuery,
 } from '@vibe-scribe/shared'
+import { requestContextValue } from '@/utils/scheduledTask'
 
 const message = useMessage()
 
@@ -365,19 +366,19 @@ onMounted(() => {
               <div class="detail-grid">
                 <div class="detail-item">
                   <span class="detail-label">Method</span>
-                  <span class="detail-value mono">{{ detail.method || '—' }}</span>
+                  <span class="detail-value mono">{{ requestContextValue(detail.actorType, detail.method) }}</span>
                 </div>
                 <div class="detail-item">
                   <span class="detail-label">Path</span>
-                  <span class="detail-value mono">{{ detail.path || '—' }}</span>
+                  <span class="detail-value mono">{{ requestContextValue(detail.actorType, detail.path) }}</span>
                 </div>
                 <div class="detail-item">
                   <span class="detail-label">IP</span>
-                  <span class="detail-value mono">{{ detail.ip || '—' }}</span>
+                  <span class="detail-value mono">{{ requestContextValue(detail.actorType, detail.ip) }}</span>
                 </div>
                 <div class="detail-item">
                   <span class="detail-label">User-Agent</span>
-                  <span class="detail-value">{{ detail.userAgent || '—' }}</span>
+                  <span class="detail-value">{{ requestContextValue(detail.actorType, detail.userAgent) }}</span>
                 </div>
               </div>
             </section>

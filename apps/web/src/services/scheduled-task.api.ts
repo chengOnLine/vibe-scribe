@@ -7,7 +7,9 @@ export type TaskRunStatus = 'success' | 'failed' | 'skipped'
 export interface TaskParamMeta {
   key: string
   label: string
-  type: 'multiSource' | 'text' | 'boolean'
+  type: 'multiSource' | 'text' | 'boolean' | 'number'
+  min?: number
+  max?: number
 }
 
 /** 一次运行的管理视图（列表 lastRun / 运行历史 / 立即执行返回通用） */
@@ -57,7 +59,7 @@ export interface ScheduledTaskConfigView {
 export interface UpdateTaskConfigPayload {
   cron?: string
   enabled?: boolean
-  params?: { sourceIds?: string[]; keyword?: string; skipEnrich?: boolean }
+  params?: Record<string, unknown>
 }
 
 export const scheduledTaskApi = {
