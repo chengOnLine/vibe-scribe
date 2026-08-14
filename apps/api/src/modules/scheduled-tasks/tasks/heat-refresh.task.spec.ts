@@ -31,6 +31,20 @@ describe('HeatRefreshTask', () => {
     await expect(task.run()).rejects.toThrow('信源采集失败')
   })
 
+  it('信源部分失败时返回 partial_success 并写入详情', async () => {
+    hotspots.collect.mockResolvedValue({
+      collectedCount: 1,
+      skippedCount: 2,
+      outcome: 'partial_success',
+      failedSources: [{ id: 's2', name: '信源2', error: 'timeout' }],
+    })
+
+    const result = await task.run({ sourceIds: [] })
+
+    expect(result.outcome).toBe('partial_success')
+    expect(result.detail).toContain('1 个信源失败')
+  })
+
   it('暴露信源配置并把选定信源传给采集服务', async () => {
     hotspots.collect.mockResolvedValue({ collectedCount: 1, skippedCount: 2 })
 

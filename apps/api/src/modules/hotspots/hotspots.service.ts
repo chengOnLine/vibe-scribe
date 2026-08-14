@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import {
   CommonConfigStatus,
   MaterialSourceType,
   MaterialStatus,
   MaterialType,
   OperationActorType,
+  OperationResult,
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
@@ -118,6 +119,7 @@ export class HotspotsService {
     dto: CollectHotspotsDto,
     options?: { skipEnrich?: boolean; actorType?: OperationActorType },
   ) {
+    const startedAtMs = Date.now()
     const skipEnrich = options?.skipEnrich ?? false
     const actorType = options?.actorType ?? OperationActorType.User
     const sources = await this.prisma.sourceConfig.findMany({
@@ -133,6 +135,7 @@ export class HotspotsService {
         action: 'collect_hotspots',
         targetType: 'hotspot',
         metadata: { collectedCount: 0, skippedCount: 0 },
+        durationMs: Date.now() - startedAtMs,
         summary: '采集热点：新增 0 条，跳过 0 条重复',
       })
       return { collectedCount: 0, skippedCount: 0, message: '没有启用的信源' }
@@ -140,16 +143,26 @@ export class HotspotsService {
 
     let collectedCount = 0
     let skippedCount = 0
+    let attemptedSourceCount = 0
+    let succeededSourceCount = 0
+    const failedSources: Array<{ id: string; name: string; error: string }> = []
     const createdIds: string[] = []
     for (const source of sources) {
       const collector = COLLECTORS.find((c) => c.supports(source))
       if (!collector) continue
+      attemptedSourceCount += 1
 
       let fetched: Awaited<ReturnType<typeof collector.collect>>
       try {
         fetched = await collector.collect(source, dto.keyword)
-      } catch {
+        succeededSourceCount += 1
+      } catch (error) {
         // 单个信源失败不影响其他信源
+        failedSources.push({
+          id: source.id,
+          name: source.name,
+          error: error instanceof Error ? error.message : String(error),
+        })
         continue
       }
 
@@ -204,17 +217,48 @@ export class HotspotsService {
         collectedCount += 1
       }
     }
+    if (attemptedSourceCount > 0 && succeededSourceCount === 0) {
+      const message = '所有信源采集失败'
+      await this.operationLogs.record({
+        actorType,
+        module: 'hotspots',
+        action: 'collect_hotspots',
+        targetType: 'hotspot',
+        result: OperationResult.Failed,
+        metadata: {
+          collectedCount,
+          skippedCount,
+          failedSourceCount: failedSources.length,
+          failedSources,
+        },
+        durationMs: Date.now() - startedAtMs,
+        errorCode: 'HOTSPOT_COLLECT_FAILED',
+        errorMessage: message,
+        summary: `采集热点失败：${failedSources.length} 个信源失败`,
+      })
+      throw new BadRequestException(message)
+    }
     // AI 富化缺失摘要/关键词的热点（并发 3，失败静默降级，不阻断采集）；定时刷新模式跳过
     if (!skipEnrich) await this.enrichInBatches(createdIds)
+    const outcome = failedSources.length
+      ? OperationResult.PartialSuccess
+      : OperationResult.Success
     await this.operationLogs.record({
       actorType,
       module: 'hotspots',
       action: 'collect_hotspots',
       targetType: 'hotspot',
-      metadata: { collectedCount, skippedCount },
+      result: outcome,
+      metadata: {
+        collectedCount,
+        skippedCount,
+        failedSourceCount: failedSources.length,
+        failedSources,
+      },
+      durationMs: Date.now() - startedAtMs,
       summary: `采集热点：新增 ${collectedCount} 条，跳过 ${skippedCount} 条重复`,
     })
-    return { collectedCount, skippedCount }
+    return { collectedCount, skippedCount, outcome, failedSources }
   }
 
   /**

@@ -58,6 +58,20 @@ describe('HotspotCollectTask', () => {
     })
   })
 
+  it('信源部分失败时返回 partial_success 并写入详情', async () => {
+    hotspots.collect.mockResolvedValue({
+      collectedCount: 1,
+      skippedCount: 2,
+      outcome: 'partial_success',
+      failedSources: [{ id: 's2', name: '信源2', error: 'timeout' }],
+    })
+
+    const result = await task.run(task.normalizeParams(null))
+
+    expect(result.outcome).toBe('partial_success')
+    expect(result.detail).toContain('1 个信源失败')
+  })
+
   it('拒绝非法参数类型', () => {
     expect(() => task.normalizeParams({ sourceIds: [1] })).toThrow(BadRequestException)
     expect(() => task.normalizeParams({ keyword: 1 })).toThrow(BadRequestException)

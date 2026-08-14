@@ -1,6 +1,8 @@
 /** 定时任务一次运行的结果 */
 export interface TaskRunResult {
   ok: boolean
+  /** 运行历史仍记 success；部分成功用于操作日志结果与详情 */
+  outcome?: 'success' | 'partial_success'
   /** 人类可读的结果描述（写入运行历史 detail） */
   detail: string
   /** 本次运行实际使用的参数（写入运行历史 params，供审计展示） */

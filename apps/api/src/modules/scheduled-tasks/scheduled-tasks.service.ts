@@ -236,7 +236,10 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
             targetType: 'scheduled_task',
             targetId: key,
             targetTitle: task.name,
-            result: OperationResult.Success,
+            result:
+              result.outcome === OperationResult.PartialSuccess
+                ? OperationResult.PartialSuccess
+                : OperationResult.Success,
             taskRunId: runId,
             durationMs: finishedAt.getTime() - startedAt.getTime(),
             summary: `执行任务成功：${task.name}`,

@@ -62,9 +62,13 @@ export class HotspotCollectTask implements ScheduledTask {
       { sourceIds: actual.sourceIds, keyword: actual.keyword },
       { skipEnrich: actual.skipEnrich, actorType: OperationActorType.ScheduledTask },
     )
+    const failedCount = result.failedSources?.length ?? 0
     return {
       ok: true,
-      detail: `采集新增 ${result.collectedCount} 条，已存在 ${result.skippedCount} 条重复`,
+      outcome: result.outcome,
+      detail:
+        `采集新增 ${result.collectedCount} 条，已存在 ${result.skippedCount} 条重复` +
+        (failedCount ? `，${failedCount} 个信源失败` : ''),
       params: { ...actual, sourceIds: actual.sourceIds ?? [] },
     }
   }

@@ -304,6 +304,26 @@ describe('ScheduledTasksService', () => {
       )
     })
 
+    it('部分成功任务的运行历史保持 success，操作日志记录 partial_success', async () => {
+      ;(taskC.run as jest.Mock).mockResolvedValue({
+        ok: true,
+        outcome: 'partial_success',
+        detail: '采集完成，1 个信源失败',
+        params: { sourceIds: [] },
+      })
+      prisma.scheduledTaskRun.create.mockImplementation(async ({ data }) => ({ id: data.id }))
+
+      const result = await service.runTask('hotspot.collect')
+
+      expect(result.status).toBe('success')
+      expect(prisma.scheduledTaskRun.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ status: 'success' }),
+      })
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({ result: 'partial_success' }),
+      )
+    })
+
     it('任务失败记录 failed 日志（含 taskRunId 与 errorMessage）', async () => {
       ;(taskA.run as jest.Mock).mockRejectedValue(new Error('执行出错'))
       prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-fail' })

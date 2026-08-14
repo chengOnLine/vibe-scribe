@@ -39,9 +39,13 @@ export class HeatRefreshTask implements ScheduledTask {
       { sourceIds },
       { skipEnrich: true, actorType: OperationActorType.ScheduledTask },
     )
+    const failedCount = result.failedSources?.length ?? 0
     return {
       ok: true,
-      detail: `采集新增 ${result.collectedCount} 条，已存在 ${result.skippedCount} 条（热度已刷新）`,
+      outcome: result.outcome,
+      detail:
+        `采集新增 ${result.collectedCount} 条，已存在 ${result.skippedCount} 条（热度已刷新）` +
+        (failedCount ? `，${failedCount} 个信源失败` : ''),
       params: { sourceIds },
     }
   }

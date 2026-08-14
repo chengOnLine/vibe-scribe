@@ -4,7 +4,13 @@ import { HotspotsService } from './hotspots.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
-import { MaterialSourceType, MaterialType, OperationActorType } from '@vibe-scribe/shared'
+import {
+  MaterialSourceType,
+  MaterialType,
+  OperationActorType,
+  OperationResult,
+} from '@vibe-scribe/shared'
+import { COLLECTORS } from './collectors'
 
 const hotspotRecord = {
   id: 'hotspot-1',
@@ -217,6 +223,62 @@ describe('HotspotsService', () => {
       expect(operationLogsMock.record).toHaveBeenLastCalledWith(
         expect.objectContaining({ actorType: OperationActorType.System }),
       )
+    })
+
+    it('单个信源失败时返回 partial_success、失败摘要与采集耗时', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'bad-source', name: '失败信源', url: 'https://36kr.com', status: 'active' },
+        { id: 'ok-source', name: '正常信源', url: 'https://sspai.com', status: 'active' },
+      ])
+      const kr = COLLECTORS.find((collector) => collector.name === '36kr')!
+      const sspai = COLLECTORS.find((collector) => collector.name === 'sspai')!
+      const krSpy = jest.spyOn(kr, 'collect').mockRejectedValue(new Error('network down'))
+      const sspaiSpy = jest.spyOn(sspai, 'collect').mockResolvedValue([])
+
+      try {
+        const result = await service.collect({}, { skipEnrich: true })
+
+        expect(result).toMatchObject({
+          collectedCount: 0,
+          outcome: OperationResult.PartialSuccess,
+          failedSources: [
+            { id: 'bad-source', name: '失败信源', error: 'network down' },
+          ],
+        })
+        expect(operationLogsMock.record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            result: OperationResult.PartialSuccess,
+            durationMs: expect.any(Number),
+            metadata: expect.objectContaining({ failedSourceCount: 1 }),
+          }),
+        )
+      } finally {
+        krSpy.mockRestore()
+        sspaiSpy.mockRestore()
+      }
+    })
+
+    it('所有受支持信源均失败时记录失败日志并抛错', async () => {
+      prisma.sourceConfig.findMany.mockResolvedValue([
+        { id: 'bad-source', name: '失败信源', url: 'https://36kr.com', status: 'active' },
+      ])
+      const kr = COLLECTORS.find((collector) => collector.name === '36kr')!
+      const krSpy = jest.spyOn(kr, 'collect').mockRejectedValue(new Error('network down'))
+
+      try {
+        await expect(service.collect({}, { skipEnrich: true })).rejects.toThrow(
+          '所有信源采集失败',
+        )
+        expect(operationLogsMock.record).toHaveBeenCalledWith(
+          expect.objectContaining({
+            result: OperationResult.Failed,
+            durationMs: expect.any(Number),
+            errorCode: 'HOTSPOT_COLLECT_FAILED',
+          }),
+        )
+      } finally {
+        krSpy.mockRestore()
+      }
     })
 
     it('采集 36kr 信源并按 sourceUrl 去重入库，新条目触发 AI 富化', async () => {
