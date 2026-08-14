@@ -9,8 +9,10 @@ import { SchedulerRegistry } from '@nestjs/schedule'
 import { CronJob } from 'cron'
 import { OperationActorType, OperationResult } from '@vibe-scribe/shared'
 import type { Prisma } from '@prisma/client'
+import { randomUUID } from 'node:crypto'
 import { PrismaService } from '../../prisma/prisma.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
+import { OperationContextService } from '../operation-logs/operation-context.service'
 import type { ScheduledTask } from './task.interface'
 import type { UpdateTaskConfigDto } from './dto/update-task-config.dto'
 
@@ -49,6 +51,7 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
     private readonly schedulerRegistry: SchedulerRegistry,
     @Inject(TASKS) private readonly tasks: ScheduledTask[],
     private readonly operationLogs: OperationLogsService,
+    private readonly operationContext: OperationContextService,
   ) {}
 
   /** 应用启动后按生效配置注册 cron（DB 配置 > env > 默认；总开关关闭则全部不注册） */
@@ -203,83 +206,94 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
 
     this.running.add(key)
     const startedAt = new Date()
-    try {
-      const config = await this.prisma.scheduledTaskConfig.findUnique({
-        where: { taskKey: key },
-      })
-      const params = task.normalizeParams(config?.params ?? null)
-      const result = await task.run(params)
-      const finishedAt = new Date()
-      const record = await this.prisma.scheduledTaskRun.create({
-        data: {
-          taskKey: key,
-          taskName: task.name,
-          status: 'success',
-          detail: result.detail,
-          params: result.params as Prisma.InputJsonValue | undefined,
-          startedAt,
-          finishedAt,
-        },
-      })
-      await this.operationLogs.record({
-        actorType: OperationActorType.ScheduledTask,
-        module: 'scheduled_tasks',
-        action: 'run_task',
-        targetType: 'scheduled_task',
-        targetId: key,
-        targetTitle: task.name,
-        result: OperationResult.Success,
-        taskRunId: record.id,
-        summary: `执行任务成功：${task.name}`,
-        detail: { runId: record.id },
-      })
-      return {
-        taskKey: key,
-        taskName: task.name,
-        status: 'success',
-        detail: result.detail,
-        params: result.params,
-        startedAt,
-        finishedAt,
-        runId: record.id,
-      }
-    } catch (err) {
-      const finishedAt = new Date()
-      const message = err instanceof Error ? err.message : String(err)
-      const record = await this.prisma.scheduledTaskRun.create({
-        data: {
-          taskKey: key,
-          taskName: task.name,
-          status: 'failed',
-          errorMessage: message,
-          startedAt,
-          finishedAt,
-        },
-      })
-      await this.operationLogs.record({
-        actorType: OperationActorType.ScheduledTask,
-        module: 'scheduled_tasks',
-        action: 'run_task',
-        targetType: 'scheduled_task',
-        targetId: key,
-        targetTitle: task.name,
-        result: OperationResult.Failed,
-        taskRunId: record.id,
-        errorCode: 'TASK_RUN_FAILED',
-        errorMessage: message,
-        summary: `执行任务失败：${task.name}`,
-      })
-      return {
-        taskKey: key,
-        taskName: task.name,
-        status: 'failed',
-        errorMessage: message,
-        startedAt,
-        finishedAt,
-      }
-    } finally {
-      this.running.delete(key)
-    }
+    const runId = randomUUID()
+    return this.operationContext.run(
+      { taskRunId: runId, taskKey: key, taskStartedAtMs: startedAt.getTime() },
+      async () => {
+        try {
+          const config = await this.prisma.scheduledTaskConfig.findUnique({
+            where: { taskKey: key },
+          })
+          const params = task.normalizeParams(config?.params ?? null)
+          const result = await task.run(params)
+          const finishedAt = new Date()
+          await this.prisma.scheduledTaskRun.create({
+            data: {
+              id: runId,
+              taskKey: key,
+              taskName: task.name,
+              status: 'success',
+              detail: result.detail,
+              params: result.params as Prisma.InputJsonValue | undefined,
+              startedAt,
+              finishedAt,
+            },
+          })
+          await this.operationLogs.record({
+            actorType: OperationActorType.ScheduledTask,
+            module: 'scheduled_tasks',
+            action: 'run_task',
+            targetType: 'scheduled_task',
+            targetId: key,
+            targetTitle: task.name,
+            result: OperationResult.Success,
+            taskRunId: runId,
+            durationMs: finishedAt.getTime() - startedAt.getTime(),
+            summary: `执行任务成功：${task.name}`,
+            detail: { runId },
+          })
+          return {
+            taskKey: key,
+            taskName: task.name,
+            status: 'success',
+            detail: result.detail,
+            params: result.params,
+            startedAt,
+            finishedAt,
+            runId,
+          }
+        } catch (err) {
+          const finishedAt = new Date()
+          const message = err instanceof Error ? err.message : String(err)
+          await this.prisma.scheduledTaskRun.create({
+            data: {
+              id: runId,
+              taskKey: key,
+              taskName: task.name,
+              status: 'failed',
+              errorMessage: message,
+              startedAt,
+              finishedAt,
+            },
+          })
+          await this.operationLogs.record({
+            actorType: OperationActorType.ScheduledTask,
+            module: 'scheduled_tasks',
+            action: 'run_task',
+            targetType: 'scheduled_task',
+            targetId: key,
+            targetTitle: task.name,
+            result: OperationResult.Failed,
+            taskRunId: runId,
+            durationMs: finishedAt.getTime() - startedAt.getTime(),
+            errorCode: 'TASK_RUN_FAILED',
+            errorMessage: message,
+            summary: `执行任务失败：${task.name}`,
+          })
+          return {
+            taskKey: key,
+            taskName: task.name,
+            status: 'failed',
+            errorMessage: message,
+            startedAt,
+            finishedAt,
+            runId,
+          }
+        } finally {
+          this.running.delete(key)
+        }
+      },
+    )
   }
 
   private findTask(key: string): ScheduledTask {

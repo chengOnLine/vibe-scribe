@@ -51,6 +51,7 @@ const taskC: ScheduledTask = {
 describe('ScheduledTasksService', () => {
   let service: ScheduledTasksService
   let operationLogs: { record: jest.Mock }
+  let operationContext: OperationContextService
   let prisma: {
     scheduledTaskRun: { create: jest.Mock; findMany: jest.Mock; findFirst: jest.Mock }
     scheduledTaskConfig: { findMany: jest.Mock; findUnique: jest.Mock; upsert: jest.Mock }
@@ -110,9 +111,11 @@ describe('ScheduledTasksService', () => {
 
     service = module.get(ScheduledTasksService)
     operationLogs = module.get(OperationLogsService)
+    operationContext = module.get(OperationContextService)
   })
 
   afterEach(() => {
+    jest.useRealTimers()
     for (const k of envKeys) {
       const v = keepEnv.get(k)
       if (v === undefined) delete process.env[k]
@@ -201,11 +204,12 @@ describe('ScheduledTasksService', () => {
       expect(result).toMatchObject({
         status: 'success',
         detail: '采集新增 3 条',
-        runId: 'run-1',
+        runId: expect.any(String),
         params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
       })
       expect(prisma.scheduledTaskRun.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
+          id: result.runId,
           taskKey: 'hotspot.collect',
           status: 'success',
           params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
@@ -256,7 +260,7 @@ describe('ScheduledTasksService', () => {
       })
       prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-1' })
 
-      await service.runTask('hotspot.collect')
+      const result = await service.runTask('hotspot.collect')
 
       expect(operationLogs.record).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -264,9 +268,38 @@ describe('ScheduledTasksService', () => {
           module: 'scheduled_tasks',
           action: 'run_task',
           result: 'success',
-          taskRunId: 'run-1',
+          taskRunId: result.runId,
           summary: '执行任务成功：定时采集热点',
-          detail: { runId: 'run-1' },
+          detail: { runId: result.runId },
+        }),
+      )
+    })
+
+    it('任务执行前生成 runId，并在内层上下文与外层日志记录一致耗时', async () => {
+      jest.useFakeTimers()
+      jest.setSystemTime(new Date('2026-08-14T04:00:00.000Z'))
+      prisma.scheduledTaskConfig.findUnique.mockResolvedValue({ params: { sourceIds: [] } })
+      let innerTaskRunId: string | undefined
+      ;(taskC.run as jest.Mock).mockImplementation(async () => {
+        innerTaskRunId = operationContext.get()?.taskRunId
+        jest.setSystemTime(new Date('2026-08-14T04:00:00.075Z'))
+        return { ok: true, detail: '采集完成', params: { sourceIds: [] } }
+      })
+      prisma.scheduledTaskRun.create.mockImplementation(async ({ data }) => ({
+        id: data.id,
+      }))
+
+      const result = await service.runTask('hotspot.collect')
+
+      expect(result.runId).toEqual(expect.any(String))
+      expect(innerTaskRunId).toBe(result.runId)
+      expect(prisma.scheduledTaskRun.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ id: result.runId }),
+      })
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          taskRunId: result.runId,
+          durationMs: 75,
         }),
       )
     })
@@ -275,7 +308,7 @@ describe('ScheduledTasksService', () => {
       ;(taskA.run as jest.Mock).mockRejectedValue(new Error('执行出错'))
       prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-fail' })
 
-      await service.runTask('a.task')
+      const result = await service.runTask('a.task')
 
       expect(operationLogs.record).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -283,7 +316,7 @@ describe('ScheduledTasksService', () => {
           module: 'scheduled_tasks',
           action: 'run_task',
           result: 'failed',
-          taskRunId: 'run-fail',
+          taskRunId: result.runId,
           errorCode: 'TASK_RUN_FAILED',
           errorMessage: '执行出错',
           summary: '执行任务失败：任务A',
