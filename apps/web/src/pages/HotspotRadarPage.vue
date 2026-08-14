@@ -691,11 +691,12 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-/* 封面浮层：底部渐变，叠标题 / 热度 / 关键字 */
+/* 封面浮层：底部渐变，叠标题 / 热度 / 关键字。
+   不设 z-index（absolute + auto 不创建层叠上下文），
+   使内部 .cover-title 的 z-index 5 能与摘要层（z-index 4）直接比较，hover 时标题浮于摘要上方 */
 .cover-overlay {
   position: absolute;
   inset: 0;
-  z-index: 2;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -735,10 +736,15 @@ onUnmounted(() => {
   transform: translateY(0);
 }
 
-/* 网格模式：摘要从封面顶部排布，底部预留标题/标签区，hover 时标题仍可见可点 */
+/* 网格模式：摘要仅覆盖封面顶部区域，底部预留标题/标签区；
+   背景不再铺满全卡，hover 时标题自然露在摘要下方、始终可点 */
 .grid-cover .cover-summary {
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: auto;
   justify-content: flex-start;
-  padding-bottom: 96px;
+  max-height: calc(100% - 96px);
   overflow: hidden;
 }
 
