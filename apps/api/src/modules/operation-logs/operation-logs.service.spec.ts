@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common'
 import { OperationActorType } from '@vibe-scribe/shared'
 import { OperationLogsService } from './operation-logs.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { OperationContextService } from './operation-context.service'
 
 const createdAt = new Date('2026-08-05T10:00:00.000Z')
 
@@ -49,14 +50,24 @@ function createMockPrisma() {
 describe('OperationLogsService', () => {
   let service: OperationLogsService
   let prisma: ReturnType<typeof createMockPrisma>
+  let context: OperationContextService
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [OperationLogsService, { provide: PrismaService, useValue: createMockPrisma() }],
+      providers: [
+        OperationLogsService,
+        OperationContextService,
+        { provide: PrismaService, useValue: createMockPrisma() },
+      ],
     }).compile()
 
     service = module.get<OperationLogsService>(OperationLogsService)
     prisma = module.get(PrismaService)
+    context = module.get(OperationContextService)
+  })
+
+  afterEach(() => {
+    jest.restoreAllMocks()
   })
 
   it('record 持久化清洗后的 payload，result 默认 success', async () => {
@@ -119,6 +130,70 @@ describe('OperationLogsService', () => {
       durationMs: 300,
     })
     expect(data.detail).toBeUndefined()
+  })
+
+  it('record 未显式传入字段时自动补齐 HTTP 上下文与耗时', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(125)
+    prisma.operationLog.create.mockResolvedValue({ id: 'log-1' })
+
+    await context.run(
+      {
+        requestId: 'req-1',
+        method: 'POST',
+        path: '/api/hotspots/collect',
+        ip: '127.0.0.1',
+        userAgent: 'jest',
+        requestStartedAtMs: 100,
+      },
+      () =>
+        service.record({
+          actorType: OperationActorType.User,
+          module: 'hotspots',
+          action: 'collect_hotspots',
+          summary: '采集热点',
+        }),
+    )
+
+    expect(prisma.operationLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        requestId: 'req-1',
+        method: 'POST',
+        path: '/api/hotspots/collect',
+        ip: '127.0.0.1',
+        userAgent: 'jest',
+        durationMs: 25,
+      }),
+    })
+  })
+
+  it('record 显式字段优先，未显式耗时时优先使用任务开始时间', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(260)
+    prisma.operationLog.create.mockResolvedValue({ id: 'log-1' })
+
+    await context.run(
+      {
+        requestId: 'req-1',
+        requestStartedAtMs: 100,
+        taskRunId: 'run-1',
+        taskStartedAtMs: 200,
+      },
+      () =>
+        service.record({
+          actorType: OperationActorType.ScheduledTask,
+          module: 'scheduled_tasks',
+          action: 'run_task',
+          summary: '执行任务',
+          requestId: 'explicit',
+        }),
+    )
+
+    expect(prisma.operationLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        requestId: 'explicit',
+        taskRunId: 'run-1',
+        durationMs: 60,
+      }),
+    })
   })
 
   it('record 捕获 Prisma 写入错误，不向调用方抛出', async () => {

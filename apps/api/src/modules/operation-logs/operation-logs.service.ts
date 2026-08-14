@@ -14,6 +14,7 @@ import type {
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { sanitizeOperationLogValue } from './operation-log-sanitizer'
+import { OperationContextService } from './operation-context.service'
 
 /** 写入操作日志的入参（业务模块在 Task 5 中调用） */
 export interface RecordOperationLogInput {
@@ -108,11 +109,21 @@ function toDateToUpperBound(dateTo: string): Date {
 export class OperationLogsService {
   private readonly logger = new Logger(OperationLogsService.name)
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly context: OperationContextService,
+  ) {}
 
   /** 写入操作日志；写库失败仅记日志，不向调用方抛出 */
   async record(input: RecordOperationLogInput): Promise<void> {
     try {
+      const context = this.context.get()
+      const inferredDuration =
+        context?.taskStartedAtMs !== undefined
+          ? Date.now() - context.taskStartedAtMs
+          : context?.requestStartedAtMs !== undefined
+            ? Date.now() - context.requestStartedAtMs
+            : null
       await this.prisma.operationLog.create({
         data: {
           actorType: input.actorType,
@@ -128,15 +139,15 @@ export class OperationLogsService {
           detail: this.sanitizedJson(input.detail),
           diff: this.sanitizedJson(input.diff),
           metadata: this.sanitizedJson(input.metadata),
-          requestId: input.requestId ?? null,
+          requestId: input.requestId ?? context?.requestId ?? null,
           correlationId: input.correlationId ?? null,
           traceId: input.traceId ?? null,
-          taskRunId: input.taskRunId ?? null,
-          method: input.method ?? null,
-          path: input.path ?? null,
-          ip: input.ip ?? null,
-          userAgent: input.userAgent ?? null,
-          durationMs: input.durationMs ?? null,
+          taskRunId: input.taskRunId ?? context?.taskRunId ?? null,
+          method: input.method ?? context?.method ?? null,
+          path: input.path ?? context?.path ?? null,
+          ip: input.ip ?? context?.ip ?? null,
+          userAgent: input.userAgent ?? context?.userAgent ?? null,
+          durationMs: input.durationMs ?? inferredDuration,
           errorCode: input.errorCode ?? null,
           errorMessage: input.errorMessage ?? null,
         },
