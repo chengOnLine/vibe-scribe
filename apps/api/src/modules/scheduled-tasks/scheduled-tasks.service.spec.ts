@@ -1,8 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing'
-import { NotFoundException } from '@nestjs/common'
+import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { SchedulerRegistry } from '@nestjs/schedule'
 import { PrismaService } from '../../prisma/prisma.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
+import { OperationContextService } from '../operation-logs/operation-context.service'
 import { ScheduledTasksService, TASKS } from './scheduled-tasks.service'
 import type { ScheduledTask } from './task.interface'
 
@@ -12,6 +13,9 @@ const taskA: ScheduledTask = {
   description: 'A',
   defaultSchedule: '0 3 * * *',
   enabledByDefault: true,
+  normalizeParams: jest.fn((params) =>
+    params && typeof params === 'object' ? (params as Record<string, unknown>) : {},
+  ),
   run: jest.fn(),
 }
 const taskB: ScheduledTask = {
@@ -20,6 +24,9 @@ const taskB: ScheduledTask = {
   description: 'B',
   defaultSchedule: '0 4 * * *',
   enabledByDefault: false,
+  normalizeParams: jest.fn((params) =>
+    params && typeof params === 'object' ? (params as Record<string, unknown>) : {},
+  ),
   run: jest.fn(),
 }
 /** 带可配置参数的任务（驱动配置弹窗/参数落库） */
@@ -33,6 +40,11 @@ const taskC: ScheduledTask = {
     { key: 'sourceIds', label: '信源', type: 'multiSource' },
     { key: 'skipEnrich', label: '跳过 AI 富化', type: 'boolean' },
   ],
+  normalizeParams: jest.fn((params) => ({
+    sourceIds: (params as Record<string, unknown> | null)?.sourceIds ?? [],
+    keyword: (params as Record<string, unknown> | null)?.keyword,
+    skipEnrich: (params as Record<string, unknown> | null)?.skipEnrich ?? false,
+  })),
   run: jest.fn(),
 }
 
@@ -81,6 +93,9 @@ describe('ScheduledTasksService', () => {
     ;(taskA.run as jest.Mock).mockReset()
     ;(taskB.run as jest.Mock).mockReset()
     ;(taskC.run as jest.Mock).mockReset()
+    ;(taskA.normalizeParams as jest.Mock).mockClear()
+    ;(taskB.normalizeParams as jest.Mock).mockClear()
+    ;(taskC.normalizeParams as jest.Mock).mockClear()
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -89,6 +104,7 @@ describe('ScheduledTasksService', () => {
         { provide: TASKS, useValue: [taskA, taskB, taskC] },
         { provide: SchedulerRegistry, useValue: schedulerRegistry },
         { provide: OperationLogsService, useValue: { record: jest.fn() } },
+        OperationContextService,
       ],
     }).compile()
 
@@ -159,6 +175,9 @@ describe('ScheduledTasksService', () => {
     })
 
     it('成功执行并落库运行历史（含本次参数）', async () => {
+      prisma.scheduledTaskConfig.findUnique.mockResolvedValue({
+        params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
+      })
       ;(taskC.run as jest.Mock).mockResolvedValue({
         ok: true,
         detail: '采集新增 3 条',
@@ -167,6 +186,17 @@ describe('ScheduledTasksService', () => {
       prisma.scheduledTaskRun.create.mockResolvedValue({ id: 'run-1' })
 
       const result = await service.runTask('hotspot.collect')
+
+      expect(taskC.normalizeParams).toHaveBeenCalledWith({
+        sourceIds: ['s1'],
+        keyword: 'AI',
+        skipEnrich: true,
+      })
+      expect(taskC.run).toHaveBeenCalledWith({
+        sourceIds: ['s1'],
+        keyword: 'AI',
+        skipEnrich: true,
+      })
 
       expect(result).toMatchObject({
         status: 'success',
@@ -288,6 +318,45 @@ describe('ScheduledTasksService', () => {
   })
 
   describe('getConfig / updateConfig', () => {
+    it('updateConfig 拒绝五段但无法解析的 cron', async () => {
+      prisma.scheduledTaskConfig.findUnique.mockResolvedValue(null)
+
+      await expect(
+        service.updateConfig('a.task', { cron: '99 99 * * *' }),
+      ).rejects.toBeInstanceOf(BadRequestException)
+      expect(prisma.scheduledTaskConfig.upsert).not.toHaveBeenCalled()
+    })
+
+    it('updateConfig 在入库前调用任务参数归一化', async () => {
+      const row = {
+        taskKey: 'hotspot.collect',
+        cron: null,
+        enabled: true,
+        params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
+      }
+      prisma.scheduledTaskConfig.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(row)
+      prisma.scheduledTaskConfig.upsert.mockResolvedValue(row)
+
+      await service.updateConfig('hotspot.collect', {
+        params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
+      })
+
+      expect(taskC.normalizeParams).toHaveBeenCalledWith({
+        sourceIds: ['s1'],
+        keyword: 'AI',
+        skipEnrich: true,
+      })
+      expect(prisma.scheduledTaskConfig.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: expect.objectContaining({
+            params: { sourceIds: ['s1'], keyword: 'AI', skipEnrich: true },
+          }),
+        }),
+      )
+    })
+
     it('getConfig 合并 DB > env > 默认', async () => {
       prisma.scheduledTaskConfig.findUnique.mockResolvedValue({
         taskKey: 'a.task',

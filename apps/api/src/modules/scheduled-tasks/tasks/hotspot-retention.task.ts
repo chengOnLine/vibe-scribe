@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common'
 import { PrismaService } from '../../../prisma/prisma.service'
 import type { ScheduledTask, TaskRunResult } from '../task.interface'
 
@@ -13,11 +14,32 @@ export class HotspotRetentionTask implements ScheduledTask {
   readonly description = '删除超过保留期（默认 30 天）且未被素材引用的热点'
   readonly defaultSchedule = '0 3 * * *'
   readonly enabledByDefault = true
+  readonly paramsMeta = [
+    {
+      key: 'retentionDays',
+      label: '保留天数',
+      type: 'number' as const,
+      min: 1,
+      max: 3650,
+    },
+  ]
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async run(): Promise<TaskRunResult> {
-    const retentionDays = Number(process.env.HOTSPOT_RETENTION_DAYS ?? 30)
+  normalizeParams(params: unknown): Record<string, unknown> {
+    const raw =
+      params && typeof params === 'object'
+        ? (params as Record<string, unknown>).retentionDays
+        : undefined
+    const retentionDays = Number(raw ?? process.env.HOTSPOT_RETENTION_DAYS ?? 30)
+    if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
+      throw new BadRequestException('保留天数必须是 1–3650 的整数')
+    }
+    return { retentionDays }
+  }
+
+  async run(params = this.normalizeParams(null)): Promise<TaskRunResult> {
+    const retentionDays = params.retentionDays as number
     const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
 
     const referenced = await this.prisma.material.findMany({
@@ -40,6 +62,7 @@ export class HotspotRetentionTask implements ScheduledTask {
     return {
       ok: true,
       detail: `删除 ${result.count} 个过期热点（保留期 ${retentionDays} 天，跳过 ${referencedIds.length} 个被引用）`,
+      params: { retentionDays },
     }
   }
 }

@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common'
 import { OperationActorType } from '@vibe-scribe/shared'
 import { HotspotsService } from '../../hotspots/hotspots.service'
 import type { ScheduledTask, TaskRunResult } from '../task.interface'
@@ -14,17 +15,34 @@ export class HeatRefreshTask implements ScheduledTask {
   readonly description = '重新采集各信源，刷新仍在榜热点的热度分'
   readonly defaultSchedule = '0 */6 * * *'
   readonly enabledByDefault = true
+  readonly paramsMeta = [
+    { key: 'sourceIds', label: '信源', type: 'multiSource' as const },
+  ]
 
   constructor(private readonly hotspots: HotspotsService) {}
 
-  async run(): Promise<TaskRunResult> {
+  normalizeParams(params: unknown): Record<string, unknown> {
+    const raw =
+      params && typeof params === 'object'
+        ? (params as Record<string, unknown>).sourceIds
+        : undefined
+    const sourceIds = raw ?? []
+    if (!Array.isArray(sourceIds) || sourceIds.some((id) => typeof id !== 'string')) {
+      throw new BadRequestException('信源必须是字符串数组')
+    }
+    return { sourceIds }
+  }
+
+  async run(params = this.normalizeParams(null)): Promise<TaskRunResult> {
+    const sourceIds = params.sourceIds as string[]
     const result = await this.hotspots.collect(
-      {},
+      { sourceIds },
       { skipEnrich: true, actorType: OperationActorType.ScheduledTask },
     )
     return {
       ok: true,
       detail: `采集新增 ${result.collectedCount} 条，已存在 ${result.skippedCount} 条（热度已刷新）`,
+      params: { sourceIds },
     }
   }
 }

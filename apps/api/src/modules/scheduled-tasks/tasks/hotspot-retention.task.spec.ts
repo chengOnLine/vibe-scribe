@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common'
 import { HotspotRetentionTask } from './hotspot-retention.task'
 
 describe('HotspotRetentionTask', () => {
@@ -54,6 +55,27 @@ describe('HotspotRetentionTask', () => {
     const expected = Date.now() - 30 * 24 * 60 * 60 * 1000
     // 允许毫秒级偏差
     expect(Math.abs(cutoff - expected)).toBeLessThan(5000)
+  })
+
+  it('暴露保留天数配置并使用本次配置值', async () => {
+    prisma.material.findMany.mockResolvedValue([])
+    prisma.hotspot.deleteMany.mockResolvedValue({ count: 1 })
+
+    expect(task.paramsMeta).toEqual([
+      { key: 'retentionDays', label: '保留天数', type: 'number', min: 1, max: 3650 },
+    ])
+    expect(task.normalizeParams({ retentionDays: 7 })).toEqual({ retentionDays: 7 })
+
+    const result = await task.run({ retentionDays: 7 })
+    const cutoff = prisma.hotspot.deleteMany.mock.calls[0][0].where.createdAt.lt.getTime()
+    expect(Math.abs(cutoff - (Date.now() - 7 * 24 * 60 * 60 * 1000))).toBeLessThan(5000)
+    expect(result.params).toEqual({ retentionDays: 7 })
+  })
+
+  it('拒绝超出范围或非整数的保留天数', () => {
+    expect(() => task.normalizeParams({ retentionDays: 0 })).toThrow(BadRequestException)
+    expect(() => task.normalizeParams({ retentionDays: 3651 })).toThrow(BadRequestException)
+    expect(() => task.normalizeParams({ retentionDays: 1.5 })).toThrow(BadRequestException)
   })
 
   it('env HOTSPOT_RETENTION_DAYS 可覆盖保留期', async () => {

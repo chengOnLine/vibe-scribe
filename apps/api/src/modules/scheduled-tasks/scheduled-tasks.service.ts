@@ -1,6 +1,7 @@
 import {
   Inject,
   Injectable,
+  BadRequestException,
   NotFoundException,
   OnApplicationBootstrap,
 } from '@nestjs/common'
@@ -98,7 +99,10 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
         configured: cfg.configured,
         configurable: Boolean(task.paramsMeta?.length),
         paramsMeta: task.paramsMeta ?? [],
-        params: cfg.params,
+        params:
+          cfg.params == null && !task.paramsMeta?.length
+            ? null
+            : task.normalizeParams(cfg.params),
         lastRun,
       })
     }
@@ -125,17 +129,22 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
       schedule: cfg.schedule,
       enabled: cfg.enabled,
       configured: cfg.configured,
-      params: cfg.params,
+      params:
+        cfg.params == null && !task.paramsMeta?.length
+          ? null
+          : task.normalizeParams(cfg.params),
     }
   }
 
   /** 更新任务配置：cron/开关/参数入库，改动后立即重建 cron 任务 */
   async updateConfig(key: string, dto: UpdateTaskConfigDto) {
     const task = this.findTask(key)
+    if (dto.cron !== undefined) this.validateCron(dto.cron)
     const current = await this.prisma.scheduledTaskConfig.findUnique({
       where: { taskKey: key },
     })
-    const storedParams = dto.params ?? current?.params
+    const storedParams =
+      dto.params !== undefined ? task.normalizeParams(dto.params) : current?.params
     const merged = {
       cron: dto.cron ?? current?.cron ?? null,
       enabled: dto.enabled ?? current?.enabled ?? true,
@@ -195,7 +204,11 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
     this.running.add(key)
     const startedAt = new Date()
     try {
-      const result = await task.run()
+      const config = await this.prisma.scheduledTaskConfig.findUnique({
+        where: { taskKey: key },
+      })
+      const params = task.normalizeParams(config?.params ?? null)
+      const result = await task.run(params)
       const finishedAt = new Date()
       const record = await this.prisma.scheduledTaskRun.create({
         data: {
@@ -295,5 +308,14 @@ export class ScheduledTasksService implements OnApplicationBootstrap {
   /** env 覆盖键：'heat.refresh' → 'HEAT_REFRESH' */
   private envKey(key: string): string {
     return key.toUpperCase().replace(/\./g, '_')
+  }
+
+  private validateCron(schedule: string): void {
+    try {
+      const job = new CronJob(schedule, () => undefined, null, false)
+      job.stop()
+    } catch {
+      throw new BadRequestException('cron 表达式无法解析')
+    }
   }
 }

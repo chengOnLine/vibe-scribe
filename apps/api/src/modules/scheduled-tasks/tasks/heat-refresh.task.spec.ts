@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common'
 import { OperationActorType } from '@vibe-scribe/shared'
 import { HeatRefreshTask } from './heat-refresh.task'
 
@@ -16,7 +17,7 @@ describe('HeatRefreshTask', () => {
     const result = await task.run()
 
     expect(hotspots.collect).toHaveBeenCalledWith(
-      {},
+      { sourceIds: [] },
       { skipEnrich: true, actorType: OperationActorType.ScheduledTask },
     )
     expect(result.ok).toBe(true)
@@ -28,5 +29,27 @@ describe('HeatRefreshTask', () => {
     hotspots.collect.mockRejectedValue(new Error('信源采集失败'))
 
     await expect(task.run()).rejects.toThrow('信源采集失败')
+  })
+
+  it('暴露信源配置并把选定信源传给采集服务', async () => {
+    hotspots.collect.mockResolvedValue({ collectedCount: 1, skippedCount: 2 })
+
+    expect(task.paramsMeta).toEqual([
+      { key: 'sourceIds', label: '信源', type: 'multiSource' },
+    ])
+    expect(task.normalizeParams({ sourceIds: ['s1'] })).toEqual({ sourceIds: ['s1'] })
+
+    const result = await task.run({ sourceIds: ['s1'] })
+    expect(hotspots.collect).toHaveBeenCalledWith(
+      { sourceIds: ['s1'] },
+      { skipEnrich: true, actorType: OperationActorType.ScheduledTask },
+    )
+    expect(result.params).toEqual({ sourceIds: ['s1'] })
+  })
+
+  it('拒绝非字符串信源 ID', () => {
+    expect(() => task.normalizeParams({ sourceIds: ['s1', 2] })).toThrow(
+      BadRequestException,
+    )
   })
 })

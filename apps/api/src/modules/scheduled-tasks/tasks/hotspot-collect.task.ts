@@ -1,5 +1,5 @@
+import { BadRequestException } from '@nestjs/common'
 import { OperationActorType } from '@vibe-scribe/shared'
-import { PrismaService } from '../../../prisma/prisma.service'
 import { HotspotsService } from '../../hotspots/hotspots.service'
 import type { ScheduledTask, TaskRunResult } from '../task.interface'
 
@@ -28,30 +28,44 @@ export class HotspotCollectTask implements ScheduledTask {
     { key: 'skipEnrich', label: '跳过 AI 富化', type: 'boolean' as const },
   ]
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly hotspots: HotspotsService,
-  ) {}
+  constructor(private readonly hotspots: HotspotsService) {}
 
-  async run(): Promise<TaskRunResult> {
-    const config = await this.prisma.scheduledTaskConfig.findUnique({
-      where: { taskKey: this.key },
-    })
-    const stored = (config?.params ?? {}) as HotspotCollectParams
-    const params: HotspotCollectParams = {
-      sourceIds: stored.sourceIds ?? [],
-      keyword: stored.keyword?.trim() || undefined,
-      skipEnrich: stored.skipEnrich ?? false,
+  normalizeParams(params: unknown): Record<string, unknown> {
+    const stored =
+      params && typeof params === 'object'
+        ? (params as Record<string, unknown>)
+        : {}
+    if (
+      stored.sourceIds !== undefined &&
+      (!Array.isArray(stored.sourceIds) ||
+        stored.sourceIds.some((id) => typeof id !== 'string'))
+    ) {
+      throw new BadRequestException('信源必须是字符串数组')
     }
+    if (stored.keyword !== undefined && typeof stored.keyword !== 'string') {
+      throw new BadRequestException('关键词必须是字符串')
+    }
+    if (stored.skipEnrich !== undefined && typeof stored.skipEnrich !== 'boolean') {
+      throw new BadRequestException('跳过 AI 富化必须是布尔值')
+    }
+    const normalized: HotspotCollectParams = {
+      sourceIds: (stored.sourceIds as string[] | undefined) ?? [],
+      keyword: (stored.keyword as string | undefined)?.trim() || undefined,
+      skipEnrich: (stored.skipEnrich as boolean | undefined) ?? false,
+    }
+    return normalized as Record<string, unknown>
+  }
 
+  async run(params = this.normalizeParams(null)): Promise<TaskRunResult> {
+    const actual = params as HotspotCollectParams
     const result = await this.hotspots.collect(
-      { sourceIds: params.sourceIds, keyword: params.keyword },
-      { skipEnrich: params.skipEnrich, actorType: OperationActorType.ScheduledTask },
+      { sourceIds: actual.sourceIds, keyword: actual.keyword },
+      { skipEnrich: actual.skipEnrich, actorType: OperationActorType.ScheduledTask },
     )
     return {
       ok: true,
       detail: `采集新增 ${result.collectedCount} 条，已存在 ${result.skippedCount} 条重复`,
-      params: { ...params, sourceIds: params.sourceIds ?? [] },
+      params: { ...actual, sourceIds: actual.sourceIds ?? [] },
     }
   }
 }

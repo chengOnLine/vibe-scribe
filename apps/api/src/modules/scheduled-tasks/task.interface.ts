@@ -13,8 +13,10 @@ export interface TaskParamMeta {
   key: string
   /** 表单标签 */
   label: string
-  /** 控件类型：信源多选 / 文本 / 开关 */
-  type: 'multiSource' | 'text' | 'boolean'
+  /** 控件类型：信源多选 / 文本 / 开关 / 数值 */
+  type: 'multiSource' | 'text' | 'boolean' | 'number'
+  min?: number
+  max?: number
 }
 
 /**
@@ -34,5 +36,7 @@ export interface ScheduledTask {
   readonly enabledByDefault: boolean
   /** 可配置参数元信息；缺省则前端不展示配置弹窗（仍可配置 cron/开关） */
   readonly paramsMeta?: TaskParamMeta[]
-  run(): Promise<TaskRunResult>
+  /** 将持久化/请求参数校验并归一化为本次实际参数 */
+  normalizeParams(params: unknown): Record<string, unknown>
+  run(params: Record<string, unknown>): Promise<TaskRunResult>
 }

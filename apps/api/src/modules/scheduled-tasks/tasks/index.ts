@@ -16,6 +16,6 @@ export function createTasks(
   return [
     new HotspotRetentionTask(prisma),
     new HeatRefreshTask(hotspots),
-    new HotspotCollectTask(prisma, hotspots),
+    new HotspotCollectTask(hotspots),
   ]
 }
