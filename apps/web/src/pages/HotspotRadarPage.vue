@@ -735,8 +735,11 @@ onUnmounted(() => {
   transform: translateY(0);
 }
 
-.record-card:hover .cover-overlay {
-  opacity: 0;
+/* 网格模式：摘要从封面顶部排布，底部预留标题/标签区，hover 时标题仍可见可点 */
+.grid-cover .cover-summary {
+  justify-content: flex-start;
+  padding-bottom: 96px;
+  overflow: hidden;
 }
 
 .summary-label {
@@ -772,6 +775,8 @@ onUnmounted(() => {
 }
 
 .cover-title {
+  position: relative;
+  z-index: 5; /* 浮于摘要层之上，hover 摘要显示时标题仍可见可点 */
   font-size: 15px;
   font-weight: 700;
   line-height: 1.42;
