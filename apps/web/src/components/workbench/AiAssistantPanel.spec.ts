@@ -61,4 +61,49 @@ describe('AiAssistantPanel', () => {
     expect(wrapper.emitted('send')).toBeUndefined()
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('继续优化标题')
   })
+
+  it('distinguishes conversation messages without visible role labels', () => {
+    const wrapper = mount(AiAssistantPanel, {
+      props: {
+        messages: [
+          {
+            id: 'user-1',
+            role: 'user',
+            content: '修改开头',
+            status: 'success',
+            createdAt: '2026-08-17T00:00:00.000Z',
+          },
+          {
+            id: 'assistant-1',
+            role: 'assistant',
+            content: '已生成 1 个变化块，请审阅。',
+            status: 'success',
+            proposalId: 'proposal-1',
+            createdAt: '2026-08-17T00:00:00.000Z',
+          },
+        ] as ArticleAiMessage[],
+        pendingProposal: null,
+        referencedMaterials: [] as ArticleMaterialView[],
+        styles: [] as StyleProfile[],
+        models: [] as ModelConfig[],
+        selectedStyleId: null,
+        selectedModelId: null,
+        collapsed: false,
+        archived: false,
+        loading: false,
+      },
+      global: {
+        stubs: {
+          NButton: buttonStub,
+          NTag: { template: '<span><slot /></span>' },
+          NSelect: true,
+          NEmpty: true,
+        },
+      },
+    })
+
+    expect(wrapper.findAll('.message-item .message-meta strong')).toHaveLength(0)
+    expect(wrapper.text()).toContain('修改开头')
+    expect(wrapper.text()).toContain('已生成 1 个变化块，请审阅。')
+  })
 })

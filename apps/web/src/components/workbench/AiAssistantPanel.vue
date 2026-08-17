@@ -76,10 +76,6 @@ function updateModel(value: string) {
   emit('updateModel', value === '__auto__' ? null : value)
 }
 
-function roleLabel(role: ArticleAiMessage['role']) {
-  return role === 'user' ? '你' : 'AI'
-}
-
 function sendInstruction() {
   const text = instruction.value.trim()
   if (sendDisabled.value || !text) return
@@ -176,8 +172,7 @@ watch(
           :key="message.id"
           :class="['message-item', message.role, { failed: message.status === 'failed' }]"
         >
-          <div class="message-meta">
-            <strong>{{ roleLabel(message.role) }}</strong>
+          <div v-if="message.status === 'failed'" class="message-meta">
             <n-tag v-if="message.status === 'failed'" size="small" type="error">失败</n-tag>
           </div>
           <p>{{ message.content }}</p>
@@ -227,6 +222,7 @@ watch(
   width: 320px;
   min-width: 280px;
   height: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -289,6 +285,7 @@ watch(
 }
 
 .assistant-header {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -313,6 +310,7 @@ watch(
 
 .context-card,
 .instruction-box {
+  flex-shrink: 0;
   padding: 12px;
   border: 1px solid var(--vs-border-card);
   border-radius: var(--vs-radius);
@@ -367,6 +365,7 @@ watch(
 }
 
 .selector-grid {
+  flex-shrink: 0;
   display: grid;
   gap: 10px;
 }
@@ -384,7 +383,7 @@ watch(
 
 .message-list {
   flex: 1;
-  min-height: 120px;
+  min-height: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -393,25 +392,37 @@ watch(
 }
 
 .message-item {
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--vs-border-card);
-  border-radius: var(--vs-radius);
+  border-radius: 14px;
   background: #fff;
 }
 
 .message-item.user {
-  background: #f7faf3;
+  margin-right: 14px;
+  border-color: #dbe8d6;
+  background: #f6fbf2;
+}
+
+.message-item.assistant {
+  margin-left: 14px;
+  background: #fff;
 }
 
 .message-item.failed {
+  margin-left: 0;
   border-color: #efc5be;
   background: #fff8f6;
 }
 
 .message-item p {
-  margin: 6px 0 0;
+  margin: 0;
   white-space: pre-wrap;
   line-height: 1.55;
+}
+
+.message-item .n-button {
+  margin-top: 8px;
 }
 
 .message-error,

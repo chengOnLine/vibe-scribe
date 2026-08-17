@@ -480,7 +480,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .workbench-page {
-  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   max-width: 1680px;
   margin: 0 auto;
   padding: var(--vs-content-padding);
@@ -500,6 +501,7 @@ onBeforeUnmount(() => {
 .workbench-shell {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   gap: 12px;

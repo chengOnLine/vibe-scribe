@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
 
 .markdown-preview-pane {
   overflow: auto;
-  background: var(--workspace-surface);
+  background: #f6f3ec;
 }
 
 .preview-toolbar {
@@ -170,8 +170,9 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  padding: 8px;
-  background: color-mix(in srgb, var(--workspace-muted) 88%, transparent);
+  padding: 10px 14px;
+  background: rgba(246, 243, 236, 0.92);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--workspace-border);
 }
 
@@ -234,7 +235,19 @@ onBeforeUnmount(() => {
 }
 
 :deep(.md-editor-preview-wrapper) {
-  padding: 28px 36px;
+  padding: 32px;
+}
+
+:deep(.md-editor-preview) {
+  box-sizing: border-box;
+  max-width: 780px;
+  min-height: calc(100% - 64px);
+  margin: 0 auto;
+  padding: 42px 52px;
+  border: 1px solid #e7ded0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 36px rgba(68, 55, 35, 0.08);
 }
 
 @media (max-width: 900px) {
@@ -252,6 +265,14 @@ onBeforeUnmount(() => {
 
   .markdown-panes {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  :deep(.md-editor-preview-wrapper) {
+    padding: 16px;
+  }
+
+  :deep(.md-editor-preview) {
+    padding: 24px 22px;
   }
 
   .mobile-hidden {
