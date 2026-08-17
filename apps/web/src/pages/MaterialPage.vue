@@ -288,6 +288,7 @@ onMounted(fetchList)
             <div v-if="viewMode === 'list'" class="record-title">
               <strong>{{ item.title }}</strong>
             </div>
+            <p v-if="viewMode === 'list' && materialPreview(item)" class="list-summary">{{ materialPreview(item) }}</p>
           </template>
 
           <!-- 媒体包：标题 + 缩略图区 -->
@@ -295,6 +296,7 @@ onMounted(fetchList)
             <div class="record-title">
               <strong>{{ item.title }}</strong>
             </div>
+            <p v-if="viewMode === 'list' && materialPreview(item)" class="list-summary">{{ materialPreview(item) }}</p>
             <div class="preview-block preview-media">
               <div class="media-thumbs">
                 <div v-for="f in visibleMediaFiles(item)" :key="f.id" class="media-thumb">
@@ -612,11 +614,16 @@ onMounted(fetchList)
 }
 
 /* 网格模式：hover 时摘要层全卡遮罩（inset:0 铺满），摘要内容从顶部排布；
-   标题 z-index 5 浮于遮罩（z-index 4）之上，标题与摘要同处遮罩层内 */
+   标题 z-index 5 浮于遮罩（z-index 4）之上，标题与摘要同处遮罩层内。
+   16/10 封面高度有限，压缩底部标题区（80px）、摘要限 3 行完整展示，避免被裁 */
 .material-grid:not(.is-list) .cover-summary {
   justify-content: flex-start;
-  padding-bottom: 96px;
+  padding-bottom: 80px;
   overflow: hidden;
+}
+
+.material-grid:not(.is-list) .cover-summary p {
+  -webkit-line-clamp: 3;
 }
 
 .summary-label {
@@ -778,11 +785,29 @@ onMounted(fetchList)
   grid-template-columns: 220px minmax(0, 1fr) auto;
   grid-template-areas:
     "cover title toolbar"
+    "cover summary toolbar"
     "cover meta toolbar";
   align-items: center;
   gap: 12px 16px;
   min-height: 150px;
   padding: 12px;
+}
+
+/* 列表模式：摘要不再叠在封面图上，改为封面右侧独立展示 */
+.material-grid.is-list .cover-summary {
+  display: none;
+}
+
+.list-summary {
+  grid-area: summary;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--vs-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .material-grid.is-list .cover-block,
