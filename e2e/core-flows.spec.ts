@@ -39,8 +39,7 @@ test.describe('Vibe Scribe 核心链路 E2E', () => {
 
     // 跳转工作台并验证引用素材带入
     await page.waitForURL(/\/workbench\//)
-    await page.waitForSelector('.wb-material-item')
-    await expect(page.locator('.wb-material-title', { hasText: title }).first()).toBeVisible()
+    await expect(page.getByTestId('ai-assistant')).toContainText(title)
   })
 
   test('链路 4：文章管理 → 工作台编辑 → 文章管理继续编辑', async ({ page }) => {
@@ -52,12 +51,12 @@ test.describe('Vibe Scribe 核心链路 E2E', () => {
     // 打开第一篇文章进入工作台
     await articleCard.click()
     await page.waitForURL(/\/workbench\//)
-    await page.waitForSelector('.wb-title-input input')
+    await expect(page.getByLabel('文章标题')).toBeVisible()
 
     // 修改标题（触发防抖自动保存）
     const newSuffix = `-E2E-${Date.now().toString().slice(-6)}`
     const newTitle = `${originalTitle || '文章'}${newSuffix}`
-    await page.locator('.wb-title-input input').fill(newTitle)
+    await page.getByLabel('文章标题').fill(newTitle)
     await page.waitForTimeout(1500) // 等防抖保存
 
     // 回到文章管理验证标题已更新
@@ -109,16 +108,122 @@ test.describe('Vibe Scribe 核心链路 E2E', () => {
     })
     const articleId = ((await articleRes.json()).data as { articleId: string }).articleId
     await gotoPage(page, `/workbench/${articleId}`)
-    await page.waitForSelector('.wb-cover')
+    await expect(page.getByTestId('markdown-workspace')).toBeVisible()
 
     // 打开素材库选图
+    await buttonByText(page, '文章设置').click()
     await buttonByText(page, '从素材库选图').click()
-    await page.waitForSelector('.cover-pack')
-    await expect(page.locator('.cover-item').first()).toBeVisible()
+    await page.waitForSelector('.pack-tab')
+    await expect(page.locator('.image-card').first()).toBeVisible()
 
     // 选择第一张图并确认
-    await page.locator('.cover-item').first().click()
+    await page.locator('.image-card').first().click()
     await buttonByText(page, '确认选图').click()
-    await expect(page.locator('.wb-cover-thumb').first()).toBeVisible()
+    await expect(page.locator('.cover-thumb-wrap').first()).toBeVisible()
+  })
+
+  test('工作台同时显示 Markdown、预览并可收缩 AI', async ({ page }) => {
+    const response = await page.request.post('http://localhost:3100/api/workbench/articles', {
+      data: { title: 'Markdown E2E' },
+    })
+    const id = ((await response.json()).data as { articleId: string }).articleId
+    await gotoPage(page, `/workbench/${id}`)
+
+    await expect(page.getByTestId('markdown-workspace')).toBeVisible()
+    await expect(page.locator('.markdown-editor-pane')).toBeVisible()
+    await expect(page.locator('.markdown-preview-pane')).toBeVisible()
+
+    await page.getByRole('button', { name: '收起实时预览' }).click()
+    await expect(page.getByTestId('markdown-workspace')).toHaveClass(/preview-collapsed/)
+
+    await page.getByRole('button', { name: '收起 AI 助手' }).click()
+    await expect(page.locator('.workbench-page')).toHaveClass(/assistant-collapsed/)
+  })
+
+  test('AI 提案逐块审阅后才应用正文', async ({ page }) => {
+    const create = await page.request.post('http://localhost:3100/api/workbench/articles', {
+      data: { title: 'AI 审阅 E2E' },
+    })
+    const articleId = ((await create.json()).data as { articleId: string }).articleId
+    await page.request.patch(`http://localhost:3100/api/workbench/articles/${articleId}`, {
+      data: { body: '# 原标题\n\n旧段落' },
+    })
+
+    const proposal = {
+      id: 'proposal-e2e',
+      articleId,
+      baseBodyHash: 'a'.repeat(64),
+      baseUpdatedAt: new Date().toISOString(),
+      proposedMarkdown: '# 新标题\n\n旧段落\n\n新增段落',
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      diffBlocks: [
+        { id: 'title', kind: 'heading', changeType: 'modified', originalMarkdown: '# 原标题', proposedMarkdown: '# 新标题' },
+        { id: 'same', kind: 'paragraph', changeType: 'unchanged', originalMarkdown: '旧段落', proposedMarkdown: '旧段落' },
+        { id: 'added', kind: 'paragraph', changeType: 'added', originalMarkdown: '', proposedMarkdown: '新增段落' },
+      ],
+    }
+    const assistantState = {
+      messages: [] as unknown[],
+      pendingProposal: null as typeof proposal | null,
+    }
+    let applyCalls = 0
+
+    await page.route(/\/api\/workbench\/articles\/[^/]+\/assistant$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, message: 'ok', data: assistantState }),
+      })
+    })
+    await page.route(/\/api\/workbench\/articles\/[^/]+\/rewrite-proposals$/, async (route) => {
+      assistantState.pendingProposal = proposal
+      assistantState.messages = [
+        { id: 'user-e2e', role: 'user', content: '修改标题并补一段', status: 'success', createdAt: new Date().toISOString() },
+        {
+          id: 'assistant-e2e',
+          role: 'assistant',
+          content: '已生成一份可审阅修改。',
+          status: 'success',
+          proposalId: proposal.id,
+          createdAt: new Date().toISOString(),
+        },
+      ]
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, message: 'ok', data: proposal }),
+      })
+    })
+    await page.route(/\/api\/workbench\/articles\/[^/]+\/rewrite-proposals\/[^/]+\/apply$/, async (route) => {
+      applyCalls += 1
+      assistantState.pendingProposal = null
+      const current = await page.request.get(
+        `http://localhost:3100/api/workbench/articles/${articleId}`,
+      )
+      const workbench = (await current.json()).data
+      workbench.article.body = '# 新标题\n\n旧段落'
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, message: 'ok', data: { workbench, versionId: 'version-e2e' } }),
+      })
+    })
+
+    await gotoPage(page, `/workbench/${articleId}`)
+    await page.getByPlaceholder('告诉 AI 你想怎样修改文章').fill('修改标题并补一段')
+    await page.getByRole('button', { name: '发送' }).click()
+
+    await expect(page.getByTestId('rewrite-review')).toBeVisible()
+    await page.locator('.rewrite-block', { hasText: '# 新标题' }).getByRole('button', { name: '接受' }).click()
+    await page.locator('.rewrite-block', { hasText: '新增段落' }).getByRole('button', { name: '拒绝' }).click()
+    await expect(page.locator('.markdown-preview-pane')).toContainText('新标题')
+    expect(applyCalls).toBe(0)
+
+    await page.getByRole('button', { name: '确认应用' }).click()
+    expect(applyCalls).toBe(1)
+    await expect(page.locator('.cm-content')).toContainText('新标题')
+    await expect(page.locator('.cm-content')).not.toContainText('新增段落')
   })
 })
