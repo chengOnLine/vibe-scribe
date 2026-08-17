@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MdEditor, MdPreview } from 'md-editor-v3'
 
 const props = defineProps<{
@@ -23,25 +23,36 @@ const previewPane = ref<HTMLElement | null>(null)
 let editorScroller: HTMLElement | null = null
 let syncing = false
 let bindAttempts = 0
+let syncFrame: number | null = null
 
 function syncScroll(source: HTMLElement, target: HTMLElement) {
   if (syncing) return
-  const sourceRange = source.scrollHeight - source.clientHeight
-  const targetRange = target.scrollHeight - target.clientHeight
-  if (sourceRange <= 0 || targetRange <= 0) return
+  const sourceRange = Math.max(0, source.scrollHeight - source.clientHeight)
+  const targetRange = Math.max(0, target.scrollHeight - target.clientHeight)
+  const progress = sourceRange > 0 ? source.scrollTop / sourceRange : 0
+
   syncing = true
-  target.scrollTop = (source.scrollTop / sourceRange) * targetRange
-  requestAnimationFrame(() => {
-    syncing = false
+  target.scrollTop = targetRange > 0 ? progress * targetRange : 0
+
+  if (syncFrame !== null) cancelAnimationFrame(syncFrame)
+  syncFrame = requestAnimationFrame(() => {
+    syncFrame = requestAnimationFrame(() => {
+      syncing = false
+      syncFrame = null
+    })
   })
 }
 
 function bindEditorScroller() {
-  editorScroller = editorPane.value?.querySelector<HTMLElement>('.cm-scroller') ?? null
-  if (editorScroller) {
+  const nextScroller = editorPane.value?.querySelector<HTMLElement>('.cm-scroller') ?? null
+  if (nextScroller && nextScroller !== editorScroller) {
+    editorScroller?.removeEventListener('scroll', onEditorScroll)
+    editorScroller = nextScroller
     editorScroller.addEventListener('scroll', onEditorScroll, { passive: true })
     return
   }
+  if (editorScroller) return
+
   bindAttempts += 1
   if (bindAttempts < 20) requestAnimationFrame(bindEditorScroller)
 }
@@ -60,7 +71,16 @@ onMounted(async () => {
   previewPane.value?.addEventListener('scroll', onPreviewScroll, { passive: true })
 })
 
+watch(
+  () => props.modelValue,
+  async () => {
+    await nextTick()
+    if (!editorScroller) bindEditorScroller()
+  },
+)
+
 onBeforeUnmount(() => {
+  if (syncFrame !== null) cancelAnimationFrame(syncFrame)
   editorScroller?.removeEventListener('scroll', onEditorScroll)
   previewPane.value?.removeEventListener('scroll', onPreviewScroll)
 })
@@ -255,6 +275,8 @@ onBeforeUnmount(() => {
 }
 
 :deep(.cm-scroller) {
+  overflow: auto !important;
+  scrollbar-gutter: auto !important;
   scrollbar-width: thin;
   scrollbar-color: #c8c0b2 transparent;
 }
@@ -281,15 +303,14 @@ onBeforeUnmount(() => {
 }
 
 :deep(.md-editor-preview-wrapper) {
-  padding: 32px;
+  padding: 14px 18px 18px;
 }
 
 :deep(.md-editor-preview) {
   box-sizing: border-box;
-  max-width: 780px;
-  min-height: calc(100% - 64px);
+  max-width: 860px;
   margin: 0 auto;
-  padding: 42px 52px;
+  padding: 24px 34px;
   border: 1px solid #e7ded0;
   border-radius: 12px;
   background: #fff;
