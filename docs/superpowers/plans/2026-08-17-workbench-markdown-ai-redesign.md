@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 将创作工作台升级为“Markdown 编辑 + 实时预览 + 可收缩 AI 助手”三栏工作区，并提供关联素材、风格、模型的对话改稿和可逐块审阅的安全应用流程。
+**Goal:** 将创作工作台升级为“Markdown 编辑 + 可收缩实时预览 + 可收缩 AI 助手”三栏工作区，并提供关联素材、风格、模型的对话改稿和可逐块审阅的安全应用流程。
 
 **Architecture:** `Article.body` 和 `ArticleVersion.body` 统一保存 Markdown；后端以结构块 diff、持久化改稿提案和正文哈希校验保证 AI 不会直接覆盖文章。前端把现有大型工作台拆成页面编排、编辑预览、文章设置、素材弹窗、AI 助手和差异审阅组件，所有远程正文应用都通过单个事务提交并生成一条版本记录。
 
@@ -1994,14 +1994,15 @@ const props = defineProps<{
   modelValue: string
   disabled?: boolean
   reviewMarkdown?: string | null
+  collapsed?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: string]
   uploadImages: [files: File[], done: (urls: string[]) => void]
+  togglePreview: []
 }>()
 
 const previewTheme = ref<'default' | 'github' | 'smart-blue'>('default')
-const device = ref<'desktop' | 'mobile'>('desktop')
 const mobileTab = ref<'edit' | 'preview'>('edit')
 const previewMarkdown = computed(() => props.reviewMarkdown ?? props.modelValue)
 const editorPane = ref<HTMLElement | null>(null)
@@ -2037,7 +2038,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="markdown-workspace" data-testid="markdown-workspace">
+  <section
+    class="markdown-workspace"
+    :class="{ 'preview-collapsed': collapsed }"
+    data-testid="markdown-workspace"
+  >
     <div class="mobile-tabs" role="tablist">
       <button @click="mobileTab = 'edit'">编辑</button>
       <button @click="mobileTab = 'preview'">预览</button>
@@ -2058,17 +2063,21 @@ onBeforeUnmount(() => {
       <div
         ref="previewPane"
         class="markdown-preview-pane"
-        :class="[{ mobile: device === 'mobile' }, { 'mobile-hidden': mobileTab !== 'preview' }]"
+        :class="{ 'mobile-hidden': mobileTab !== 'preview' }"
       >
         <header class="preview-toolbar">
+          <button
+            type="button"
+            :aria-label="collapsed ? '展开实时预览' : '收起实时预览'"
+            @click="emit('togglePreview')"
+          >
+            {{ collapsed ? '展开' : '收起' }}
+          </button>
           <select v-model="previewTheme" aria-label="预览主题">
             <option value="default">默认</option>
             <option value="github">GitHub</option>
             <option value="smart-blue">蓝色</option>
           </select>
-          <button @click="device = device === 'desktop' ? 'mobile' : 'desktop'">
-            {{ device === 'desktop' ? '手机预览' : '桌面预览' }}
-          </button>
         </header>
         <md-preview
           id="workbench-preview"
@@ -2088,8 +2097,11 @@ onBeforeUnmount(() => {
 .markdown-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .markdown-editor-pane { overflow: hidden; border-right: 1px solid var(--vs-border); }
 .markdown-preview-pane { overflow: auto; background: #fff; }
-.markdown-preview-pane.mobile :deep(.md-editor-preview-wrapper) { width: 390px; max-width: 100%; margin: 0 auto; }
 .preview-toolbar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: flex-end; gap: 8px; padding: 8px; background: var(--vs-glass-84); border-bottom: 1px solid var(--vs-border); }
+.preview-collapsed .markdown-panes { grid-template-columns: minmax(0, 1fr) 48px; }
+.preview-collapsed .markdown-preview-pane :deep(.md-editor-preview) { display: none; }
+.preview-collapsed .preview-toolbar { height: 100%; align-items: flex-start; padding: 8px 6px; }
+.preview-collapsed .preview-toolbar select { display: none; }
 .mobile-tabs { display: none; }
 :deep(.md-editor) { height: 100%; border: 0; border-radius: 0; }
 @media (max-width: 900px) {
@@ -2204,11 +2216,10 @@ The observable requirement is that no `materialApi.list()` call occurs before `s
 
 - [ ] **Step 2: Create the article settings panel**
 
-`ArticleSettingsPanel.vue` receives `summary`, `tags`, `coverImages`, `archived` and emits field updates plus cover actions. Its visible collapsed row always includes the first cover thumbnail, image count, summary presence and tag count. Its expanded content reuses `TagInput`, renders up to six draggable cover thumbnails, and emits:
+`ArticleSettingsPanel.vue` receives `tags`, `coverImages`, `archived` and emits field updates plus cover actions. Its visible collapsed row always includes the first cover thumbnail, image count and tag count. Its expanded content reuses `TagInput`, renders up to six draggable cover thumbnails, and emits:
 
 ```ts
 const emit = defineEmits<{
-  'update:summary': [value: string]
   'update:tags': [value: string[]]
   uploadCover: [files: UploadFileInfo[]]
   openCoverLibrary: []
@@ -2217,7 +2228,7 @@ const emit = defineEmits<{
 }>()
 ```
 
-Use the existing HTML5 drag/drop behavior from `WorkbenchPage.vue` unchanged: store source/target indexes, splice a copied ID list, and emit the reordered IDs only on drop. Disable upload, drag, removal, summary and tags when `archived` is true.
+Use the existing HTML5 drag/drop behavior from `WorkbenchPage.vue` unchanged: store source/target indexes, splice a copied ID list, and emit the reordered IDs only on drop. Disable upload, drag, removal and tags when `archived` is true. Do not expose an article-summary field in the workbench; the existing backend field remains only for data-model compatibility.
 
 - [ ] **Step 3: Create the cover image library modal**
 
@@ -2341,6 +2352,7 @@ The expanded template order is fixed:
 
 The collapsed template is a 52px rail containing the AI icon, pending-proposal badge and expand button. Preserve the input value and scroll position across collapse/expand. Disable send and all context mutations for archived articles; keep history readable.
 While a pending proposal exists, keep the instruction draft editable but disable “发送” and show “请先应用或拒绝当前提案”, matching the server-side one-pending-proposal invariant.
+Use the same light neutral/sage visual system as the writing area: a pale surface, subtle border and restrained green accents for active controls. Avoid a dark solid-color assistant panel so it remains visually integrated rather than competing with the article.
 
 - [ ] **Step 3: Build and commit**
 
@@ -2395,7 +2407,7 @@ In `WorkbenchPage.vue`, remove `RichTextEditor`, `plainTextToHtml`, eager `fetch
 Use this top-level state shape:
 
 ```ts
-const form = reactive({ title: '', body: '', summary: '', tags: [] as string[], styleId: null as string | null })
+const form = reactive({ title: '', body: '', tags: [] as string[], styleId: null as string | null })
 const article = ref<Article | null>(null)
 const referencedMaterials = ref<ArticleMaterialView[]>([])
 const coverImages = ref<MediaFile[]>([])
@@ -2404,6 +2416,7 @@ const styles = ref<StyleProfile[]>([])
 const models = ref<ModelConfig[]>([])
 const selectedModelId = ref<string | null>(null)
 const assistantCollapsed = ref(localStorage.getItem('workbench.ai.collapsed') === '1')
+const previewCollapsed = ref(localStorage.getItem('workbench.preview.collapsed') === '1')
 const reviewDecisions = ref<ReviewDecisionMap>({})
 const reviewOpen = ref(false)
 const applyingProposal = ref(false)
@@ -2427,12 +2440,12 @@ const autosave = useWorkbenchAutosave(async () => {
 }, 1000)
 
 watch(
-  () => [form.title, form.body, form.summary, form.styleId, JSON.stringify(form.tags)],
+  () => [form.title, form.body, form.styleId, JSON.stringify(form.tags)],
   () => autosave.schedule(),
 )
 ```
 
-Pause with `archived` whenever the status is archived. Persist `assistantCollapsed` to `localStorage`, but never persist article, messages or proposal data there.
+Pause with `archived` whenever the status is archived. Persist `assistantCollapsed` and `previewCollapsed` to `localStorage`, but never persist article, messages or proposal data there.
 
 - [ ] **Step 4: Wire proposal creation and review**
 
@@ -2503,15 +2516,23 @@ Create `sha256()` with the browser `crypto.subtle.digest('SHA-256', new TextEnco
 The page template hierarchy must be:
 
 ```vue
-<main class="workbench-page" :class="{ 'assistant-collapsed': assistantCollapsed }">
+<main
+  class="workbench-page"
+  :class="{
+    'assistant-collapsed': assistantCollapsed,
+    'preview-collapsed': previewCollapsed,
+  }"
+>
   <workbench-header v-bind="headerProps" v-model:title="form.title" />
   <div class="workbench-shell">
     <section class="writing-area">
-      <article-settings-panel v-model:summary="form.summary" v-model:tags="form.tags" />
+      <article-settings-panel v-model:tags="form.tags" />
       <markdown-workspace
         v-model="form.body"
         :disabled="isArchived"
         :review-markdown="reviewOpen ? reviewMarkdown : null"
+        :collapsed="previewCollapsed"
+        @toggle-preview="previewCollapsed = !previewCollapsed"
       >
         <template v-if="reviewOpen" #editor>
           <rewrite-review-pane
@@ -2609,6 +2630,8 @@ test('工作台同时显示 Markdown、预览并可收缩 AI', async ({ page }) 
   await expect(page.getByTestId('markdown-workspace')).toBeVisible()
   await expect(page.locator('.markdown-editor-pane')).toBeVisible()
   await expect(page.locator('.markdown-preview-pane')).toBeVisible()
+  await page.getByRole('button', { name: '收起实时预览' }).click()
+  await expect(page.getByTestId('markdown-workspace')).toHaveClass(/preview-collapsed/)
   await page.getByRole('button', { name: '收起 AI 助手' }).click()
   await expect(page.locator('.workbench-page')).toHaveClass(/assistant-collapsed/)
 })
@@ -2687,8 +2710,10 @@ Give the AI instruction input the exact placeholder used above and the assistant
 Replace the old workbench layout paragraphs with these normative points:
 
 - top editable title and compact article settings;
-- desktop 50/50 Markdown editor/live preview writing area;
+- desktop Markdown editor/live preview writing area, with preview collapsible to a 48px rail;
 - right 320px AI assistant with a 52px collapsed rail;
+- no workbench article-summary field and no simulated phone-width preview switch;
+- AI assistant uses the same light neutral/sage visual system as the writing area;
 - cited materials managed in AI context and a lazy material-library modal;
 - article style persisted, model selected per request;
 - AI proposals require block-level or whole-document review before transactional application;
@@ -2739,8 +2764,8 @@ git commit -m "test(workbench): cover markdown ai workflow" -m "Co-Authored-By: 
 
 - [ ] `Article.body` and `ArticleVersion.body` contain Markdown only; material bodies remain unchanged.
 - [ ] The approved cleanup deleted only legacy Article rows and cascading article-owned rows.
-- [ ] Desktop shows editor and preview simultaneously; AI is right-aligned and collapsible.
-- [ ] Title, cover, summary and tags remain fully editable outside archived state.
+- [ ] Desktop shows editor and preview simultaneously; preview and the right-aligned AI assistant collapse independently.
+- [ ] Title, cover and tags remain fully editable outside archived state; the workbench exposes no article-summary field.
 - [ ] Material library loads only when its modal is opened.
 - [ ] AI requests include material excerpts, the active article style and the selected/auto model.
 - [ ] Explicit invalid models fail visibly; auto mode uses rewrite/general models only.
@@ -2749,5 +2774,5 @@ git commit -m "test(workbench): cover markdown ai workflow" -m "Co-Authored-By: 
 - [ ] Only “确认应用” updates the article and creates exactly one `ai_rewrite` version.
 - [ ] Stale base hashes return 409 and preserve the pending proposal.
 - [ ] Refresh restores messages and the latest pending proposal.
-- [ ] Markdown preview sanitizes executable HTML and supports desktop/mobile width.
+- [ ] Markdown preview sanitizes executable HTML, collapses to a 48px rail and expands without losing editor state.
 - [ ] Backend tests/build, frontend tests/build and Playwright E2E all pass.
