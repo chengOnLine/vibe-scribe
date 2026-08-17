@@ -18,15 +18,12 @@ import ModuleHeader from '@/components/common/ModuleHeader.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
-import { strategyApi, styleApi } from '@/services/config.api'
+import { strategyApi } from '@/services/config.api'
 import { useConfigModule } from '@/composables/useConfigModule'
 import { formatKeywordText, parseKeywordText } from '@/utils/keyword'
 import {
-  PublishingPlatform,
   type ContentStrategy,
-  type PlatformStyleBinding,
   type StrategyRelevanceMode,
-  type StyleProfile,
 } from '@vibe-scribe/shared'
 
 const message = useMessage()
@@ -39,22 +36,8 @@ const mod = useConfigModule<ContentStrategy, Partial<ContentStrategy>>({
   disable: strategyApi.disable,
 })
 
-const platformOptions = [
-  { label: '小红书', value: PublishingPlatform.Xiaohongshu },
-  { label: '头条号', value: PublishingPlatform.Toutiao },
-  { label: '百家号', value: PublishingPlatform.Baijiahao },
-]
-const platformLabels: Record<string, string> = Object.fromEntries(
-  platformOptions.map((item) => [item.value, item.label]),
-)
-const styleProfiles = ref<StyleProfile[]>([])
 const includeKeywordText = ref('')
 const excludeKeywordText = ref('')
-const platformStyleIds = reactive<Record<PublishingPlatform, string | null>>({
-  [PublishingPlatform.Xiaohongshu]: null,
-  [PublishingPlatform.Toutiao]: null,
-  [PublishingPlatform.Baijiahao]: null,
-})
 
 const form = reactive<Partial<ContentStrategy>>({
   name: '',
@@ -69,7 +52,6 @@ const form = reactive<Partial<ContentStrategy>>({
   excludeKeywords: [],
   relevanceMode: 'standard',
   status: 'active',
-  platformStyles: [],
 })
 
 const relevanceModeOptions: Array<{ label: string; value: StrategyRelevanceMode }> = [
@@ -77,44 +59,6 @@ const relevanceModeOptions: Array<{ label: string; value: StrategyRelevanceMode 
   { label: '标准：兼顾数量和相关性', value: 'standard' },
   { label: '严格：宁可少也别跑偏', value: 'strict' },
 ]
-
-function resetPlatformStyleIds(bindings: PlatformStyleBinding[] = []) {
-  for (const option of platformOptions) {
-    platformStyleIds[option.value] =
-      bindings.find((item) => item.platform === option.value)?.styleId ?? null
-  }
-}
-
-function selectedPlatformStyles() {
-  return platformOptions
-    .map((option) => ({
-      platform: option.value,
-      styleId: platformStyleIds[option.value],
-    }))
-    .filter((item): item is PlatformStyleBinding => Boolean(item.styleId))
-}
-
-function styleOptions(platform: PublishingPlatform) {
-  return styleProfiles.value
-    .filter((style) => {
-      const platforms = style.applicablePlatforms ?? []
-      return !platforms.length || platforms.includes(platform)
-    })
-    .map((style) => ({ label: style.name, value: style.id }))
-}
-
-function platformStyleSummary(item: ContentStrategy) {
-  const bindings = item.platformStyles ?? []
-  if (!bindings.length) return '未设置平台默认风格'
-  return bindings
-    .map(
-      (binding) =>
-        `${platformLabels[binding.platform] ?? binding.platform}: ${
-          binding.styleName ?? binding.styleId
-        }`,
-    )
-    .join(' / ')
-}
 
 function openCreate() {
   Object.assign(form, {
@@ -130,11 +74,9 @@ function openCreate() {
     excludeKeywords: [],
     relevanceMode: 'standard',
     status: 'active',
-    platformStyles: [],
   })
   includeKeywordText.value = ''
   excludeKeywordText.value = ''
-  resetPlatformStyleIds()
   mod.openCreate()
 }
 
@@ -152,11 +94,9 @@ function openEdit(item: ContentStrategy) {
     excludeKeywords: item.excludeKeywords ?? [],
     relevanceMode: item.relevanceMode ?? 'standard',
     status: item.status,
-    platformStyles: item.platformStyles ?? [],
   })
   includeKeywordText.value = formatKeywordText(item.includeKeywords)
   excludeKeywordText.value = formatKeywordText(item.excludeKeywords)
-  resetPlatformStyleIds(item.platformStyles ?? [])
   mod.openEdit(item.id)
 }
 
@@ -175,7 +115,6 @@ async function submit() {
       includeKeywords: parseKeywordText(includeKeywordText.value),
       excludeKeywords: parseKeywordText(excludeKeywordText.value),
       relevanceMode: (form.relevanceMode ?? 'standard') as StrategyRelevanceMode,
-      platformStyles: selectedPlatformStyles(),
     })
     message.success('已保存')
   } catch (e) {
@@ -189,22 +128,8 @@ async function setCurrent(item: ContentStrategy) {
   mod.fetchList()
 }
 
-async function loadStyles() {
-  try {
-    const result = await styleApi.list({
-      page: 1,
-      pageSize: 100,
-      status: 'active',
-    })
-    styleProfiles.value = result.data.items
-  } catch (e) {
-    message.error((e as Error).message)
-  }
-}
-
 onMounted(() => {
   mod.fetchList()
-  loadStyles()
 })
 </script>
 
@@ -256,7 +181,7 @@ onMounted(() => {
               <span>目标人群：{{ item.audience }}</span>
               <span v-if="item.businessGoal">商业目标：{{ item.businessGoal }}</span>
               <span v-if="item.tone">语气：{{ item.tone }}</span>
-              <span>平台风格：{{ platformStyleSummary(item) }}</span>
+              <span>AI 起稿风格：在起稿时单独选择</span>
             </div>
             <div class="card-actions">
               <n-button class="btn-outline" size="medium" @click="setCurrent(item)">设为当前</n-button>
@@ -335,27 +260,6 @@ onMounted(() => {
           <n-select
             v-model:value="form.relevanceMode"
             :options="relevanceModeOptions"
-          />
-        </n-form-item>
-        <n-form-item label="小红书默认风格">
-          <n-select
-            v-model:value="platformStyleIds.xiaohongshu"
-            clearable
-            :options="styleOptions(PublishingPlatform.Xiaohongshu)"
-          />
-        </n-form-item>
-        <n-form-item label="头条号默认风格">
-          <n-select
-            v-model:value="platformStyleIds.toutiao"
-            clearable
-            :options="styleOptions(PublishingPlatform.Toutiao)"
-          />
-        </n-form-item>
-        <n-form-item label="百家号默认风格">
-          <n-select
-            v-model:value="platformStyleIds.baijiahao"
-            clearable
-            :options="styleOptions(PublishingPlatform.Baijiahao)"
           />
         </n-form-item>
         <n-form-item label="状态">

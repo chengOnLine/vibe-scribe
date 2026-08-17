@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage } from 'naive-ui'
 import {
@@ -11,6 +11,7 @@ import {
 } from 'naive-ui'
 import MainLayout from '@/layouts/MainLayout.vue'
 import ModuleHeader from '@/components/common/ModuleHeader.vue'
+import AiDraftModal from '@/components/common/AiDraftModal.vue'
 import { dashboardApi, type DashboardData } from '@/services/dashboard.api'
 import {
   applyRecommendationRefresh,
@@ -25,6 +26,16 @@ const loading = ref(false)
 const refreshing = ref(false)
 const data = ref<DashboardData | null>(null)
 const expandedIds = ref(new Set<string>())
+const draftVisible = ref(false)
+const draftRecommendation = ref<Opportunity | null>(null)
+const draftRecommendationId = computed(() => {
+  const id = draftRecommendation.value?.id
+  return id && !id.startsWith('opp-') ? id : undefined
+})
+const draftHotspotIds = computed(() => {
+  const id = draftRecommendation.value?.id
+  return id?.startsWith('opp-') ? [id.slice(4)] : []
+})
 
 const roleLabels: Record<string, string> = {
   primary: '主热点',
@@ -68,14 +79,13 @@ async function refresh() {
   }
 }
 
-async function startWriting(rec: Opportunity) {
-  try {
-    const res = await dashboardApi.startWriting(rec.id)
-    const data2 = res.data as { articleId: string }
-    window.open(`/workbench/${data2.articleId}`, '_blank')
-  } catch (e) {
-    message.error((e as Error).message)
-  }
+function startWriting(rec: Opportunity) {
+  draftRecommendation.value = rec
+  draftVisible.value = true
+}
+
+function openCreatedArticle(result: { articleId: string }) {
+  window.open(`/workbench/${result.articleId}`, '_blank')
 }
 
 onMounted(fetchDashboard)
@@ -159,7 +169,7 @@ onMounted(fetchDashboard)
                       {{ expandedIds.has(rec.id) ? '收起热点' : '查看热点' }}
                     </n-button>
                     <n-button size="small" type="primary" @click="startWriting(rec)">
-                      去创作
+                      AI 起稿
                     </n-button>
                   </div>
 
@@ -192,6 +202,14 @@ onMounted(fetchDashboard)
         </template>
       </n-spin>
     </div>
+
+    <AiDraftModal
+      v-model:show="draftVisible"
+      :recommendation-id="draftRecommendationId"
+      :hotspot-ids="draftHotspotIds"
+      :source-label="draftRecommendation ? `推荐：${draftRecommendation.title}` : '已选推荐'"
+      @created="openCreatedArticle"
+    />
   </MainLayout>
 </template>
 

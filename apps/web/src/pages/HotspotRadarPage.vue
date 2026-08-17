@@ -12,6 +12,7 @@ import {
 } from 'naive-ui'
 import MainLayout from '@/layouts/MainLayout.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
+import AiDraftModal from '@/components/common/AiDraftModal.vue'
 import { hotspotApi } from '@/services/hotspot.api'
 import { sourceApi } from '@/services/config.api'
 import { plainTextToHtml } from '@/utils/richText'
@@ -23,6 +24,7 @@ const loading = ref(false)
 const total = ref(0)
 const viewMode = ref<'grid' | 'list'>('grid')
 const selectedIds = ref<string[]>([])
+const draftVisible = ref(false)
 const detailVisible = ref(false)
 const detail = ref<Hotspot | null>(null)
 const hasMore = ref(true)
@@ -192,12 +194,14 @@ async function convertSelected() {
   fetchList()
 }
 
-async function citeSelected() {
+function citeSelected() {
   if (!selectedIds.value.length) return message.warning('请先选择热点')
-  const res = await hotspotApi.citeToWorkbench(selectedIds.value)
-  const data = res.data as { articleId: string }
-  message.success('已引用到工作台')
-  window.open(`/workbench/${data.articleId}`, '_blank')
+  draftVisible.value = true
+}
+
+function openCreatedArticle(result: { articleId: string }) {
+  selectedIds.value = []
+  window.open(`/workbench/${result.articleId}`, '_blank')
 }
 
 function setupObserver() {
@@ -273,7 +277,7 @@ onUnmounted(() => {
           </n-popconfirm>
           <n-button type="primary" size="small" :loading="collecting" @click="collect">采集热点</n-button>
           <n-button size="small" type="primary" :disabled="!selectedIds.length" @click="convertSelected">转为素材</n-button>
-          <n-button size="small" type="primary" :disabled="!selectedIds.length" @click="citeSelected">引用到工作台</n-button>
+          <n-button size="small" type="primary" :disabled="!selectedIds.length" @click="citeSelected">AI 起稿</n-button>
         </div>
       </div>
       <div class="searchbar">
@@ -495,6 +499,13 @@ onUnmounted(() => {
         </footer>
       </div>
     </n-modal>
+
+    <AiDraftModal
+      v-model:show="draftVisible"
+      :hotspot-ids="selectedIds"
+      :source-label="`已选 ${selectedIds.length} 个热点`"
+      @created="openCreatedArticle"
+    />
   </MainLayout>
 </template>
 

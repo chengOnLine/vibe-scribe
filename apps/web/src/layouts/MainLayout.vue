@@ -79,7 +79,7 @@ function isActive(key: string) {
 
         <!-- 闭环规则提示 -->
         <div class="loop-note">
-          闭环规则：文章类热点可转素材，也可直接引用到工作台；直接引用会自动保存到素材库。
+          闭环规则：文章类热点可转素材，也可直接 AI 起稿；起稿会自动保存引用素材。
         </div>
       </div>
     </n-layout-sider>
