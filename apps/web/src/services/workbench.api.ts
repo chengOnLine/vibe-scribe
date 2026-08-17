@@ -8,11 +8,15 @@ import type {
   ArticleRewriteProposal,
   ApplyRewriteProposalPayload,
   ApplyRewriteProposalResult,
+  CreateAiDraftPayload,
+  AiDraftResult,
 } from '@vibe-scribe/shared'
 
 export const workbenchApi = {
   create: (payload: { title?: string; summary?: string }) =>
     http.post<{ articleId: string }>('/workbench/articles', payload ?? {}),
+  createAiDraft: (payload: CreateAiDraftPayload) =>
+    http.post<AiDraftResult>('/workbench/articles/ai-draft', payload),
   get: (articleId: string) =>
     http.get<WorkbenchArticle>(`/workbench/articles/${articleId}`),
   save: (articleId: string, payload: SaveWorkbenchPayload) =>
