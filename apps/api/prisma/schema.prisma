@@ -336,7 +336,6 @@ model ContentStrategy {
   updatedAt    DateTime           @updatedAt @map("updated_at")
 
   articles     Article[]
-  platformStyles StrategyPlatformStyle[]
   opportunities CreationOpportunity[]
 
   @@index([status])
@@ -356,24 +355,11 @@ model StyleProfile {
   updatedAt   DateTime    @updatedAt @map("updated_at")
 
   articles    Article[]
-  platformStrategies StrategyPlatformStyle[]
   variants    ArticleVariant[]
   rewriteProposals ArticleRewriteProposal[]
 
   @@index([status])
   @@map("styles")
-}
-
-model StrategyPlatformStyle {
-  id         String             @id @default(uuid())
-  strategyId String             @map("strategy_id")
-  platform   PublishingPlatform
-  styleId    String             @map("style_id")
-  strategy   ContentStrategy    @relation(fields: [strategyId], references: [id], onDelete: Cascade)
-  style      StyleProfile       @relation(fields: [styleId], references: [id], onDelete: Cascade)
-
-  @@unique([strategyId, platform])
-  @@map("strategy_platform_styles")
 }
 
 model CreationOpportunity {

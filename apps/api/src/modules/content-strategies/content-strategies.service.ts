@@ -164,7 +164,7 @@ export class ContentStrategiesService {
     return record ? this.mapStrategy(record) : null
   }
 
-  private mapStrategy(record: Record<string, unknown> | null) {
+  private mapStrategy<T extends { id: string; name: string }>(record: T | null): T {
     if (!record) throw new NotFoundException('内容策略不存在')
     return record
   }

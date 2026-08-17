@@ -226,7 +226,7 @@ export class DashboardService {
     const opportunity = await this.prisma.creationOpportunity.findUnique({
       where: { id: opportunityId },
       include: {
-        strategy: { include: { platformStyles: true } },
+        strategy: true,
         hotspots: { include: { hotspot: true } },
       },
     })
@@ -291,17 +291,11 @@ export class DashboardService {
           },
         })
       }
-      const styleByPlatform = new Map(
-        opportunity.strategy?.platformStyles.map((item) => [
-          item.platform,
-          item.styleId,
-        ]) ?? [],
-      )
       await tx.articleVariant.createMany({
         data: Object.values(PublishingPlatform).map((platform) => ({
           articleId: article.id,
           platform,
-          styleId: styleByPlatform.get(platform) ?? null,
+          styleId: null,
           generationStatus: 'pending',
         })),
       })

@@ -549,6 +549,11 @@ describe('DashboardService', () => {
 
     const result = await service.startWriting('18531e1f-59fc-42d1-82ff-387ae7643ff0')
 
+    expect(prisma.creationOpportunity.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({ strategy: true }),
+      }),
+    )
     expect(prisma.article.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         opportunityId: '18531e1f-59fc-42d1-82ff-387ae7643ff0',
@@ -559,9 +564,9 @@ describe('DashboardService', () => {
     })
     expect(prisma.articleVariant.createMany).toHaveBeenCalledWith({
       data: expect.arrayContaining([
-        expect.objectContaining({ platform: 'xiaohongshu', styleId: 'style-xhs' }),
-        expect.objectContaining({ platform: 'toutiao', styleId: 'style-tt' }),
-        expect.objectContaining({ platform: 'baijiahao', styleId: 'style-bjh' }),
+        expect.objectContaining({ platform: 'xiaohongshu', styleId: null }),
+        expect.objectContaining({ platform: 'toutiao', styleId: null }),
+        expect.objectContaining({ platform: 'baijiahao', styleId: null }),
       ]),
     })
     expect(result).toEqual({
