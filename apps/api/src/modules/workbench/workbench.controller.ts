@@ -13,6 +13,8 @@ import { SaveWorkbenchDto } from './dto/save-workbench.dto'
 import { AddWorkbenchMaterialDto } from './dto/add-workbench-material.dto'
 import { UpdateCoverImagesDto } from './dto/cover-images.dto'
 import { GenerateDraftDto } from './dto/generate-draft.dto'
+import { CreateRewriteProposalDto } from './dto/create-rewrite-proposal.dto'
+import { ApplyRewriteProposalDto } from './dto/apply-rewrite-proposal.dto'
 
 @Controller('workbench/articles')
 export class WorkbenchController {
@@ -73,5 +75,43 @@ export class WorkbenchController {
     @Body() dto: GenerateDraftDto,
   ) {
     return this.service.generateDraft(articleId, dto)
+  }
+
+  @Get(':articleId/assistant')
+  getAssistant(@Param('articleId') articleId: string) {
+    return this.service.getAssistantState(articleId)
+  }
+
+  @Post(':articleId/rewrite-proposals')
+  createRewriteProposal(
+    @Param('articleId') articleId: string,
+    @Body() dto: CreateRewriteProposalDto,
+  ) {
+    return this.service.createRewriteProposal(articleId, dto)
+  }
+
+  @Get(':articleId/rewrite-proposals/:proposalId')
+  getRewriteProposal(
+    @Param('articleId') articleId: string,
+    @Param('proposalId') proposalId: string,
+  ) {
+    return this.service.getRewriteProposal(articleId, proposalId)
+  }
+
+  @Post(':articleId/rewrite-proposals/:proposalId/apply')
+  applyRewriteProposal(
+    @Param('articleId') articleId: string,
+    @Param('proposalId') proposalId: string,
+    @Body() dto: ApplyRewriteProposalDto,
+  ) {
+    return this.service.applyRewriteProposal(articleId, proposalId, dto)
+  }
+
+  @Post(':articleId/rewrite-proposals/:proposalId/reject')
+  rejectRewriteProposal(
+    @Param('articleId') articleId: string,
+    @Param('proposalId') proposalId: string,
+  ) {
+    return this.service.rejectRewriteProposal(articleId, proposalId)
   }
 }

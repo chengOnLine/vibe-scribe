@@ -387,6 +387,17 @@ export class WorkbenchService {
     }
   }
 
+  async getRewriteProposal(articleId: string, proposalId: string) {
+    const proposal = await this.prisma.articleRewriteProposal.findFirst({
+      where: { id: proposalId, articleId },
+    })
+    if (!proposal) throw new NotFoundException('改稿提案不存在')
+    return {
+      ...proposal,
+      diffBlocks: Array.isArray(proposal.diffBlocks) ? proposal.diffBlocks : [],
+    }
+  }
+
   async createRewriteProposal(articleId: string, dto: CreateRewriteProposalDto) {
     const article = await this.prisma.article.findUnique({
       where: { id: articleId },

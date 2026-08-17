@@ -203,6 +203,21 @@ describe('WorkbenchService', () => {
     })
   })
 
+  it('gets a scoped rewrite proposal and normalizes diff blocks', async () => {
+    prisma.articleRewriteProposal.findFirst.mockResolvedValue(
+      proposalRecord({ diffBlocks: null }),
+    )
+    await expect(
+      service.getRewriteProposal('article-1', 'proposal-1'),
+    ).resolves.toMatchObject({
+      id: 'proposal-1',
+      diffBlocks: [],
+    })
+    expect(prisma.articleRewriteProposal.findFirst).toHaveBeenCalledWith({
+      where: { id: 'proposal-1', articleId: 'article-1' },
+    })
+  })
+
   it('creates a proposal without changing Article.body', async () => {
     prisma.article.findUnique.mockResolvedValue(article({
       body: '# 原文',

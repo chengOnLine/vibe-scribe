@@ -3,6 +3,11 @@ import type {
   SaveWorkbenchPayload,
   WorkbenchArticle,
   GenerateDraftResult,
+  WorkbenchAssistantState,
+  CreateRewriteProposalPayload,
+  ArticleRewriteProposal,
+  ApplyRewriteProposalPayload,
+  ApplyRewriteProposalResult,
 } from '@vibe-scribe/shared'
 
 export const workbenchApi = {
@@ -28,4 +33,28 @@ export const workbenchApi = {
     }),
   generate: (articleId: string, payload: Record<string, string>) =>
     http.post<GenerateDraftResult>(`/workbench/articles/${articleId}/generate`, payload),
+  getAssistant: (articleId: string) =>
+    http.get<WorkbenchAssistantState>(`/workbench/articles/${articleId}/assistant`),
+  createRewriteProposal: (articleId: string, payload: CreateRewriteProposalPayload) =>
+    http.post<ArticleRewriteProposal>(
+      `/workbench/articles/${articleId}/rewrite-proposals`,
+      payload,
+    ),
+  getRewriteProposal: (articleId: string, proposalId: string) =>
+    http.get<ArticleRewriteProposal>(
+      `/workbench/articles/${articleId}/rewrite-proposals/${proposalId}`,
+    ),
+  applyRewriteProposal: (
+    articleId: string,
+    proposalId: string,
+    payload: ApplyRewriteProposalPayload,
+  ) =>
+    http.post<ApplyRewriteProposalResult>(
+      `/workbench/articles/${articleId}/rewrite-proposals/${proposalId}/apply`,
+      payload,
+    ),
+  rejectRewriteProposal: (articleId: string, proposalId: string) =>
+    http.post<{ rejected: boolean }>(
+      `/workbench/articles/${articleId}/rewrite-proposals/${proposalId}/reject`,
+    ),
 }
