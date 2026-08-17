@@ -177,10 +177,10 @@ async function generateSummary() {
   }
 }
 
-/** 文章素材封面：取正文首图，无图返回 undefined（卡片用品牌渐变占位） */
+/** 素材封面：文章取正文首图；媒体包取第一张图片；无图返回 undefined（卡片用品牌渐变占位） */
 function coverFor(item: Material): string | undefined {
-  if (item.type !== 'article') return undefined
-  return extractFirstImageUrl(item.body)
+  if (item.type === 'article') return extractFirstImageUrl(item.body)
+  return item.mediaFiles?.[0]?.url
 }
 
 /** 文章素材卡片预览：HTML 正文剥标签后截断成 2 行短摘要 */
@@ -194,20 +194,6 @@ function materialPreview(item: Material): string {
   if (item.description) return item.description
   if (item.type === 'article' && item.body) return previewText(item.body)
   return ''
-}
-
-function visibleMediaFiles(item: Material) {
-  const files = item.mediaFiles ?? []
-  return files.length > 6 ? files.slice(0, 5) : files.slice(0, 6)
-}
-
-function hiddenMediaCount(item: Material) {
-  return Math.max((item.mediaFiles?.length ?? 0) - 5, 0)
-}
-
-function mediaPlaceholderCount(item: Material) {
-  const count = item.mediaFiles?.length ?? 0
-  return Math.max(6 - count, 0)
 }
 
 onMounted(fetchList)
@@ -291,31 +277,32 @@ onMounted(fetchList)
             <p v-if="viewMode === 'list' && materialPreview(item)" class="list-summary">{{ materialPreview(item) }}</p>
           </template>
 
-          <!-- 媒体包：标题 + 缩略图区 -->
+          <!-- 媒体包：首图封面（与文章素材一致），标题叠封面上 -->
           <template v-else>
-            <div class="record-title">
-              <strong>{{ item.title }}</strong>
-            </div>
-            <p v-if="viewMode === 'list' && materialPreview(item)" class="list-summary">{{ materialPreview(item) }}</p>
-            <div class="preview-block preview-media">
-              <div class="media-thumbs">
-                <div v-for="f in visibleMediaFiles(item)" :key="f.id" class="media-thumb">
-                  <n-image :src="f.url" width="100%" height="100%" object-fit="cover" preview-disabled />
-                </div>
-                <div v-if="(item.mediaFiles?.length ?? 0) > 6" class="media-thumb more">
-                  +{{ hiddenMediaCount(item) }}
-                </div>
-                <div
-                  v-for="idx in mediaPlaceholderCount(item)"
-                  :key="`placeholder-${item.id}-${idx}`"
-                  class="media-thumb placeholder"
-                />
+            <div class="cover-block">
+              <img
+                v-if="coverFor(item)"
+                :src="coverFor(item)"
+                :alt="item.title"
+                loading="lazy"
+                class="cover-img"
+              >
+              <div v-else class="cover-placeholder">
+                <span class="placeholder-badge">媒体包</span>
+              </div>
+              <div class="cover-overlay">
+                <span class="cover-type-tag">媒体包</span>
+                <strong class="cover-title" :title="item.title">{{ item.title }}</strong>
               </div>
               <div v-if="materialPreview(item)" class="cover-summary">
                 <span class="summary-label">预览</span>
                 <p>{{ materialPreview(item) }}</p>
               </div>
             </div>
+            <div v-if="viewMode === 'list'" class="record-title">
+              <strong>{{ item.title }}</strong>
+            </div>
+            <p v-if="viewMode === 'list' && materialPreview(item)" class="list-summary">{{ materialPreview(item) }}</p>
           </template>
 
           <!-- 元信息 -->
@@ -674,63 +661,6 @@ onMounted(fetchList)
   overflow: hidden;
 }
 
-/* 预览块 */
-.preview-block {
-  border-radius: var(--vs-radius);
-  overflow: hidden;
-  position: relative;
-}
-
-.preview-media {
-  /* 与文章素材封面块（cover-block）一致：无边框无底色，仅圆角裁切 */
-}
-
-.media-thumbs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  padding: 8px;
-  /* 与文章素材封面块（16/10）同高，媒体包卡片整体高度与文章卡片一致 */
-  aspect-ratio: 16 / 10;
-}
-
-.media-thumb {
-  aspect-ratio: 1;
-  border: 1px solid #E0D8CA;
-  border-radius: 7px;
-  overflow: hidden;
-  background: radial-gradient(circle at 70% 25%, rgba(99, 118, 99, 0.16) 0%, rgba(99, 118, 99, 0) 42%), #F6F1E7;
-}
-
-.media-thumb.more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--vs-bg);
-  color: var(--vs-text-secondary);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.media-thumb.placeholder {
-  border-style: dashed;
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.5), rgba(246, 241, 231, 0.84)),
-    radial-gradient(circle at 70% 25%, rgba(99, 118, 99, 0.1), transparent 42%);
-}
-
-.preview-media.is-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 168px;
-  color: var(--vs-text-secondary);
-  background:
-    radial-gradient(circle at 65% 24%, rgba(99, 118, 99, 0.14), transparent 42%),
-    #FBF8F0;
-  font-size: 13px;
-}
-
 /* 文章正文短摘要 */
 .article-excerpt {
   margin: 0;
@@ -815,23 +745,11 @@ onMounted(fetchList)
   overflow: hidden;
 }
 
-.material-grid.is-list .cover-block,
-.material-grid.is-list .preview-block {
+.material-grid.is-list .cover-block {
   grid-area: cover;
   width: 220px;
   height: 126px;
   aspect-ratio: auto;
-}
-
-.material-grid.is-list .media-thumbs {
-  height: 100%;
-  aspect-ratio: auto;
-  gap: 4px;
-  padding: 6px;
-}
-
-.material-grid.is-list .preview-media.is-empty {
-  min-height: 0;
 }
 
 .material-grid.is-list .record-title {
@@ -871,8 +789,7 @@ onMounted(fetchList)
     flex-direction: column;
   }
 
-  .material-grid.is-list .cover-block,
-  .material-grid.is-list .preview-block {
+  .material-grid.is-list .cover-block {
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 10;
