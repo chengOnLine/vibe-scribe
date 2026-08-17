@@ -143,6 +143,23 @@ enum OperationResult {
   partial_success
 }
 
+enum RewriteProposalStatus {
+  pending
+  applied
+  rejected
+  expired
+}
+
+enum AiMessageRole {
+  user
+  assistant
+}
+
+enum AiMessageStatus {
+  success
+  failed
+}
+
 model Article {
   id                 String        @id @default(uuid())
   userId             String?       @map("user_id")
@@ -168,6 +185,8 @@ model Article {
   materials          ArticleMaterial[]
   versions           ArticleVersion[]
   variants           ArticleVariant[]
+  aiConversation     ArticleAiConversation?
+  rewriteProposals   ArticleRewriteProposal[]
 
   @@index([status])
   @@index([updatedAt])
@@ -339,6 +358,7 @@ model StyleProfile {
   articles    Article[]
   platformStrategies StrategyPlatformStyle[]
   variants    ArticleVariant[]
+  rewriteProposals ArticleRewriteProposal[]
 
   @@index([status])
   @@map("styles")
@@ -449,6 +469,7 @@ model ModelConfig {
   updatedAt       DateTime           @updatedAt @map("updated_at")
 
   traces          GenerationTrace[]
+  rewriteProposals ArticleRewriteProposal[]
 
   @@index([status])
   @@map("model_configs")
@@ -468,10 +489,64 @@ model GenerationTrace {
 
   modelConfig      ModelConfig?         @relation(fields: [modelConfigId], references: [id], onDelete: SetNull)
   versions         ArticleVersion[]
+  rewriteProposal  ArticleRewriteProposal?
 
   @@index([targetType, targetId])
   @@index([modelConfigId])
   @@map("generation_traces")
+}
+
+model ArticleAiConversation {
+  id        String             @id @default(uuid())
+  articleId String             @unique @map("article_id")
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime           @updatedAt @map("updated_at")
+  article   Article            @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  messages  ArticleAiMessage[]
+
+  @@map("article_ai_conversations")
+}
+
+model ArticleAiMessage {
+  id              String                  @id @default(uuid())
+  conversationId  String                  @map("conversation_id")
+  role            AiMessageRole
+  content         String                  @db.LongText
+  status          AiMessageStatus         @default(success)
+  proposalId      String?                 @unique @map("proposal_id")
+  contextSnapshot Json?                   @map("context_snapshot")
+  errorMessage    String?                 @map("error_message") @db.Text
+  createdAt       DateTime                @default(now()) @map("created_at")
+  conversation    ArticleAiConversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  proposal        ArticleRewriteProposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@map("article_ai_messages")
+}
+
+model ArticleRewriteProposal {
+  id                String                @id @default(uuid())
+  articleId         String                @map("article_id")
+  baseBodyHash      String                @map("base_body_hash") @db.VarChar(64)
+  baseUpdatedAt     DateTime              @map("base_updated_at")
+  baseMarkdown      String                @map("base_markdown") @db.LongText
+  proposedMarkdown  String                @map("proposed_markdown") @db.LongText
+  diffBlocks        Json                  @map("diff_blocks")
+  styleId           String?               @map("style_id")
+  modelConfigId     String?               @map("model_config_id")
+  generationTraceId String?               @unique @map("generation_trace_id")
+  status            RewriteProposalStatus @default(pending)
+  appliedAt         DateTime?             @map("applied_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+  article           Article               @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  style             StyleProfile?         @relation(fields: [styleId], references: [id], onDelete: SetNull)
+  modelConfig       ModelConfig?          @relation(fields: [modelConfigId], references: [id], onDelete: SetNull)
+  generationTrace   GenerationTrace?      @relation(fields: [generationTraceId], references: [id], onDelete: SetNull)
+  messages          ArticleAiMessage[]
+
+  @@index([articleId, status])
+  @@map("article_rewrite_proposals")
 }
 
 model ArticleVersion {
