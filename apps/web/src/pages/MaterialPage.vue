@@ -682,8 +682,7 @@ onMounted(fetchList)
 }
 
 .preview-media {
-  border: 1px solid #DED7CA;
-  background: #FBF8F0;
+  /* 与文章素材封面块（cover-block）一致：无边框无底色，仅圆角裁切 */
 }
 
 .media-thumbs {
@@ -691,7 +690,8 @@ onMounted(fetchList)
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
   padding: 8px;
-  aspect-ratio: 3 / 2;
+  /* 与文章素材封面块（16/10）同高，媒体包卡片整体高度与文章卡片一致 */
+  aspect-ratio: 16 / 10;
 }
 
 .media-thumb {
@@ -778,6 +778,11 @@ onMounted(fetchList)
   flex-wrap: wrap;
   gap: 6px;
   padding-top: 4px;
+}
+
+/* 网格模式：操作栏紧贴卡片底部（flex 列布局下 margin-top:auto 推到底） */
+.material-grid:not(.is-list) .record-toolbar {
+  margin-top: auto;
 }
 
 .material-grid.is-list .record-card {
