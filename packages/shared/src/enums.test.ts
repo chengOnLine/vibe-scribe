@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  AiMessageRole,
+  AiMessageStatus,
   ARTICLE_STATUS_LABELS,
   ArticleStatus,
   CONFIG_STATUS_LABELS,
@@ -9,6 +11,8 @@ import {
   STYLE_STATUS_LABELS,
   StyleStatus,
   MaterialStatus,
+  RewriteChangeType,
+  RewriteProposalStatus,
 } from './enums'
 
 describe('shared 枚举与中文标签一致性', () => {
@@ -47,5 +51,24 @@ describe('shared 枚举与中文标签一致性', () => {
     expect(MATERIAL_TYPE_LABELS.media_pack).toBe('媒体包')
     expect(MATERIAL_SOURCE_LABELS.manual_upload).toBe('人工上传')
     expect(MATERIAL_SOURCE_LABELS.hotspot_radar).toBe('热点雷达')
+  })
+})
+
+describe('workbench rewrite enums', () => {
+  it('keeps API and Prisma values stable', () => {
+    expect(Object.values(RewriteProposalStatus)).toEqual([
+      'pending',
+      'applied',
+      'rejected',
+      'expired',
+    ])
+    expect(Object.values(RewriteChangeType)).toEqual([
+      'unchanged',
+      'added',
+      'deleted',
+      'modified',
+    ])
+    expect(Object.values(AiMessageRole)).toEqual(['user', 'assistant'])
+    expect(Object.values(AiMessageStatus)).toEqual(['success', 'failed'])
   })
 })

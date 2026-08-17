@@ -1,4 +1,11 @@
-import type { PublishingPlatform, VariantGenerationStatus } from '../enums'
+import type {
+  AiMessageRole,
+  AiMessageStatus,
+  PublishingPlatform,
+  RewriteChangeType,
+  RewriteProposalStatus,
+  VariantGenerationStatus,
+} from '../enums'
 import type { Article } from './article'
 import type { MediaFile } from './material'
 
@@ -30,6 +37,7 @@ export interface SaveWorkbenchPayload {
   title?: string
   body?: string
   summary?: string
+  styleId?: string | null
   keywords?: string[]
   tags?: string[]
   status?: string
@@ -63,4 +71,67 @@ export interface GenerateDraftResult {
   generationTraceId: string
   /** 是否降级为规则占位草稿（无可用模型或候选模型全部失败） */
   degraded?: boolean
+}
+
+export type MarkdownBlockKind =
+  | 'heading'
+  | 'paragraph'
+  | 'list'
+  | 'quote'
+  | 'code'
+  | 'table'
+  | 'image'
+
+export interface RewriteDiffBlock {
+  id: string
+  kind: MarkdownBlockKind
+  changeType: RewriteChangeType
+  originalMarkdown: string
+  proposedMarkdown: string
+}
+
+export interface ArticleRewriteProposal {
+  id: string
+  articleId: string
+  baseBodyHash: string
+  baseUpdatedAt: string
+  proposedMarkdown: string
+  diffBlocks: RewriteDiffBlock[]
+  styleId?: string | null
+  modelConfigId?: string | null
+  generationTraceId?: string | null
+  status: RewriteProposalStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ArticleAiMessage {
+  id: string
+  role: AiMessageRole
+  content: string
+  status: AiMessageStatus
+  proposalId?: string | null
+  errorMessage?: string | null
+  createdAt: string
+}
+
+export interface WorkbenchAssistantState {
+  messages: ArticleAiMessage[]
+  pendingProposal?: ArticleRewriteProposal | null
+}
+
+export interface CreateRewriteProposalPayload {
+  instruction: string
+  modelId?: string
+  baseBodyHash: string
+}
+
+export interface ApplyRewriteProposalPayload {
+  acceptedBlockIds: string[]
+  baseBodyHash: string
+}
+
+export interface ApplyRewriteProposalResult {
+  workbench: WorkbenchArticle
+  versionId: string
 }

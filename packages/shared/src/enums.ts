@@ -299,3 +299,39 @@ export const OPERATION_RESULT_LABELS: Record<OperationResult, string> = {
   [OperationResult.Failed]: '失败',
   [OperationResult.PartialSuccess]: '部分成功',
 }
+
+/** AI 改稿提案状态 */
+export const RewriteProposalStatus = {
+  Pending: 'pending',
+  Applied: 'applied',
+  Rejected: 'rejected',
+  Expired: 'expired',
+} as const
+export type RewriteProposalStatus =
+  (typeof RewriteProposalStatus)[keyof typeof RewriteProposalStatus]
+
+/** Markdown 差异块的变化类型 */
+export const RewriteChangeType = {
+  Unchanged: 'unchanged',
+  Added: 'added',
+  Deleted: 'deleted',
+  Modified: 'modified',
+} as const
+export type RewriteChangeType =
+  (typeof RewriteChangeType)[keyof typeof RewriteChangeType]
+
+/** 工作台 AI 对话角色 */
+export const AiMessageRole = {
+  User: 'user',
+  Assistant: 'assistant',
+} as const
+export type AiMessageRole =
+  (typeof AiMessageRole)[keyof typeof AiMessageRole]
+
+/** 工作台 AI 消息状态 */
+export const AiMessageStatus = {
+  Success: 'success',
+  Failed: 'failed',
+} as const
+export type AiMessageStatus =
+  (typeof AiMessageStatus)[keyof typeof AiMessageStatus]
