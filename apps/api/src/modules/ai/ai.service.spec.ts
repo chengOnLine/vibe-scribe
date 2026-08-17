@@ -166,6 +166,36 @@ describe('AIService 模型调用与 mock 降级', () => {
     expect(result.title).toBe('素材A的创作灵感')
   })
 
+  it('includes material context while keeping strategy and style prompts separate', async () => {
+    prisma.modelConfig.findUnique.mockResolvedValue({
+      id: 'model-1',
+      protocol: 'openai_compatible',
+      modelId: 'draft-model',
+      baseUrl: 'https://api.example.com/v1',
+      apiKeyEncrypted: crypto.encrypt('sk-real-draft-key-abcdefgh'),
+    })
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '真实正文' } }] }),
+    } as never)
+
+    await service.generateArticle({
+      ...ctx,
+      modelId: 'model-1',
+      materialContext:
+        '素材标题\n摘要：已确认摘要\n正文：已确认正文\n来源：https://example.com',
+      strategyPrompt: '策略：面向初级开发者；建议角度：实操',
+      stylePrompt: '风格：结论先行，像同事交流',
+    })
+
+    const request = JSON.parse(String(fetchSpy.mock.calls[0][1].body)) as {
+      messages: { content: string }[]
+    }
+    expect(request.messages[0].content).toContain('已确认正文')
+    expect(request.messages[0].content).toContain('策略：面向初级开发者')
+    expect(request.messages[0].content).toContain('风格：结论先行')
+  })
+
   describe('generateArticle 失败回退链与 degraded 信号', () => {
     const realModel = (id: string, purposes: string[], createdAt?: Date) => ({
       id,

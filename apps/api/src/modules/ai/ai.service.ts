@@ -16,6 +16,7 @@ export interface GenerateArticleContext {
   summary?: string | null
   tags?: string[]
   materialTitles: string
+  materialContext?: string | null
   strategyPrompt?: string | null
   stylePrompt?: string | null
   modelId?: string | null
@@ -701,7 +702,7 @@ export class AIService {
     return [
       '请根据以下上下文生成一篇完整的文章初稿。',
       `标题建议：${ctx.title ?? '（待定）'}`,
-      `引用素材：${ctx.materialTitles || '无'}`,
+      `引用素材：${ctx.materialContext || ctx.materialTitles || '无'}`,
       ctx.strategyPrompt ? `内容策略要求：${ctx.strategyPrompt}` : '',
       ctx.stylePrompt ? `风格要求：${ctx.stylePrompt}` : '',
       ctx.instruction ? `用户补充要求：${ctx.instruction}` : '',

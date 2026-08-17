@@ -83,8 +83,15 @@ function createMockPrisma() {
     mediaFile: { findMany: jest.fn() },
     articleMaterial: {
       upsert: jest.fn(),
+      create: jest.fn(),
+      findMany: jest.fn(),
       deleteMany: jest.fn(),
     },
+    material: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn() },
+    hotspot: { findUnique: jest.fn() },
+    modelConfig: { findUnique: jest.fn() },
+    creationOpportunity: { findUnique: jest.fn() },
+    contentStrategy: { findUnique: jest.fn() },
     styleProfile: { findUnique: jest.fn() },
     articleAiConversation: { findUnique: jest.fn(), upsert: jest.fn() },
     articleAiMessage: { create: jest.fn() },
@@ -188,6 +195,87 @@ describe('WorkbenchService', () => {
     prisma.styleProfile.findUnique.mockResolvedValue({ id: 'style-1', status: 'disabled' })
     await expect(service.save('article-1', { styleId: 'style-1' })).rejects.toThrow(
       '所选风格不可用',
+    )
+  })
+
+  it('creates and generates a draft from a recommendation using the selected style and model', async () => {
+    prisma.styleProfile.findUnique.mockResolvedValue({
+      id: 'style-1',
+      status: 'active',
+      prompt: '结论先行，像同事交流',
+    })
+    prisma.modelConfig.findUnique.mockResolvedValue({
+      id: 'model-1',
+      status: 'active',
+      purposes: ['generate_draft'],
+    })
+    prisma.creationOpportunity.findUnique.mockResolvedValue({
+      id: 'opp-1',
+      title: '推荐标题',
+      angle: '实操角度',
+      reason: '推荐理由',
+      strategyId: 'strategy-1',
+      strategy: { id: 'strategy-1', name: '开发者策略', audience: '初级开发者', angles: '实操' },
+      hotspots: [
+        {
+          hotspotId: 'hotspot-1',
+          hotspot: {
+            id: 'hotspot-1',
+            title: '热点标题',
+            keyword: '热点',
+            keywords: ['热点'],
+            content: '热点正文',
+            summary: '热点摘要',
+            sourceId: 'source-1',
+            sourceText: '信源',
+            sourceUrl: 'https://example.com/hotspot',
+            collectedAt: '2026-08-17',
+          },
+        },
+      ],
+    })
+    prisma.material.findFirst.mockResolvedValue(null)
+    prisma.material.create.mockResolvedValue({ id: 'material-1' })
+    prisma.article.create.mockResolvedValue(article({ id: 'article-1' }))
+    prisma.articleMaterial.create.mockResolvedValue({})
+    prisma.article.findUnique
+      .mockResolvedValueOnce(article({ id: 'article-1', styleId: 'style-1' }))
+      .mockResolvedValueOnce(article({ id: 'article-1', styleId: 'style-1' }))
+    prisma.contentStrategy.findUnique.mockResolvedValue({
+      id: 'strategy-1',
+      name: '开发者策略',
+      audience: '初级开发者',
+      angles: '实操',
+    })
+    prisma.generationTrace.create.mockResolvedValue({ id: 'trace-1' })
+    prisma.articleVersion.create.mockResolvedValue({ id: 'version-1' })
+    prisma.article.update.mockResolvedValue(
+      article({ id: 'article-1', styleId: 'style-1', body: '# 生成正文', status: 'draft' }),
+    )
+
+    const result = await service.createAiDraft({
+      recommendationId: 'opp-1',
+      styleId: 'style-1',
+      modelId: 'model-1',
+    })
+
+    expect(aiMock.generateArticle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stylePrompt: '结论先行，像同事交流',
+        modelId: 'model-1',
+      }),
+    )
+    expect(prisma.article.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          body: 'AI 生成的正文',
+          styleId: 'style-1',
+          status: ArticleStatus.Draft,
+        }),
+      }),
+    )
+    expect(result).toEqual(
+      expect.objectContaining({ articleId: 'article-1', degraded: false }),
     )
   })
 

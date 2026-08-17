@@ -13,6 +13,7 @@ import { SaveWorkbenchDto } from './dto/save-workbench.dto'
 import { AddWorkbenchMaterialDto } from './dto/add-workbench-material.dto'
 import { UpdateCoverImagesDto } from './dto/cover-images.dto'
 import { GenerateDraftDto } from './dto/generate-draft.dto'
+import { CreateAiDraftDto } from './dto/create-ai-draft.dto'
 import { CreateRewriteProposalDto } from './dto/create-rewrite-proposal.dto'
 import { ApplyRewriteProposalDto } from './dto/apply-rewrite-proposal.dto'
 
@@ -23,6 +24,11 @@ export class WorkbenchController {
   @Post()
   create(@Body() dto: { title?: string; summary?: string }) {
     return this.service.createArticle(dto ?? {})
+  }
+
+  @Post('ai-draft')
+  createAiDraft(@Body() dto: CreateAiDraftDto) {
+    return this.service.createAiDraft(dto)
   }
 
   @Get(':articleId')

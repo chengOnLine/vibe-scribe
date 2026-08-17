@@ -8,15 +8,22 @@ import { Prisma } from '@prisma/client'
 import {
   AiMessageRole,
   AiMessageStatus,
+  ArticleSourceMode,
   ArticleStatus,
   ArticleVersionSource,
+  CommonConfigStatus,
   GenerationAction,
   GenerationStatus,
   GenerationTargetType,
+  MaterialSourceType,
+  MaterialStatus,
+  MaterialType,
+  ModelPurpose,
   OperationActorType,
   RewriteChangeType,
   type RewriteDiffBlock,
   RewriteProposalStatus,
+  type AiDraftResult,
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
@@ -26,6 +33,7 @@ import type { SaveWorkbenchDto } from './dto/save-workbench.dto'
 import type { AddWorkbenchMaterialDto } from './dto/add-workbench-material.dto'
 import type { UpdateCoverImagesDto } from './dto/cover-images.dto'
 import type { GenerateDraftDto } from './dto/generate-draft.dto'
+import type { CreateAiDraftDto } from './dto/create-ai-draft.dto'
 import type { CreateRewriteProposalDto } from './dto/create-rewrite-proposal.dto'
 import type { ApplyRewriteProposalDto } from './dto/apply-rewrite-proposal.dto'
 import {
@@ -83,6 +91,168 @@ export class WorkbenchService {
       summary: '创建工作台文章',
     })
     return { articleId: article.id }
+  }
+
+  /**
+   * 从推荐、热点或手动选择的素材直接创建文章并生成初稿。
+   * 风格与模型是本次任务的显式配置，不从内容策略推导。
+   */
+  async createAiDraft(dto: CreateAiDraftDto): Promise<AiDraftResult> {
+    const style = await this.prisma.styleProfile.findUnique({
+      where: { id: dto.styleId },
+    })
+    if (!style || style.status !== 'active') {
+      throw new BadRequestException({ message: '所选风格不可用', field: 'styleId' })
+    }
+
+    const model = await this.prisma.modelConfig.findUnique({
+      where: { id: dto.modelId },
+    })
+    if (
+      !model ||
+      model.status !== CommonConfigStatus.Active ||
+      !this.supportsAiDraftModel(model)
+    ) {
+      throw new BadRequestException({
+        message: '所选模型不可用于 AI 起稿',
+        field: 'modelId',
+      })
+    }
+
+    const hasSource = Boolean(
+      dto.recommendationId || dto.hotspotIds?.length || dto.materialIds?.length,
+    )
+    if (!hasSource) {
+      throw new BadRequestException('至少选择一个推荐、热点或素材来源')
+    }
+
+    let title: string | null = null
+    let angle: string | null = null
+    let summary: string | null = null
+    let strategyId: string | null = null
+    let sourceMode: ArticleSourceMode = ArticleSourceMode.Manual
+    const hotspots: Array<Record<string, any>> = []
+
+    if (dto.recommendationId) {
+      const recommendation = await this.prisma.creationOpportunity.findUnique({
+        where: { id: dto.recommendationId },
+        include: { strategy: true, hotspots: { include: { hotspot: true } } },
+      })
+      if (!recommendation) throw new NotFoundException('推荐不存在')
+      title = recommendation.title
+      angle = recommendation.angle
+      summary = recommendation.reason ?? null
+      strategyId = recommendation.strategyId ?? null
+      sourceMode = ArticleSourceMode.StrategyHotspot
+      hotspots.push(...(recommendation.hotspots ?? []).map((item: any) => item.hotspot))
+    }
+
+    if (dto.hotspotIds?.length) {
+      sourceMode = dto.recommendationId
+        ? sourceMode
+        : ArticleSourceMode.RadarSelected
+      for (const hotspotId of dto.hotspotIds) {
+        const hotspot = await this.prisma.hotspot.findUnique({ where: { id: hotspotId } })
+        if (!hotspot) throw new NotFoundException('热点不存在')
+        hotspots.push(hotspot)
+      }
+      title = title ?? hotspots[0]?.title ?? null
+    }
+
+    const directMaterials = dto.materialIds?.length
+      ? ((await this.prisma.material.findMany({
+          where: { id: { in: dto.materialIds } },
+        })) ?? [])
+      : []
+    if (directMaterials.length !== (dto.materialIds?.length ?? 0)) {
+      throw new NotFoundException('素材不存在')
+    }
+    title = title ?? directMaterials[0]?.title ?? null
+
+    const materialIds = new Set<string>(directMaterials.map((material) => material.id))
+    for (const hotspot of Array.from(new Map(hotspots.map((item) => [item.id, item])).values())) {
+      const existing = await this.prisma.material.findFirst({
+        where: { hotspotId: hotspot.id, status: { not: MaterialStatus.Archived } },
+      })
+      const material =
+        existing ??
+        (await this.prisma.material.create({
+          data: {
+            type: MaterialType.Article,
+            title: hotspot.title,
+            keyword: hotspot.keyword ?? hotspot.title,
+            keywords: Array.isArray(hotspot.keywords)
+              ? hotspot.keywords
+              : [hotspot.keyword ?? hotspot.title],
+            body: hotspot.content,
+            aiSummary: hotspot.summary,
+            sourceType: MaterialSourceType.HotspotRadar,
+            hotspotId: hotspot.id,
+            sourceId: hotspot.sourceId,
+            sourceText: hotspot.sourceText,
+            originalUrl: hotspot.sourceUrl,
+            collectedAt: hotspot.collectedAt,
+            status: MaterialStatus.Active,
+          },
+        }))
+      materialIds.add(material.id)
+    }
+
+    const article = await this.prisma.article.create({
+      data: {
+        title,
+        topic: title,
+        angle,
+        summary,
+        strategyId,
+        styleId: style.id,
+        sourceMode,
+        status: ArticleStatus.Idea,
+      },
+    })
+
+    for (const materialId of materialIds) {
+      await this.prisma.articleMaterial.upsert({
+        where: {
+          articleId_materialId_usageType: {
+            articleId: article.id,
+            materialId,
+            usageType: 'reference',
+          },
+        },
+        update: {},
+        create: {
+          articleId: article.id,
+          materialId,
+          usageType: 'reference',
+          addedBy: 'user',
+        },
+      })
+    }
+
+    const generated = await this.generateDraft(article.id, {
+      styleId: style.id,
+      modelId: model.id,
+      instruction: dto.instruction,
+    })
+    await this.prisma.article.update({
+      where: { id: article.id },
+      data: {
+        title: generated.title,
+        body: generated.body,
+        summary: generated.summary,
+        tags: generated.keywords,
+        styleId: style.id,
+        status: ArticleStatus.Draft,
+      },
+    })
+
+    return {
+      articleId: article.id,
+      materialIds: [...materialIds],
+      generationTraceId: generated.generationTraceId,
+      degraded: generated.degraded,
+    }
   }
 
   /** 自动保存：按状态机推进状态 */
@@ -269,9 +439,29 @@ export class WorkbenchService {
     const referencedMaterials = view.referencedMaterials as
       | { title: string }[]
       | undefined
-    const materialTitles = (referencedMaterials ?? [])
-      .map((m) => m.title)
-      .join('、')
+    const materialRows =
+      (await this.prisma.articleMaterial.findMany({
+        where: { articleId, usageType: 'reference' },
+        include: { material: true },
+      })) ?? []
+    const materialTitles = (materialRows.length
+      ? materialRows.map(({ material }) => material.title)
+      : (referencedMaterials ?? []).map((m) => m.title)
+    ).join('、')
+    const materialContext = materialRows
+      .slice(0, 12)
+      .map(({ material }, index) => {
+        const materialSummary = material.aiSummary ?? material.description
+        return [
+          `${index + 1}. ${material.title}`,
+          materialSummary ? `摘要：${materialSummary.slice(0, 500)}` : '',
+          material.body ? `正文：${material.body.slice(0, 1500)}` : '',
+          material.originalUrl ? `来源：${material.originalUrl}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      })
+      .join('\n\n')
 
     // 策略与风格上下文（可选）
     const strategy = article.strategyId
@@ -296,6 +486,7 @@ export class WorkbenchService {
       summary: article.summary,
       tags: article.tags,
       materialTitles,
+      materialContext,
       strategyPrompt,
       stylePrompt: style?.prompt ?? null,
       modelId: dto.modelId ?? null,
@@ -313,6 +504,7 @@ export class WorkbenchService {
           styleId: dto.styleId ?? article.styleId ?? null,
           instruction: dto.instruction ?? null,
           materialTitles,
+          materialContext,
         },
         responseSnapshot: { bodyLength: generated.body.length },
         status: GenerationStatus.Success,
@@ -603,6 +795,14 @@ export class WorkbenchService {
     if (!style || style.status !== 'active') {
       throw new BadRequestException({ message: '所选风格不可用', field: 'styleId' })
     }
+  }
+
+  private supportsAiDraftModel(model: { purposes?: unknown }) {
+    const purposes = Array.isArray(model.purposes) ? model.purposes : []
+    return (
+      purposes.includes(ModelPurpose.GenerateDraft) ||
+      purposes.includes(ModelPurpose.General)
+    )
   }
 
   private async recordRewriteFailure(
