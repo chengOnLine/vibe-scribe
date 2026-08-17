@@ -1,33 +1,14 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common'
-import {
-  CommonConfigStatus,
-  OperationActorType,
-  PublishingPlatform,
-  StyleStatus,
-} from '@vibe-scribe/shared'
-import { Prisma } from '@prisma/client'
+import { Injectable, NotFoundException } from '@nestjs/common'
+import { CommonConfigStatus, OperationActorType } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import type { PageResult } from '../../common/response'
 import type { CreateStrategyDto } from './dto/create-strategy.dto'
-import type { PlatformStyleDto } from './dto/platform-style.dto'
 import type { StrategyQueryDto } from './dto/strategy-query.dto'
 import type { UpdateStrategyDto } from './dto/update-strategy.dto'
 
-const strategyInclude = {
-  platformStyles: { include: { style: true } },
-} satisfies Prisma.ContentStrategyInclude
-
 const DEFAULT_RELEVANCE_MODE = 'standard'
 const RELEVANCE_MODES = new Set(['loose', 'standard', 'strict'])
-
-type StrategyWithPlatformStyles = Prisma.ContentStrategyGetPayload<{
-  include: typeof strategyInclude
-}>
 
 @Injectable()
 export class ContentStrategiesService {
@@ -37,28 +18,19 @@ export class ContentStrategiesService {
   ) {}
 
   async create(dto: CreateStrategyDto) {
-    const { platformStyles = [], ...strategyData } = dto
-    const recommendationBoundary = this.normalizeRecommendationBoundary(strategyData)
-    const created = await this.prisma.$transaction(async (tx) => {
-      const strategy = await tx.contentStrategy.create({
-        data: {
-          name: strategyData.name,
-          industry: strategyData.industry ?? '通用',
-          description: strategyData.description ?? null,
-          audience: strategyData.audience,
-          businessGoal: strategyData.businessGoal ?? null,
-          painPoints: strategyData.painPoints ?? null,
-          angles: strategyData.angles ?? null,
-          tone: strategyData.tone ?? null,
-          ...recommendationBoundary,
-          status: strategyData.status ?? CommonConfigStatus.Active,
-        },
-      })
-      await this.replacePlatformStyles(tx, strategy.id, platformStyles)
-      return tx.contentStrategy.findUnique({
-        where: { id: strategy.id },
-        include: strategyInclude,
-      })
+    const created = await this.prisma.contentStrategy.create({
+      data: {
+        name: dto.name,
+        industry: dto.industry ?? '通用',
+        description: dto.description ?? null,
+        audience: dto.audience,
+        businessGoal: dto.businessGoal ?? null,
+        painPoints: dto.painPoints ?? null,
+        angles: dto.angles ?? null,
+        tone: dto.tone ?? null,
+        ...this.normalizeRecommendationBoundary(dto),
+        status: dto.status ?? CommonConfigStatus.Active,
+      },
     })
     const view = this.mapStrategy(created)
     await this.operationLogs.record({
@@ -93,7 +65,6 @@ export class ContentStrategiesService {
         skip: (page - 1) * pageSize,
         take: pageSize,
         orderBy: { updatedAt: 'desc' },
-        include: strategyInclude,
       }),
       this.prisma.contentStrategy.count({ where }),
     ])
@@ -101,31 +72,18 @@ export class ContentStrategiesService {
   }
 
   async findOne(id: string) {
-    const record = await this.prisma.contentStrategy.findUnique({
-      where: { id },
-      include: strategyInclude,
-    })
+    const record = await this.prisma.contentStrategy.findUnique({ where: { id } })
     if (!record) throw new NotFoundException('内容策略不存在')
     return this.mapStrategy(record)
   }
 
   async update(id: string, dto: UpdateStrategyDto) {
     await this.findOne(id)
-    const { platformStyles, ...rest } = dto
     const data = {
-      ...rest,
-      ...this.normalizeRecommendationBoundary(rest),
+      ...dto,
+      ...this.normalizeRecommendationBoundary(dto),
     }
-    const updated = await this.prisma.$transaction(async (tx) => {
-      await tx.contentStrategy.update({ where: { id }, data })
-      if (platformStyles !== undefined) {
-        await this.replacePlatformStyles(tx, id, platformStyles)
-      }
-      return tx.contentStrategy.findUnique({
-        where: { id },
-        include: strategyInclude,
-      })
-    })
+    const updated = await this.prisma.contentStrategy.update({ where: { id }, data })
     const view = this.mapStrategy(updated)
     await this.operationLogs.record({
       actorType: OperationActorType.User,
@@ -135,7 +93,6 @@ export class ContentStrategiesService {
       targetId: id,
       targetTitle: view.name,
       summary: `更新内容策略：${view.name}`,
-      detail: { platformStyleCount: dto.platformStyles?.length ?? 0 },
     })
     return view
   }
@@ -203,57 +160,13 @@ export class ContentStrategiesService {
   async findCurrent() {
     const record = await this.prisma.contentStrategy.findFirst({
       where: { isCurrent: true, status: CommonConfigStatus.Active },
-      include: strategyInclude,
     })
     return record ? this.mapStrategy(record) : null
   }
 
-  private async replacePlatformStyles(
-    tx: Prisma.TransactionClient,
-    strategyId: string,
-    bindings: PlatformStyleDto[],
-  ) {
-    if (!bindings.length) {
-      await tx.strategyPlatformStyle.deleteMany({ where: { strategyId } })
-      return
-    }
-
-    const styleIds = [...new Set(bindings.map((item) => item.styleId))]
-    const activeStyles = await tx.styleProfile.findMany({
-      where: { id: { in: styleIds }, status: StyleStatus.Active },
-    })
-    if (activeStyles.length !== styleIds.length) {
-      throw new BadRequestException('平台写作风格必须存在且已启用')
-    }
-    for (const binding of bindings) {
-      const style = activeStyles.find((item) => item.id === binding.styleId)
-      const platforms = Array.isArray(style?.applicablePlatforms)
-        ? (style.applicablePlatforms as string[])
-        : []
-      if (platforms.length && !platforms.includes(binding.platform)) {
-        throw new BadRequestException('写作风格不适用于所选平台')
-      }
-    }
-    await tx.strategyPlatformStyle.deleteMany({ where: { strategyId } })
-    await tx.strategyPlatformStyle.createMany({
-      data: bindings.map((item) => ({
-        strategyId,
-        platform: item.platform as PublishingPlatform,
-        styleId: item.styleId,
-      })),
-    })
-  }
-
-  private mapStrategy(record: StrategyWithPlatformStyles | null) {
+  private mapStrategy(record: Record<string, unknown> | null) {
     if (!record) throw new NotFoundException('内容策略不存在')
-    return {
-      ...record,
-      platformStyles: record.platformStyles.map((item) => ({
-        platform: item.platform,
-        styleId: item.styleId,
-        styleName: item.style.name,
-      })),
-    }
+    return record
   }
 
   private normalizeRecommendationBoundary(input: {

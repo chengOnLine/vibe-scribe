@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common'
+import { NotFoundException } from '@nestjs/common'
 import { Test, TestingModule } from '@nestjs/testing'
 import { ContentStrategiesService } from './content-strategies.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -20,7 +20,6 @@ const strategyRecord = {
   relevanceMode: 'standard',
   status: 'active',
   isCurrent: false,
-  platformStyles: [],
   createdAt: new Date(),
   updatedAt: new Date(),
 }
@@ -39,14 +38,7 @@ function createMockPrisma() {
     },
     strategyPlatformStyle: {
       deleteMany: jest.fn(),
-      createMany: jest.fn().mockResolvedValue({ count: 3 }),
-    },
-    styleProfile: {
-      findMany: jest.fn().mockResolvedValue([
-        { id: 'style-xhs', status: 'active', applicablePlatforms: ['xiaohongshu'] },
-        { id: 'style-tt', status: 'active', applicablePlatforms: ['toutiao'] },
-        { id: 'style-bjh', status: 'active', applicablePlatforms: ['baijiahao'] },
-      ]),
+      createMany: jest.fn(),
     },
     $transaction: jest.fn(),
   }
@@ -87,45 +79,21 @@ describe('ContentStrategiesService', () => {
     })
   })
 
-  it('create replaces platform style mappings in the same transaction', async () => {
+  it('creates a strategy without reading or writing platform style bindings', async () => {
     prisma.contentStrategy.create.mockResolvedValue(strategyRecord)
-    prisma.contentStrategy.findUnique.mockResolvedValue({
-      ...strategyRecord,
-      platformStyles: [
-        { platform: 'xiaohongshu', styleId: 'style-xhs', style: { name: '小红书' } },
-        { platform: 'toutiao', styleId: 'style-tt', style: { name: '头条号' } },
-        { platform: 'baijiahao', styleId: 'style-bjh', style: { name: '百家号' } },
-      ],
-    })
+    prisma.contentStrategy.findUnique.mockResolvedValue(strategyRecord)
 
     await service.create({
-      name: 'AI 开发者热点行动指南',
+      name: '开发者内容',
       audience: '初级开发者',
-      platformStyles: [
-        { platform: 'xiaohongshu', styleId: 'style-xhs' },
-        { platform: 'toutiao', styleId: 'style-tt' },
-        { platform: 'baijiahao', styleId: 'style-bjh' },
-      ],
     })
 
-    expect(prisma.$transaction).toHaveBeenCalled()
-    expect(prisma.strategyPlatformStyle.deleteMany).toHaveBeenCalledWith({
-      where: { strategyId: 'strategy-1' },
-    })
-    expect(prisma.strategyPlatformStyle.createMany).toHaveBeenCalledWith({
-      data: expect.arrayContaining([
-        {
-          strategyId: 'strategy-1',
-          platform: 'xiaohongshu',
-          styleId: 'style-xhs',
-        },
-      ]),
-    })
+    expect(prisma.strategyPlatformStyle.deleteMany).not.toHaveBeenCalled()
+    expect(prisma.strategyPlatformStyle.createMany).not.toHaveBeenCalled()
   })
 
   it('create normalizes recommendation boundary fields', async () => {
-    prisma.contentStrategy.create.mockResolvedValue(strategyRecord)
-    prisma.contentStrategy.findUnique.mockResolvedValue({
+    prisma.contentStrategy.create.mockResolvedValue({
       ...strategyRecord,
       includeKeywords: ['AI', 'Codex'],
       excludeKeywords: ['国际政治'],
@@ -154,60 +122,20 @@ describe('ContentStrategiesService', () => {
     })
   })
 
-  it('rejects a platform style that is not applicable to the selected platform', async () => {
-    prisma.contentStrategy.create.mockResolvedValue(strategyRecord)
-    prisma.styleProfile.findMany.mockResolvedValue([
-      { id: 'style-tt', status: 'active', applicablePlatforms: ['toutiao'] },
-    ])
-
-    await expect(
-      service.create({
-        name: 'AI 开发者热点行动指南',
-        audience: '初级开发者',
-        platformStyles: [{ platform: 'xiaohongshu', styleId: 'style-tt' }],
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException)
-  })
-
-  it('rejects missing or disabled platform styles before deleting existing mappings', async () => {
-    prisma.contentStrategy.create.mockResolvedValue(strategyRecord)
-    prisma.styleProfile.findMany.mockResolvedValue([])
-
-    await expect(
-      service.create({
-        name: 'AI 开发者热点行动指南',
-        audience: '初级开发者',
-        platformStyles: [{ platform: 'xiaohongshu', styleId: 'missing-style' }],
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException)
-    expect(prisma.strategyPlatformStyle.deleteMany).not.toHaveBeenCalled()
-    expect(prisma.strategyPlatformStyle.createMany).not.toHaveBeenCalled()
-  })
-
-  it('findPage returns paged result and maps platform style names', async () => {
-    prisma.contentStrategy.findMany.mockResolvedValue([
-      {
-        ...strategyRecord,
-        platformStyles: [
-          { platform: 'xiaohongshu', styleId: 'style-xhs', style: { name: '小红书' } },
-        ],
-      },
-    ])
+  it('findPage returns a paged strategy result without platform style bindings', async () => {
+    prisma.contentStrategy.findMany.mockResolvedValue([strategyRecord])
     prisma.contentStrategy.count.mockResolvedValue(1)
+
     const result = await service.findPage({
       page: 1,
       pageSize: 10,
       keyword: 'AI',
       status: 'active',
     })
+
     expect(result.total).toBe(1)
-    expect(result.items).toEqual([
-      expect.objectContaining({
-        platformStyles: [
-          { platform: 'xiaohongshu', styleId: 'style-xhs', styleName: '小红书' },
-        ],
-      }),
-    ])
+    expect(result.items).toEqual([strategyRecord])
+    expect(result.items[0]).not.toHaveProperty('platformStyles')
   })
 
   it('findOne throws NotFound when missing', async () => {
@@ -226,49 +154,15 @@ describe('ContentStrategiesService', () => {
     expect(result.name).toBe('新名字')
   })
 
-  it('update replaces and clears platform style mappings explicitly', async () => {
-    prisma.styleProfile.findMany.mockResolvedValue([
-      { id: 'style-tt', status: 'active', applicablePlatforms: ['toutiao'] },
-    ])
-    prisma.contentStrategy.findUnique
-      .mockResolvedValueOnce(strategyRecord)
-      .mockResolvedValueOnce({
-        ...strategyRecord,
-        platformStyles: [
-          { platform: 'toutiao', styleId: 'style-tt', style: { name: '头条号' } },
-        ],
-      })
-      .mockResolvedValueOnce(strategyRecord)
-      .mockResolvedValueOnce({ ...strategyRecord, platformStyles: [] })
-    prisma.contentStrategy.update.mockResolvedValue(strategyRecord)
-
-    await service.update('strategy-1', {
-      platformStyles: [{ platform: 'toutiao', styleId: 'style-tt' }],
-    })
-    expect(prisma.strategyPlatformStyle.deleteMany).toHaveBeenCalledWith({
-      where: { strategyId: 'strategy-1' },
-    })
-    expect(prisma.strategyPlatformStyle.createMany).toHaveBeenCalledWith({
-      data: [
-        { strategyId: 'strategy-1', platform: 'toutiao', styleId: 'style-tt' },
-      ],
-    })
-
-    await service.update('strategy-1', { platformStyles: [] })
-    expect(prisma.strategyPlatformStyle.deleteMany).toHaveBeenCalledTimes(2)
-    expect(prisma.strategyPlatformStyle.createMany).toHaveBeenCalledTimes(1)
-  })
-
   it('update normalizes recommendation boundary fields', async () => {
     prisma.contentStrategy.findUnique
       .mockResolvedValueOnce(strategyRecord)
-      .mockResolvedValueOnce({
-        ...strategyRecord,
-        includeKeywords: ['美妆', '护肤'],
-        excludeKeywords: ['国际政治'],
-        relevanceMode: 'loose',
-      })
-    prisma.contentStrategy.update.mockResolvedValue(strategyRecord)
+    prisma.contentStrategy.update.mockResolvedValue({
+      ...strategyRecord,
+      includeKeywords: ['美妆', '护肤'],
+      excludeKeywords: ['国际政治'],
+      relevanceMode: 'loose',
+    })
 
     const result = await service.update('strategy-1', {
       includeKeywords: [' 美妆 ', '护肤', '美妆'],
@@ -384,27 +278,6 @@ describe('ContentStrategiesService', () => {
       expect.objectContaining({
         action: 'disable',
         summary: '停用内容策略：AI 开发者热点行动指南',
-      }),
-    )
-  })
-
-  it('update records platform style count in detail', async () => {
-    prisma.styleProfile.findMany.mockResolvedValue([
-      { id: 'style-xhs', status: 'active', applicablePlatforms: ['xiaohongshu'] },
-    ])
-    prisma.contentStrategy.findUnique
-      .mockResolvedValueOnce(strategyRecord)
-      .mockResolvedValueOnce({ ...strategyRecord, platformStyles: [] })
-    prisma.contentStrategy.update.mockResolvedValue(strategyRecord)
-    await service.update('strategy-1', {
-      name: '新名字',
-      platformStyles: [{ platform: 'xiaohongshu', styleId: 'style-xhs' }],
-    })
-    expect(operationLogs.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: 'update',
-        summary: '更新内容策略：AI 开发者热点行动指南',
-        detail: { platformStyleCount: 1 },
       }),
     )
   })

@@ -8,12 +8,6 @@ import type {
   StyleStatus,
 } from '../enums'
 
-export interface PlatformStyleBinding {
-  platform: PublishingPlatform
-  styleId: string
-  styleName?: string
-}
-
 export type StrategyRelevanceMode = 'loose' | 'standard' | 'strict'
 
 /** 内容策略 */
@@ -35,7 +29,6 @@ export interface ContentStrategy {
   relevanceMode: StrategyRelevanceMode
   status: CommonConfigStatus
   isCurrent: boolean
-  platformStyles?: PlatformStyleBinding[]
   createdAt: string
   updatedAt: string
 }
