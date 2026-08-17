@@ -4,7 +4,7 @@ import { WorkbenchService } from './workbench.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
-import { ArticleStatus, GenerationStatus } from '@vibe-scribe/shared'
+import { ArticleStatus, ArticleVersionSource, GenerationStatus } from '@vibe-scribe/shared'
 import { buildRewriteBlocks, hashMarkdown } from './markdown-rewrite'
 
 const aiMock = {
@@ -286,6 +286,66 @@ describe('WorkbenchService', () => {
       baseBodyHash: hashMarkdown('# 原文'),
     })).rejects.toThrow('请先处理当前改稿提案')
     expect(aiMock.rewriteArticle).not.toHaveBeenCalled()
+  })
+
+  it('applies accepted blocks once and creates one ai_rewrite version', async () => {
+    const proposal = proposalRecord({
+      baseMarkdown: '# 标题\n\n旧段落',
+      baseBodyHash: hashMarkdown('# 标题\n\n旧段落'),
+      diffBlocks: buildRewriteBlocks('# 标题\n\n旧段落', '# 新标题\n\n新段落'),
+    })
+    prisma.$transaction.mockImplementation(async (fn) => fn(prisma))
+    prisma.articleRewriteProposal.findUnique.mockResolvedValue(proposal)
+    prisma.article.findUnique.mockResolvedValue(article({
+      body: proposal.baseMarkdown,
+      updatedAt: proposal.baseUpdatedAt,
+    }))
+    prisma.article.update.mockResolvedValue(article({ body: '# 新标题\n\n旧段落' }))
+    prisma.articleVersion.create.mockResolvedValue({ id: 'version-1' })
+    const accepted = [proposal.diffBlocks[0].id]
+
+    const result = await service.applyRewriteProposal('article-1', proposal.id, {
+      acceptedBlockIds: accepted,
+      baseBodyHash: proposal.baseBodyHash,
+    })
+
+    expect(prisma.articleVersion.create).toHaveBeenCalledTimes(1)
+    expect(prisma.articleVersion.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ source: ArticleVersionSource.AiRewrite }),
+    }))
+    expect(result.versionId).toBe('version-1')
+  })
+
+  it('returns conflict when the current body hash differs', async () => {
+    const proposal = proposalRecord({
+      baseMarkdown: '# 旧',
+      baseBodyHash: hashMarkdown('# 旧'),
+      diffBlocks: buildRewriteBlocks('# 旧', '# 候选'),
+    })
+    prisma.$transaction.mockImplementation(async (fn) => fn(prisma))
+    prisma.articleRewriteProposal.findUnique.mockResolvedValue(proposal)
+    prisma.article.findUnique.mockResolvedValue(article({ body: '# 新' }))
+
+    await expect(service.applyRewriteProposal('article-1', proposal.id, {
+      acceptedBlockIds: proposal.diffBlocks.map((block) => block.id),
+      baseBodyHash: proposal.baseBodyHash,
+    })).rejects.toThrow('文章内容已变化')
+
+    expect(prisma.article.update).not.toHaveBeenCalled()
+    expect(prisma.articleVersion.create).not.toHaveBeenCalled()
+    expect(prisma.articleRewriteProposal.update).not.toHaveBeenCalled()
+  })
+
+  it('rejecting a proposal never updates the article', async () => {
+    prisma.articleRewriteProposal.updateMany.mockResolvedValue({ count: 1 })
+    await expect(
+      service.rejectRewriteProposal('article-1', 'proposal-1'),
+    ).resolves.toEqual({ rejected: true })
+    expect(prisma.articleRewriteProposal.updateMany).toHaveBeenCalledWith({
+      where: { id: 'proposal-1', articleId: 'article-1', status: 'pending' },
+      data: { status: 'rejected' },
+    })
+    expect(prisma.article.update).not.toHaveBeenCalled()
   })
 
   it('setCoverImages 超过 6 张抛 BadRequest', async () => {

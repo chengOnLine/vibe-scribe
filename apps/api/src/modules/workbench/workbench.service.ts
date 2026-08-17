@@ -15,6 +15,7 @@ import {
   GenerationTargetType,
   OperationActorType,
   RewriteChangeType,
+  type RewriteDiffBlock,
   RewriteProposalStatus,
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -26,7 +27,9 @@ import type { AddWorkbenchMaterialDto } from './dto/add-workbench-material.dto'
 import type { UpdateCoverImagesDto } from './dto/cover-images.dto'
 import type { GenerateDraftDto } from './dto/generate-draft.dto'
 import type { CreateRewriteProposalDto } from './dto/create-rewrite-proposal.dto'
+import type { ApplyRewriteProposalDto } from './dto/apply-rewrite-proposal.dto'
 import {
+  assembleRewrite,
   buildRewriteBlocks,
   hashMarkdown,
   normalizeMarkdown,
@@ -490,6 +493,78 @@ export class WorkbenchService {
       await this.recordRewriteFailure(articleId, conversation.id, dto, error)
       throw error
     }
+  }
+
+  async applyRewriteProposal(
+    articleId: string,
+    proposalId: string,
+    dto: ApplyRewriteProposalDto,
+  ) {
+    const applied = await this.prisma.$transaction(async (tx) => {
+      const proposal = await tx.articleRewriteProposal.findUnique({
+        where: { id: proposalId },
+      })
+      if (!proposal || proposal.articleId !== articleId) {
+        throw new NotFoundException('改稿提案不存在')
+      }
+      if (proposal.status !== RewriteProposalStatus.Pending) {
+        throw new BadRequestException('改稿提案已处理')
+      }
+      const article = await tx.article.findUnique({ where: { id: articleId } })
+      if (!article) throw new NotFoundException('文章不存在')
+      if (
+        dto.baseBodyHash !== proposal.baseBodyHash ||
+        hashMarkdown(article.body ?? '') !== proposal.baseBodyHash ||
+        article.updatedAt.getTime() !== proposal.baseUpdatedAt.getTime()
+      ) {
+        throw new ConflictException('文章内容已变化，请基于最新正文重新生成')
+      }
+
+      const blocks = proposal.diffBlocks as unknown as RewriteDiffBlock[]
+      const body = assembleRewrite(blocks, dto.acceptedBlockIds)
+      const updated = await tx.article.update({
+        where: { id: articleId },
+        data: { body, status: ArticleStatus.Draft },
+        include: workbenchInclude,
+      })
+      const version = await tx.articleVersion.create({
+        data: {
+          articleId,
+          title: updated.title,
+          body,
+          source: ArticleVersionSource.AiRewrite,
+          generationTraceId: proposal.generationTraceId,
+        },
+      })
+      await tx.articleRewriteProposal.update({
+        where: { id: proposalId },
+        data: { status: RewriteProposalStatus.Applied, appliedAt: new Date() },
+      })
+      return { updated, versionId: version.id }
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.Ai,
+      module: 'workbench',
+      action: 'apply_rewrite',
+      targetType: 'article',
+      targetId: articleId,
+      metadata: { proposalId, versionId: applied.versionId },
+      summary: '应用 AI 改稿提案',
+    })
+    return { workbench: await this.resolveView(applied.updated), versionId: applied.versionId }
+  }
+
+  async rejectRewriteProposal(articleId: string, proposalId: string) {
+    const result = await this.prisma.articleRewriteProposal.updateMany({
+      where: {
+        id: proposalId,
+        articleId,
+        status: RewriteProposalStatus.Pending,
+      },
+      data: { status: RewriteProposalStatus.Rejected },
+    })
+    if (result.count !== 1) throw new BadRequestException('改稿提案不存在或已处理')
+    return { rejected: true }
   }
 
   /** 填充封面图片详情（coverImageIds → media_files 记录）后再转视图 */
