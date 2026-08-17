@@ -79,6 +79,7 @@ export class WorkbenchService {
     const nextStatus = dto.status
       ? (dto.status as ArticleStatus)
       : transitionArticleStatus(existing.status, 'save', hasBody)
+    await this.validateStyle(dto.styleId)
 
     const updated = await this.prisma.article.update({
       where: { id: articleId },
@@ -94,6 +95,7 @@ export class WorkbenchService {
           dto.coverImageIds !== undefined
             ? dto.coverImageIds
             : (existing.coverImageIds as string[] | null) ?? undefined,
+        styleId: dto.styleId !== undefined ? dto.styleId : existing.styleId,
         status: nextStatus,
       },
       include: workbenchInclude,
@@ -118,6 +120,8 @@ export class WorkbenchService {
 
   /** 标记完成：校验标题与正文非空 */
   async complete(articleId: string, dto: SaveWorkbenchDto) {
+    const existing = await this.prisma.article.findUnique({ where: { id: articleId } })
+    if (!existing) throw new NotFoundException('文章不存在')
     const title = dto.title?.trim()
     const body = dto.body?.trim()
     if (!title) {
@@ -126,6 +130,7 @@ export class WorkbenchService {
     if (!body) {
       throw new BadRequestException({ message: '标记完成前正文不能为空', field: 'body' })
     }
+    await this.validateStyle(dto.styleId)
     const updated = await this.prisma.article.update({
       where: { id: articleId },
       data: {
@@ -134,6 +139,7 @@ export class WorkbenchService {
         summary: dto.summary ?? undefined,
         tags: dto.tags ?? undefined,
         coverImageIds: dto.coverImageIds ?? undefined,
+        styleId: dto.styleId !== undefined ? dto.styleId : existing.styleId,
         status: ArticleStatus.Completed,
       },
       include: workbenchInclude,
@@ -340,6 +346,32 @@ export class WorkbenchService {
     }
   }
 
+  async getAssistantState(articleId: string) {
+    const article = await this.prisma.article.findUnique({ where: { id: articleId } })
+    if (!article) throw new NotFoundException('文章不存在')
+    const [conversation, pendingProposal] = await Promise.all([
+      this.prisma.articleAiConversation.findUnique({
+        where: { articleId },
+        include: { messages: { orderBy: { createdAt: 'asc' } } },
+      }),
+      this.prisma.articleRewriteProposal.findFirst({
+        where: { articleId, status: 'pending' },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ])
+    return {
+      messages: conversation?.messages ?? [],
+      pendingProposal: pendingProposal
+        ? {
+            ...pendingProposal,
+            diffBlocks: Array.isArray(pendingProposal.diffBlocks)
+              ? pendingProposal.diffBlocks
+              : [],
+          }
+        : null,
+    }
+  }
+
   /** 填充封面图片详情（coverImageIds → media_files 记录）后再转视图 */
   private async resolveView(
     record: Record<string, unknown> & { coverImageIds?: unknown },
@@ -357,6 +389,14 @@ export class WorkbenchService {
       .map((id) => byId.get(id))
       .filter((f): f is NonNullable<typeof f> => Boolean(f))
     return this.toViewModel({ ...record, coverImages: ordered })
+  }
+
+  private async validateStyle(styleId?: string | null) {
+    if (!styleId) return
+    const style = await this.prisma.styleProfile.findUnique({ where: { id: styleId } })
+    if (!style || style.status !== 'active') {
+      throw new BadRequestException({ message: '所选风格不可用', field: 'styleId' })
+    }
   }
 
   private toViewModel(

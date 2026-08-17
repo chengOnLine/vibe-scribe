@@ -5,8 +5,10 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import { ArticleStatus } from '@vibe-scribe/shared'
+import { buildRewriteBlocks, hashMarkdown } from './markdown-rewrite'
 
 const aiMock = {
+  rewriteArticle: jest.fn(),
   generateArticle: jest.fn().mockResolvedValue({
     title: 'AI 生成标题',
     body: 'AI 生成的正文',
@@ -37,6 +39,40 @@ const articleRecord = {
   materials: [],
 }
 
+const article = (overrides: Record<string, unknown> = {}) => ({
+  ...articleRecord,
+  ...overrides,
+})
+
+const messageRecord = (overrides: Record<string, unknown> = {}) => ({
+  id: 'message-1',
+  role: 'assistant',
+  content: '已生成修改',
+  status: 'success',
+  proposalId: 'proposal-1',
+  errorMessage: null,
+  createdAt: new Date(),
+  ...overrides,
+})
+
+const proposalRecord = (overrides: Record<string, unknown> = {}) => ({
+  id: 'proposal-1',
+  articleId: 'article-1',
+  baseBodyHash: hashMarkdown('# 原文'),
+  baseUpdatedAt: new Date(),
+  baseMarkdown: '# 原文',
+  proposedMarkdown: '# 新标题\n\n原文',
+  diffBlocks: buildRewriteBlocks('# 原文', '# 新标题\n\n原文'),
+  styleId: null,
+  modelConfigId: 'model-1',
+  generationTraceId: 'trace-1',
+  status: 'pending',
+  appliedAt: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ...overrides,
+})
+
 function createMockPrisma() {
   const mock = {
     article: {
@@ -48,6 +84,16 @@ function createMockPrisma() {
     articleMaterial: {
       upsert: jest.fn(),
       deleteMany: jest.fn(),
+    },
+    styleProfile: { findUnique: jest.fn() },
+    articleAiConversation: { findUnique: jest.fn(), upsert: jest.fn() },
+    articleAiMessage: { create: jest.fn() },
+    articleRewriteProposal: {
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn(),
     },
     generationTrace: { create: jest.fn() },
     articleVersion: { create: jest.fn() },
@@ -108,12 +154,14 @@ describe('WorkbenchService', () => {
   })
 
   it('complete 无正文抛 BadRequest', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
     await expect(service.complete('a1', { title: 't' })).rejects.toBeInstanceOf(
       BadRequestException,
     )
   })
 
   it('complete 有标题正文 → completed', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
     prisma.article.update.mockResolvedValue({
       ...articleRecord,
       title: '标题',
@@ -122,6 +170,36 @@ describe('WorkbenchService', () => {
     })
     const result = await service.complete('a1', { title: '标题', body: '正文' })
     expect(result.article.status).toBe(ArticleStatus.Completed)
+  })
+
+  it('saves an active article style', async () => {
+    prisma.article.findUnique.mockResolvedValue(article())
+    prisma.styleProfile.findUnique.mockResolvedValue({ id: 'style-1', status: 'active' })
+    prisma.article.update.mockResolvedValue(article({ styleId: 'style-1' }))
+    await service.save('article-1', { styleId: 'style-1' })
+    expect(prisma.article.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ styleId: 'style-1' }) }),
+    )
+  })
+
+  it('rejects disabled styles', async () => {
+    prisma.article.findUnique.mockResolvedValue(article())
+    prisma.styleProfile.findUnique.mockResolvedValue({ id: 'style-1', status: 'disabled' })
+    await expect(service.save('article-1', { styleId: 'style-1' })).rejects.toThrow(
+      '所选风格不可用',
+    )
+  })
+
+  it('restores messages and the latest pending proposal', async () => {
+    prisma.article.findUnique.mockResolvedValue(article())
+    prisma.articleAiConversation.findUnique.mockResolvedValue({
+      messages: [messageRecord()],
+    })
+    prisma.articleRewriteProposal.findFirst.mockResolvedValue(proposalRecord())
+    await expect(service.getAssistantState('article-1')).resolves.toMatchObject({
+      messages: [expect.objectContaining({ role: 'assistant' })],
+      pendingProposal: expect.objectContaining({ status: 'pending' }),
+    })
   })
 
   it('setCoverImages 超过 6 张抛 BadRequest', async () => {
@@ -222,6 +300,7 @@ describe('WorkbenchService', () => {
   })
 
   it('complete 成功时记录完成日志', async () => {
+    prisma.article.findUnique.mockResolvedValue(articleRecord)
     prisma.article.update.mockResolvedValue({
       ...articleRecord,
       title: '标题',

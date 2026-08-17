@@ -21,6 +21,10 @@ export class SaveWorkbenchDto {
   summary?: string
 
   @IsOptional()
+  @IsString()
+  styleId?: string | null
+
+  @IsOptional()
   @IsArray()
   @ArrayUnique()
   @IsString({ each: true })
