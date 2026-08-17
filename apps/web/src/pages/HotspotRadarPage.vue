@@ -736,15 +736,11 @@ onUnmounted(() => {
   transform: translateY(0);
 }
 
-/* 网格模式：摘要仅覆盖封面顶部区域，底部预留标题/标签区；
-   背景不再铺满全卡，hover 时标题自然露在摘要下方、始终可点 */
+/* 网格模式：hover 时摘要层全卡遮罩（inset:0 铺满），摘要内容从顶部排布；
+   标题 z-index 5 浮于遮罩（z-index 4）之上，标题与摘要同处遮罩层内、标题始终可点 */
 .grid-cover .cover-summary {
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: auto;
   justify-content: flex-start;
-  max-height: calc(100% - 96px);
+  padding-bottom: 96px;
   overflow: hidden;
 }
 
