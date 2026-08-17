@@ -1,15 +1,21 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
+import { Prisma } from '@prisma/client'
 import {
+  AiMessageRole,
+  AiMessageStatus,
   ArticleStatus,
   ArticleVersionSource,
   GenerationAction,
   GenerationStatus,
   GenerationTargetType,
   OperationActorType,
+  RewriteChangeType,
+  RewriteProposalStatus,
 } from '@vibe-scribe/shared'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
@@ -19,6 +25,12 @@ import type { SaveWorkbenchDto } from './dto/save-workbench.dto'
 import type { AddWorkbenchMaterialDto } from './dto/add-workbench-material.dto'
 import type { UpdateCoverImagesDto } from './dto/cover-images.dto'
 import type { GenerateDraftDto } from './dto/generate-draft.dto'
+import type { CreateRewriteProposalDto } from './dto/create-rewrite-proposal.dto'
+import {
+  buildRewriteBlocks,
+  hashMarkdown,
+  normalizeMarkdown,
+} from './markdown-rewrite'
 
 /** 工作台关联数据 */
 const workbenchInclude = {
@@ -372,6 +384,114 @@ export class WorkbenchService {
     }
   }
 
+  async createRewriteProposal(articleId: string, dto: CreateRewriteProposalDto) {
+    const article = await this.prisma.article.findUnique({
+      where: { id: articleId },
+      include: workbenchInclude,
+    })
+    if (!article) throw new NotFoundException('文章不存在')
+    if (article.status === ArticleStatus.Archived) {
+      throw new BadRequestException('归档文章不能使用 AI 改写')
+    }
+
+    const baseMarkdown = normalizeMarkdown(article.body ?? '')
+    if (hashMarkdown(baseMarkdown) !== dto.baseBodyHash) {
+      throw new ConflictException('文章内容已变化，请刷新后重试')
+    }
+
+    const pending = await this.prisma.articleRewriteProposal.findFirst({
+      where: { articleId, status: RewriteProposalStatus.Pending },
+      select: { id: true },
+    })
+    if (pending) throw new ConflictException('请先处理当前改稿提案')
+
+    const conversation = await this.prisma.articleAiConversation.upsert({
+      where: { articleId },
+      update: {},
+      create: { articleId },
+    })
+    await this.prisma.articleAiMessage.create({
+      data: {
+        conversationId: conversation.id,
+        role: AiMessageRole.User,
+        content: dto.instruction,
+      },
+    })
+
+    const style = article.styleId
+      ? await this.prisma.styleProfile.findUnique({ where: { id: article.styleId } })
+      : null
+    const materials = article.materials.map(({ material }) => ({
+      title: material.title,
+      summary: material.aiSummary ?? material.description,
+      excerpt: (material.body ?? '').slice(0, 1500),
+      sourceUrl: material.originalUrl,
+    }))
+
+    try {
+      const result = await this.ai.rewriteArticle({
+        articleId,
+        markdown: baseMarkdown,
+        instruction: dto.instruction,
+        modelId: dto.modelId,
+        materials,
+        style:
+          style?.status === 'active'
+            ? { id: style.id, name: style.name, prompt: style.prompt }
+            : null,
+      })
+      const diffBlocks = buildRewriteBlocks(baseMarkdown, result.markdown)
+      const trace = await this.prisma.generationTrace.create({
+        data: {
+          targetType: GenerationTargetType.Article,
+          targetId: articleId,
+          action: GenerationAction.Rewrite,
+          modelConfigId: result.modelConfigId,
+          requestSnapshot: {
+            instruction: dto.instruction,
+            baseBodyHash: dto.baseBodyHash,
+            materialIds: article.materials.map(({ materialId }) => materialId),
+            styleId: style?.id ?? null,
+            stylePrompt: style?.prompt ?? null,
+          },
+          responseSnapshot: {
+            bodyLength: result.markdown.length,
+            blockCount: diffBlocks.length,
+          },
+          status: GenerationStatus.Success,
+        },
+      })
+      const proposal = await this.prisma.articleRewriteProposal.create({
+        data: {
+          articleId,
+          baseBodyHash: dto.baseBodyHash,
+          baseUpdatedAt: article.updatedAt,
+          baseMarkdown,
+          proposedMarkdown: result.markdown,
+          diffBlocks: diffBlocks as unknown as Prisma.InputJsonValue,
+          styleId: style?.id ?? null,
+          modelConfigId: result.modelConfigId,
+          generationTraceId: trace.id,
+        },
+      })
+      await this.prisma.articleAiMessage.create({
+        data: {
+          conversationId: conversation.id,
+          role: AiMessageRole.Assistant,
+          content: `已生成 ${
+            diffBlocks.filter((block) => block.changeType !== RewriteChangeType.Unchanged).length
+          } 个变化块，请审阅。`,
+          proposalId: proposal.id,
+          contextSnapshot: { styleId: style?.id ?? null, modelId: result.modelConfigId },
+        },
+      })
+      return { ...proposal, diffBlocks }
+    } catch (error) {
+      await this.recordRewriteFailure(articleId, conversation.id, dto, error)
+      throw error
+    }
+  }
+
   /** 填充封面图片详情（coverImageIds → media_files 记录）后再转视图 */
   private async resolveView(
     record: Record<string, unknown> & { coverImageIds?: unknown },
@@ -397,6 +517,39 @@ export class WorkbenchService {
     if (!style || style.status !== 'active') {
       throw new BadRequestException({ message: '所选风格不可用', field: 'styleId' })
     }
+  }
+
+  private async recordRewriteFailure(
+    articleId: string,
+    conversationId: string,
+    dto: CreateRewriteProposalDto,
+    error: unknown,
+  ) {
+    const errorMessage =
+      error instanceof Error ? error.message.slice(0, 1000) : 'AI 改写失败'
+    await this.prisma.generationTrace.create({
+      data: {
+        targetType: GenerationTargetType.Article,
+        targetId: articleId,
+        action: GenerationAction.Rewrite,
+        modelConfigId: dto.modelId ?? null,
+        requestSnapshot: {
+          instruction: dto.instruction,
+          baseBodyHash: dto.baseBodyHash,
+        },
+        status: GenerationStatus.Failed,
+        errorMessage,
+      },
+    })
+    await this.prisma.articleAiMessage.create({
+      data: {
+        conversationId,
+        role: AiMessageRole.Assistant,
+        content: '本次改稿失败，请检查模型配置后重试。',
+        status: AiMessageStatus.Failed,
+        errorMessage,
+      },
+    })
   }
 
   private toViewModel(

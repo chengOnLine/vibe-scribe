@@ -4,7 +4,7 @@ import { WorkbenchService } from './workbench.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
-import { ArticleStatus } from '@vibe-scribe/shared'
+import { ArticleStatus, GenerationStatus } from '@vibe-scribe/shared'
 import { buildRewriteBlocks, hashMarkdown } from './markdown-rewrite'
 
 const aiMock = {
@@ -111,6 +111,7 @@ describe('WorkbenchService', () => {
   let operationLogs: { record: jest.Mock }
 
   beforeEach(async () => {
+    jest.clearAllMocks()
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         WorkbenchService,
@@ -200,6 +201,91 @@ describe('WorkbenchService', () => {
       messages: [expect.objectContaining({ role: 'assistant' })],
       pendingProposal: expect.objectContaining({ status: 'pending' }),
     })
+  })
+
+  it('creates a proposal without changing Article.body', async () => {
+    prisma.article.findUnique.mockResolvedValue(article({
+      body: '# 原文',
+      styleId: 'style-1',
+      materials: [
+        {
+          materialId: 'material-1',
+          material: {
+            title: '素材 A',
+            aiSummary: '摘要',
+            description: null,
+            body: '正文摘录',
+            originalUrl: null,
+          },
+        },
+      ],
+    }))
+    prisma.articleAiConversation.upsert.mockResolvedValue({ id: 'conversation-1' })
+    prisma.styleProfile.findUnique.mockResolvedValue({
+      id: 'style-1',
+      name: '简洁',
+      prompt: '短句',
+      status: 'active',
+    })
+    aiMock.rewriteArticle.mockResolvedValue({ markdown: '# 新标题\n\n原文', modelConfigId: 'model-1' })
+    prisma.generationTrace.create.mockResolvedValue({ id: 'trace-1' })
+    prisma.articleRewriteProposal.create.mockResolvedValue(proposalRecord())
+
+    await service.createRewriteProposal('article-1', {
+      instruction: '修改标题',
+      baseBodyHash: hashMarkdown('# 原文'),
+    })
+
+    expect(aiMock.rewriteArticle).toHaveBeenCalledWith(expect.objectContaining({
+      markdown: '# 原文',
+      materials: expect.any(Array),
+      style: expect.objectContaining({ id: 'style-1' }),
+    }))
+    expect(prisma.article.update).not.toHaveBeenCalled()
+    expect(prisma.articleVersion.create).not.toHaveBeenCalled()
+  })
+
+  it('records a failed assistant message and trace without a proposal', async () => {
+    prisma.article.findUnique.mockResolvedValue(article({ body: '# 原文', styleId: null }))
+    prisma.articleAiConversation.upsert.mockResolvedValue({ id: 'conversation-1' })
+    prisma.articleAiMessage.create.mockResolvedValue(messageRecord())
+    prisma.generationTrace.create.mockResolvedValue({ id: 'failed-trace' })
+    aiMock.rewriteArticle.mockRejectedValue(new BadRequestException('AI 改写失败：offline'))
+
+    await expect(service.createRewriteProposal('article-1', {
+      instruction: '修改标题',
+      baseBodyHash: hashMarkdown('# 原文'),
+    })).rejects.toThrow('AI 改写失败')
+
+    expect(prisma.articleAiMessage.create).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      data: expect.objectContaining({ role: 'user', content: '修改标题' }),
+    }))
+    expect(prisma.articleAiMessage.create).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ role: 'assistant', status: 'failed' }),
+    }))
+    expect(prisma.generationTrace.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: GenerationStatus.Failed }),
+    }))
+    expect(prisma.articleRewriteProposal.create).not.toHaveBeenCalled()
+  })
+
+  it('rejects stale client hashes before calling AI', async () => {
+    prisma.article.findUnique.mockResolvedValue(article({ body: '# 当前正文' }))
+    await expect(service.createRewriteProposal('article-1', {
+      instruction: '修改',
+      baseBodyHash: hashMarkdown('# 旧正文'),
+    })).rejects.toThrow('文章内容已变化')
+    expect(aiMock.rewriteArticle).not.toHaveBeenCalled()
+  })
+
+  it('requires the current pending proposal to be handled first', async () => {
+    prisma.article.findUnique.mockResolvedValue(article({ body: '# 原文' }))
+    prisma.articleRewriteProposal.findFirst.mockResolvedValue(proposalRecord())
+    await expect(service.createRewriteProposal('article-1', {
+      instruction: '再次修改',
+      baseBodyHash: hashMarkdown('# 原文'),
+    })).rejects.toThrow('请先处理当前改稿提案')
+    expect(aiMock.rewriteArticle).not.toHaveBeenCalled()
   })
 
   it('setCoverImages 超过 6 张抛 BadRequest', async () => {
