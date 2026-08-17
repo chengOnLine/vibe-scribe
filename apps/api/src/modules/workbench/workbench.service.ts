@@ -492,6 +492,7 @@ export class WorkbenchService {
       modelId: dto.modelId ?? null,
       instruction: dto.instruction ?? null,
     })
+    const canonicalTitle = article.title?.trim() ? article.title : generated.title
 
     const trace = await this.prisma.generationTrace.create({
       data: {
@@ -515,7 +516,7 @@ export class WorkbenchService {
     const version = await this.prisma.articleVersion.create({
       data: {
         articleId,
-        title: generated.title,
+        title: canonicalTitle,
         body: generated.body,
         source: ArticleVersionSource.AiGenerate,
         generationTraceId: trace.id,
@@ -526,7 +527,7 @@ export class WorkbenchService {
     if (article.status === ArticleStatus.Idea || article.status === ArticleStatus.ReadyToDraft) {
       await this.prisma.article.update({
         where: { id: articleId },
-        data: { status: ArticleStatus.Draft, title: generated.title },
+        data: { status: ArticleStatus.Draft, title: canonicalTitle },
       })
     }
 
@@ -543,7 +544,7 @@ export class WorkbenchService {
     })
 
     return {
-      title: generated.title,
+      title: canonicalTitle,
       body: generated.body,
       summary: generated.summary,
       keywords: generated.keywords,
@@ -797,6 +798,13 @@ export class WorkbenchService {
     }
   }
 
+  /** 顶部标题是文章唯一标题，兼容清理历史正文开头的重复一级标题。 */
+  private stripLeadingMarkdownTitle(markdown: string): string {
+    return markdown
+      .replace(/^\uFEFF?\s*#(?!#)\s+.+?(?:\r?\n|$)\s*/, '')
+      .trim()
+  }
+
   private supportsAiDraftModel(model: { purposes?: unknown }) {
     const purposes = Array.isArray(model.purposes) ? model.purposes : []
     return (
@@ -856,9 +864,14 @@ export class WorkbenchService {
     },
   ) {
     const { tags, coverImageIds, materials, coverImages, ...rest } = record
+    const body =
+      typeof rest.body === 'string'
+        ? this.stripLeadingMarkdownTitle(rest.body)
+        : rest.body
     return {
       article: {
         ...rest,
+        body,
         tags: Array.isArray(tags) ? tags : [],
         coverImageIds: Array.isArray(coverImageIds) ? coverImageIds : [],
         referencedMaterialCount: materials?.length ?? 0,

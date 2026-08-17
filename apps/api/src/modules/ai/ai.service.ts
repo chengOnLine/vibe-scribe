@@ -508,7 +508,9 @@ export class AIService {
     model: { id: string; protocol: string; baseUrl: string; modelId: string; apiKeyEncrypted: string },
     ctx: GenerateArticleContext,
   ): Promise<GenerateArticleResult> {
-    const body = await this.callModelText(model, this.buildPrompt(ctx), 2000)
+    const body = this.stripLeadingMarkdownTitle(
+      await this.callModelText(model, this.buildPrompt(ctx), 2000),
+    )
     return {
       title: this.fallbackTitle(ctx),
       body,
@@ -534,8 +536,6 @@ export class AIService {
   ): GenerateArticleResult {
     const title = this.fallbackTitle(ctx)
     const body = [
-      `# ${title}`,
-      '',
       `基于引用素材${ctx.materialTitles ? `（${ctx.materialTitles}）` : ''}生成的内容草稿。`,
       '',
       '## 正文',
@@ -700,16 +700,23 @@ export class AIService {
 
   private buildPrompt(ctx: GenerateArticleContext): string {
     return [
-      '请根据以下上下文生成一篇完整的文章初稿。',
-      `标题建议：${ctx.title ?? '（待定）'}`,
+      '请根据以下上下文生成文章正文初稿。文章标题由编辑器顶部的独立标题字段管理。',
+      `文章标题（仅供理解主题，禁止输出）：${ctx.title ?? '（待定）'}`,
       `引用素材：${ctx.materialContext || ctx.materialTitles || '无'}`,
       ctx.strategyPrompt ? `内容策略要求：${ctx.strategyPrompt}` : '',
       ctx.stylePrompt ? `风格要求：${ctx.stylePrompt}` : '',
       ctx.instruction ? `用户补充要求：${ctx.instruction}` : '',
-      '输出要求：返回完整 Markdown，使用 #/## 标题、列表、引用和代码围栏；不要输出 HTML 标签或包裹全文的代码围栏。',
+      '输出要求：只返回正文 Markdown，不要输出文章标题，不要输出开头的一级标题（# 标题）；可以使用二级及以下小节标题、列表和引用；不要输出 HTML 标签或包裹全文的代码围栏。',
     ]
       .filter(Boolean)
       .join('\n')
+  }
+
+  /** 顶部标题是文章唯一标题，清理模型偶尔返回的开头一级标题。 */
+  private stripLeadingMarkdownTitle(markdown: string): string {
+    return markdown
+      .replace(/^\uFEFF?\s*#(?!#)\s+.+?(?:\r?\n|$)\s*/, '')
+      .trim()
   }
 
   private supportsPurpose(model: { purposes?: unknown }, purpose: ModelPurpose): boolean {

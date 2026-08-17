@@ -105,11 +105,32 @@ describe('AIService 模型调用与 mock 降级', () => {
     expect(result.modelConfigId).toBeNull()
   })
 
-  it('mock 初稿为 Markdown：含 # 标题，不输出 HTML 标签', async () => {
+  it('mock 初稿为 Markdown 正文：不重复输出一级标题', async () => {
     prisma.modelConfig.findMany.mockResolvedValue([])
     const result = await service.generateArticle(ctx)
-    expect(result.body).toContain('# 素材A的创作灵感')
+    expect(result.body).not.toMatch(/^\s*#(?!#)\s+/)
+    expect(result.body).toContain('## 正文')
     expect(result.body).not.toMatch(/<h\d|<p|<ul/i)
+  })
+
+  it('真实模型即使返回开头一级标题，也只保留正文', async () => {
+    prisma.modelConfig.findUnique.mockResolvedValue({
+      id: 'model-1',
+      protocol: 'openai_compatible',
+      modelId: 'draft-model',
+      baseUrl: 'https://api.example.com/v1',
+      apiKeyEncrypted: crypto.encrypt('sk-real-draft-key-abcdefgh'),
+    })
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        choices: [{ message: { content: '# 模型生成标题\n\n正文第一段\n\n## 正文小节' } }],
+      }),
+    } as never)
+
+    const result = await service.generateArticle({ ...ctx, modelId: 'model-1' })
+
+    expect(result.body).toBe('正文第一段\n\n## 正文小节')
   })
 
   it('按用途路由：优先初稿生成/通用模型，而非任意启用模型', async () => {

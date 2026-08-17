@@ -138,6 +138,19 @@ describe('WorkbenchService', () => {
     await expect(service.getArticle('nope')).rejects.toBeInstanceOf(NotFoundException)
   })
 
+  it('读取文章时移除正文开头的重复一级标题', async () => {
+    prisma.article.findUnique.mockResolvedValue(
+      article({
+        title: '顶部标题',
+        body: '# 正文重复标题\n\n第一段正文\n\n## 小节',
+      }),
+    )
+
+    const result = await service.getArticle('a1')
+
+    expect(result.article.body).toBe('第一段正文\n\n## 小节')
+  })
+
   it('save 灵感输入正文自动转草稿', async () => {
     prisma.article.findUnique.mockResolvedValue(articleRecord)
     prisma.article.update.mockResolvedValue({
@@ -239,7 +252,7 @@ describe('WorkbenchService', () => {
     prisma.article.create.mockResolvedValue(article({ id: 'article-1' }))
     prisma.articleMaterial.create.mockResolvedValue({})
     prisma.article.findUnique
-      .mockResolvedValueOnce(article({ id: 'article-1', styleId: 'style-1' }))
+      .mockResolvedValueOnce(article({ id: 'article-1', title: '顶部标题', styleId: 'style-1' }))
       .mockResolvedValueOnce(article({ id: 'article-1', styleId: 'style-1' }))
     prisma.contentStrategy.findUnique.mockResolvedValue({
       id: 'strategy-1',
@@ -268,6 +281,7 @@ describe('WorkbenchService', () => {
     expect(prisma.article.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
+          title: '顶部标题',
           body: 'AI 生成的正文',
           styleId: 'style-1',
           status: ArticleStatus.Draft,
