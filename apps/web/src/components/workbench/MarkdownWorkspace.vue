@@ -22,6 +22,7 @@ const editorPane = ref<HTMLElement | null>(null)
 const previewPane = ref<HTMLElement | null>(null)
 let editorScroller: HTMLElement | null = null
 let syncing = false
+let bindAttempts = 0
 
 function syncScroll(source: HTMLElement, target: HTMLElement) {
   if (syncing) return
@@ -35,6 +36,16 @@ function syncScroll(source: HTMLElement, target: HTMLElement) {
   })
 }
 
+function bindEditorScroller() {
+  editorScroller = editorPane.value?.querySelector<HTMLElement>('.cm-scroller') ?? null
+  if (editorScroller) {
+    editorScroller.addEventListener('scroll', onEditorScroll, { passive: true })
+    return
+  }
+  bindAttempts += 1
+  if (bindAttempts < 20) requestAnimationFrame(bindEditorScroller)
+}
+
 function onEditorScroll() {
   if (editorScroller && previewPane.value) syncScroll(editorScroller, previewPane.value)
 }
@@ -45,8 +56,7 @@ function onPreviewScroll() {
 
 onMounted(async () => {
   await nextTick()
-  editorScroller = editorPane.value?.querySelector<HTMLElement>('.cm-scroller') ?? null
-  editorScroller?.addEventListener('scroll', onEditorScroll, { passive: true })
+  bindEditorScroller()
   previewPane.value?.addEventListener('scroll', onPreviewScroll, { passive: true })
 })
 
@@ -147,20 +157,25 @@ onBeforeUnmount(() => {
 .markdown-panes {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  border: 1px solid var(--workspace-border);
-  border-radius: 8px;
+  gap: 12px;
   overflow: hidden;
-  background: var(--workspace-surface);
+  background: transparent;
 }
 
 .markdown-editor-pane {
   overflow: hidden;
-  border-right: 1px solid var(--workspace-border);
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
+  background: var(--workspace-surface);
 }
 
 .markdown-preview-pane {
   overflow: auto;
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
   background: #f6f3ec;
+  scrollbar-width: thin;
+  scrollbar-color: #c8c0b2 transparent;
 }
 
 .preview-toolbar {
@@ -168,9 +183,11 @@ onBeforeUnmount(() => {
   top: 0;
   z-index: 2;
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 10px 14px;
+  height: 44px;
+  padding: 0 14px;
   background: rgba(246, 243, 236, 0.92);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--workspace-border);
@@ -199,6 +216,7 @@ onBeforeUnmount(() => {
 
 .preview-collapsed .markdown-panes {
   grid-template-columns: minmax(0, 1fr) 48px;
+  gap: 8px;
 }
 
 .preview-collapsed .markdown-preview-pane :deep(.md-editor-preview) {
@@ -231,7 +249,35 @@ onBeforeUnmount(() => {
 }
 
 :deep(.md-editor-toolbar-wrapper) {
+  min-height: 44px;
+  height: 44px;
   border-bottom-color: var(--workspace-border);
+}
+
+:deep(.cm-scroller) {
+  scrollbar-width: thin;
+  scrollbar-color: #c8c0b2 transparent;
+}
+
+:deep(.cm-scroller::-webkit-scrollbar) {
+  width: 3px;
+  height: 3px;
+}
+
+.markdown-preview-pane::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+
+:deep(.cm-scroller::-webkit-scrollbar-track),
+.markdown-preview-pane::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:deep(.cm-scroller::-webkit-scrollbar-thumb),
+.markdown-preview-pane::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #c8c0b2;
 }
 
 :deep(.md-editor-preview-wrapper) {
