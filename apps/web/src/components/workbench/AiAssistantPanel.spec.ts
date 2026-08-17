@@ -14,7 +14,72 @@ const buttonStub = {
   template: '<button :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>',
 }
 
+function mountPanel(overrides: Record<string, unknown> = {}) {
+  return mount(AiAssistantPanel, {
+    props: {
+      messages: [] as ArticleAiMessage[],
+      pendingProposal: null,
+      referencedMaterials: [] as ArticleMaterialView[],
+      styles: [] as StyleProfile[],
+      models: [] as ModelConfig[],
+      selectedStyleId: null,
+      selectedModelId: null,
+      collapsed: false,
+      archived: false,
+      loading: false,
+      pendingInstruction: null,
+      failureMessage: null,
+      ...overrides,
+    },
+    global: {
+      stubs: {
+        NButton: buttonStub,
+        NTag: { template: '<span><slot /></span>' },
+        NSelect: true,
+        NEmpty: true,
+      },
+    },
+  })
+}
+
 describe('AiAssistantPanel', () => {
+  it('removes the assistant description and toggles context details', async () => {
+    const wrapper = mountPanel()
+
+    expect(wrapper.text()).not.toContain('结合素材、风格和模型')
+    expect(wrapper.find('.context-details').exists()).toBe(true)
+
+    await wrapper.get('button.context-toggle').trigger('click')
+
+    expect(wrapper.find('.context-details').exists()).toBe(false)
+    expect(wrapper.get('button.context-toggle').attributes('aria-expanded')).toBe('false')
+  })
+
+  it('shows a pending user message, waiting animation, and stop control while loading', async () => {
+    const wrapper = mountPanel({ loading: true, pendingInstruction: '优化开头' })
+
+    expect(wrapper.find('.pending-user-message').text()).toContain('优化开头')
+    expect(wrapper.find('.waiting-message').text()).toContain('AI 正在分析素材')
+    expect(wrapper.find('.waiting-dots').exists()).toBe(true)
+    expect(wrapper.get('textarea').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('button.stop-button').trigger('click')
+
+    expect(wrapper.emitted('stop')).toHaveLength(1)
+  })
+
+  it('shows an icon-led failure message', () => {
+    const wrapper = mountPanel({
+      failureMessage: {
+        content: '本次改稿失败',
+        errorMessage: '模型调用失败',
+      },
+    })
+
+    expect(wrapper.find('.failure-icon').exists()).toBe(true)
+    expect(wrapper.text()).toContain('模型调用失败')
+  })
+
   it('preserves draft input but blocks sending while a proposal is pending', async () => {
     const pendingProposal: ArticleRewriteProposal = {
       id: 'proposal-1',

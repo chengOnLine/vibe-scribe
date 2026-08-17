@@ -23,6 +23,7 @@ import {
 } from '@/utils/rewriteReview'
 import type {
   Article,
+  ArticleAiMessage,
   ArticleMaterialView,
   ArticleRewriteProposal,
   MediaFile,
@@ -40,6 +41,10 @@ const message = useMessage()
 const articleId = computed(() => (route.params.articleId as string) ?? '')
 const loading = ref(false)
 const assistantLoading = ref(false)
+const pendingInstruction = ref<string | null>(null)
+const assistantFailure = ref<Pick<ArticleAiMessage, 'content' | 'errorMessage'> | null>(null)
+let rewriteAbortController: AbortController | null = null
+let rewriteRequestId = 0
 const applyingProposal = ref(false)
 const coverSaving = ref(false)
 const article = ref<Article | null>(null)
@@ -161,6 +166,7 @@ async function reloadAssistant() {
   if (!articleId.value) return
   const response = await workbenchApi.getAssistant(articleId.value)
   assistant.value = response.data
+  assistantFailure.value = null
 }
 
 async function sha256(text: string) {
@@ -286,7 +292,12 @@ async function uploadMarkdownImages(files: File[], done: (urls: string[]) => voi
 }
 
 async function sendRewrite(instruction: string) {
-  if (!articleId.value) return
+  if (!articleId.value || assistantLoading.value || assistant.value.pendingProposal) return
+  const requestId = ++rewriteRequestId
+  const controller = new AbortController()
+  rewriteAbortController = controller
+  pendingInstruction.value = instruction
+  assistantFailure.value = null
   assistantLoading.value = true
   try {
     await autosave.flush()
@@ -294,17 +305,42 @@ async function sendRewrite(instruction: string) {
       instruction,
       modelId: selectedModelId.value ?? undefined,
       baseBodyHash: await sha256(form.body.replace(/\r\n?/g, '\n').trim()),
-    })
+    }, { signal: controller.signal })
+    )
+    if (requestId !== rewriteRequestId || controller.signal.aborted) return
     const proposal = response.data as ArticleRewriteProposal
     assistant.value.pendingProposal = proposal
     reviewDecisions.value = createReviewState(proposal.diffBlocks)
     reviewOpen.value = true
     await reloadAssistant()
   } catch (error) {
+    if (requestId !== rewriteRequestId || controller.signal.aborted) return
+    try {
+      await reloadAssistant()
+    } catch {
+      assistantFailure.value = {
+        content: '本次改稿失败，请检查模型配置后重试。',
+        errorMessage: (error as Error).message,
+      }
+    }
     message.error((error as Error).message)
   } finally {
-    assistantLoading.value = false
+    if (requestId === rewriteRequestId) {
+      assistantLoading.value = false
+      pendingInstruction.value = null
+      rewriteAbortController = null
+    }
   }
+}
+
+function stopRewrite() {
+  if (!assistantLoading.value) return
+  rewriteRequestId += 1
+  rewriteAbortController?.abort()
+  rewriteAbortController = null
+  assistantLoading.value = false
+  pendingInstruction.value = null
+  message.info('已停止生成')
 }
 
 async function confirmRewrite() {
@@ -378,6 +414,9 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   autosave.cancel()
+  rewriteRequestId += 1
+  rewriteAbortController?.abort()
+  rewriteAbortController = null
 })
 </script>
 
@@ -452,12 +491,15 @@ onBeforeUnmount(() => {
           :collapsed="assistantCollapsed"
           :archived="isArchived"
           :loading="assistantLoading"
+          :pending-instruction="pendingInstruction"
+          :failure-message="assistantFailure"
           @toggle-collapsed="assistantCollapsed = !assistantCollapsed"
           @add-materials="materialModalOpen = true"
           @remove-material="confirmMaterials(referencedMaterials.map((item) => item.materialId).filter((id) => id !== $event))"
           @update-style="form.styleId = $event"
           @update-model="selectedModelId = $event"
           @send="sendRewrite"
+          @stop="stopRewrite"
           @review="openProposal"
         />
       </div>

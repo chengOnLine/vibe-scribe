@@ -39,10 +39,15 @@ export const workbenchApi = {
     http.post<GenerateDraftResult>(`/workbench/articles/${articleId}/generate`, payload),
   getAssistant: (articleId: string) =>
     http.get<WorkbenchAssistantState>(`/workbench/articles/${articleId}/assistant`),
-  createRewriteProposal: (articleId: string, payload: CreateRewriteProposalPayload) =>
+  createRewriteProposal: (
+    articleId: string,
+    payload: CreateRewriteProposalPayload,
+    options: { signal?: AbortSignal } = {},
+  ) =>
     http.post<ArticleRewriteProposal>(
       `/workbench/articles/${articleId}/rewrite-proposals`,
       payload,
+      options,
     ),
   getRewriteProposal: (articleId: string, proposalId: string) =>
     http.get<ArticleRewriteProposal>(

@@ -21,8 +21,10 @@ const props = withDefaults(
     collapsed: boolean
     archived: boolean
     loading?: boolean
+    pendingInstruction?: string | null
+    failureMessage?: Pick<ArticleAiMessage, 'content' | 'errorMessage'> | null
   }>(),
-  { pendingProposal: null, loading: false },
+  { pendingProposal: null, loading: false, pendingInstruction: null, failureMessage: null },
 )
 
 const emit = defineEmits<{
@@ -32,12 +34,14 @@ const emit = defineEmits<{
   updateStyle: [id: string | null]
   updateModel: [id: string | null]
   send: [instruction: string]
+  stop: []
   review: [proposalId: string]
 }>()
 
 const instruction = ref('')
 const messagesRef = ref<HTMLElement | null>(null)
 const scrollTopBeforeCollapse = ref(0)
+const contextExpanded = ref(true)
 
 const canMutateContext = computed(() => !props.archived)
 const hasPendingProposal = computed(() => Boolean(props.pendingProposal))
@@ -68,12 +72,26 @@ const modelOptions = computed(() => [
     })),
 ])
 
+const selectedStyleLabel = computed(
+  () => props.styles.find((style) => style.id === props.selectedStyleId)?.name ?? '未选择风格',
+)
+const selectedModelLabel = computed(
+  () => modelOptions.value.find((model) => model.value === selectedModelValue.value)?.label ?? '自动模型',
+)
+const contextSummary = computed(
+  () => `${props.referencedMaterials.length} 个素材 · ${selectedStyleLabel.value} · ${selectedModelLabel.value}`,
+)
+
 function updateStyle(value: string | null) {
   emit('updateStyle', value)
 }
 
 function updateModel(value: string) {
   emit('updateModel', value === '__auto__' ? null : value)
+}
+
+function toggleContext() {
+  contextExpanded.value = !contextExpanded.value
 }
 
 function sendInstruction() {
@@ -92,6 +110,19 @@ watch(
     }
     await nextTick()
     if (messagesRef.value) messagesRef.value.scrollTop = scrollTopBeforeCollapse.value
+  },
+)
+
+watch(
+  [
+    () => props.messages.length,
+    () => props.loading,
+    () => props.pendingInstruction,
+    () => props.failureMessage,
+  ],
+  async () => {
+    await nextTick()
+    if (messagesRef.value) messagesRef.value.scrollTop = messagesRef.value.scrollHeight
   },
 )
 </script>
@@ -113,57 +144,82 @@ watch(
     <template v-else>
       <header class="assistant-header">
         <div>
-          <h2>AI 创作助手</h2>
-          <p>结合素材、风格和模型，对 Markdown 正文提出可审阅修改。</p>
+          <h2><span class="ai-icon" aria-hidden="true">✦</span>AI 创作助手</h2>
         </div>
-        <n-button size="small" quaternary @click="emit('toggleCollapsed')">收起 AI 助手</n-button>
+        <n-button size="small" quaternary title="收起 AI 助手" @click="emit('toggleCollapsed')">
+          <span class="chevron-icon" aria-hidden="true">⌃</span>
+          收起 AI 助手
+        </n-button>
       </header>
 
       <section class="context-card">
         <div class="section-head">
-          <strong>创作上下文</strong>
-          <n-button size="tiny" :disabled="!canMutateContext" @click="emit('addMaterials')">添加素材</n-button>
+          <button
+            class="context-toggle"
+            type="button"
+            :aria-expanded="contextExpanded"
+            title="展开或收起创作上下文"
+            @click="toggleContext"
+          >
+            <strong>创作上下文</strong>
+            <span class="context-summary">{{ contextSummary }}</span>
+            <span class="chevron-icon" aria-hidden="true">{{ contextExpanded ? '⌃' : '⌄' }}</span>
+          </button>
+          <n-button
+            v-if="contextExpanded"
+            size="tiny"
+            title="添加素材"
+            :disabled="!canMutateContext"
+            @click="emit('addMaterials')"
+          >
+            <span aria-hidden="true">＋</span>
+            添加素材
+          </n-button>
         </div>
-        <div v-if="referencedMaterials.length" class="material-chips">
-          <span v-for="material in referencedMaterials" :key="material.materialId" class="material-chip">
-            <span class="chip-title" :title="material.summary || material.title">{{ material.title }}</span>
-            <button
-              v-if="canMutateContext"
-              type="button"
-              title="移除引用"
-              @click="emit('removeMaterial', material.materialId)"
-            >
-              &times;
-            </button>
-          </span>
+        <div v-if="contextExpanded" class="context-details">
+          <div v-if="referencedMaterials.length" class="material-chips">
+            <span v-for="material in referencedMaterials" :key="material.materialId" class="material-chip">
+              <span class="chip-title" :title="material.summary || material.title">
+                <span aria-hidden="true">▣</span>
+                {{ material.title }}
+              </span>
+              <button
+                v-if="canMutateContext"
+                type="button"
+                title="移除引用"
+                @click="emit('removeMaterial', material.materialId)"
+              >
+                &times;
+              </button>
+            </span>
+          </div>
+          <n-empty v-else description="还没有引用素材" size="small" />
+          <section class="selector-grid">
+            <label>
+              <span><span aria-hidden="true">文</span> 风格</span>
+              <n-select
+                :value="selectedStyleId"
+                :options="styleOptions"
+                clearable
+                size="small"
+                placeholder="选择风格"
+                :disabled="archived"
+                @update:value="updateStyle"
+              />
+            </label>
+            <label>
+              <span><span aria-hidden="true">◎</span> 模型</span>
+              <n-select
+                :value="selectedModelValue"
+                :options="modelOptions"
+                size="small"
+                placeholder="自动（改写/通用）"
+                :disabled="archived"
+                @update:value="updateModel"
+              />
+            </label>
+          </section>
         </div>
-        <n-empty v-else description="还没有引用素材" size="small" />
-      </section>
-
-      <section class="selector-grid">
-        <label>
-          <span>风格</span>
-          <n-select
-            :value="selectedStyleId"
-            :options="styleOptions"
-            clearable
-            size="small"
-            placeholder="选择风格"
-            :disabled="archived"
-            @update:value="updateStyle"
-          />
-        </label>
-        <label>
-          <span>模型</span>
-          <n-select
-            :value="selectedModelValue"
-            :options="modelOptions"
-            size="small"
-            placeholder="自动（改写/通用）"
-            :disabled="archived"
-            @update:value="updateModel"
-          />
-        </label>
       </section>
 
       <section ref="messagesRef" class="message-list" aria-label="AI 对话记录">
@@ -187,7 +243,39 @@ watch(
             审阅差异
           </n-button>
         </article>
-        <n-empty v-if="!messages.length" description="还没有对话，告诉 AI 你想怎样修改文章。" size="small" />
+        <article
+          v-if="pendingInstruction && loading"
+          class="message-item user pending-user-message"
+        >
+          <p>{{ pendingInstruction }}</p>
+        </article>
+        <article
+          v-if="pendingInstruction && loading"
+          class="message-item assistant waiting-message"
+          aria-live="polite"
+        >
+          <div class="message-meta waiting-meta">
+            <span class="ai-icon" aria-hidden="true">✦</span>
+            <span class="waiting-dots" aria-label="AI 正在生成"><i /><i /><i /></span>
+            <span>AI 正在分析素材…</span>
+          </div>
+          <p>正在生成可审阅的改写提案</p>
+        </article>
+        <article v-if="failureMessage" class="message-item assistant failed">
+          <div class="message-meta failure-meta">
+            <span class="failure-icon" aria-hidden="true">!</span>
+            <strong>生成失败</strong>
+          </div>
+          <p>{{ failureMessage.content }}</p>
+          <p v-if="failureMessage.errorMessage" class="message-error">
+            {{ failureMessage.errorMessage }}
+          </p>
+        </article>
+        <n-empty
+          v-if="!messages.length && !pendingInstruction && !failureMessage"
+          description="还没有对话，告诉 AI 你想怎样修改文章。"
+          size="small"
+        />
       </section>
 
       <section class="instruction-box">
@@ -196,19 +284,31 @@ watch(
           v-model="instruction"
           placeholder="告诉 AI 你想怎样修改文章"
           rows="4"
-          :disabled="archived"
+          :disabled="archived || loading"
           @keydown.ctrl.enter.prevent="sendInstruction"
           @keydown.meta.enter.prevent="sendInstruction"
         />
         <div class="instruction-actions">
           <span class="send-hint">Ctrl/⌘ + Enter 发送</span>
           <n-button
+            v-if="loading"
+            class="stop-button"
+            type="warning"
+            title="停止生成"
+            @click="emit('stop')"
+          >
+            <span class="stop-icon" aria-hidden="true" />
+            停止
+          </n-button>
+          <n-button
+            v-else
             class="send-button"
             type="primary"
-            :loading="loading"
             :disabled="sendDisabled"
+            title="发送改写请求"
             @click="sendInstruction"
           >
+            <span aria-hidden="true">➤</span>
             发送
           </n-button>
         </div>
@@ -294,11 +394,13 @@ watch(
 
 .assistant-header h2 {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 17px;
   font-weight: 800;
 }
 
-.assistant-header p,
 .send-hint,
 .pending-hint,
 .message-error {
@@ -328,6 +430,70 @@ watch(
 
 .section-head strong {
   font-size: 13px;
+}
+
+.context-toggle {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--vs-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.context-toggle .context-summary {
+  max-width: 150px;
+  overflow: hidden;
+  color: var(--vs-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-details {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.ai-icon,
+.failure-icon,
+.chevron-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ai-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  background: var(--vs-primary-soft);
+  color: var(--vs-primary);
+  font-size: 12px;
+}
+
+.chevron-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--vs-text-secondary);
+  font-size: 14px;
+}
+
+.failure-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #d97865;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .material-chips {
@@ -425,6 +591,52 @@ watch(
   margin-top: 8px;
 }
 
+.waiting-meta,
+.failure-meta {
+  justify-content: flex-start;
+  color: var(--vs-text-secondary);
+  font-size: 12px;
+}
+
+.waiting-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.waiting-dots i {
+  width: 5px;
+  height: 5px;
+  display: block;
+  border-radius: 50%;
+  background: var(--vs-primary);
+  animation: assistant-waiting-dot 1.1s ease-in-out infinite;
+}
+
+.waiting-dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.waiting-dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.failure-meta {
+  color: #b45e45;
+}
+
+.stop-button {
+  color: #a55d4e;
+}
+
+.stop-icon {
+  width: 13px;
+  height: 13px;
+  display: inline-block;
+  border-radius: 3px;
+  background: currentColor;
+}
+
 .message-error,
 .pending-hint {
   color: #b45e45;
@@ -455,8 +667,35 @@ textarea:disabled {
   color: var(--vs-text-muted);
 }
 
+button:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--vs-primary);
+  outline-offset: 2px;
+}
+
 .instruction-actions {
   margin-top: 8px;
+}
+
+@keyframes assistant-waiting-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting-dots i {
+    animation: none;
+    opacity: 0.7;
+  }
 }
 
 @media (max-width: 980px) {
