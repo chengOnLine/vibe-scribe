@@ -55,6 +55,19 @@ describe('AiAssistantPanel', () => {
     expect(wrapper.get('button.context-toggle').attributes('aria-expanded')).toBe('false')
   })
 
+  it('uses icon-only controls for assistant expand and context toggles', async () => {
+    const wrapper = mountPanel()
+
+    expect(wrapper.find('.assistant-header').text()).not.toContain('收起 AI 助手')
+    expect(wrapper.get('.assistant-header [title="收起 AI 助手"]').attributes('aria-label')).toBe('收起 AI 助手')
+    expect(wrapper.get('button.context-toggle').text()).not.toMatch(/展开|收起/)
+
+    await wrapper.setProps({ collapsed: true })
+
+    expect(wrapper.find('.rail-text').exists()).toBe(false)
+    expect(wrapper.get('.assistant-rail').attributes('aria-label')).toBe('展开 AI 助手')
+  })
+
   it('shows a pending user message, waiting animation, and stop control while loading', async () => {
     const wrapper = mountPanel({ loading: true, pendingInstruction: '优化开头' })
 
