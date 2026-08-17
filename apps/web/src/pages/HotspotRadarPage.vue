@@ -324,6 +324,7 @@ onUnmounted(() => {
                 :src="item.coverImage"
                 :alt="item.title"
                 loading="lazy"
+                referrerpolicy="no-referrer"
                 class="cover-img"
               >
               <div v-else class="cover-placeholder">
@@ -375,6 +376,7 @@ onUnmounted(() => {
                 :src="item.coverImage"
                 :alt="item.title"
                 loading="lazy"
+                referrerpolicy="no-referrer"
                 class="cover-img"
               >
               <div v-else class="cover-placeholder">
@@ -447,6 +449,7 @@ onUnmounted(() => {
               v-if="detail.coverImage"
               :src="detail.coverImage"
               :alt="detail.title"
+              referrerpolicy="no-referrer"
               class="dialog-cover-img"
             >
             <div v-else class="dialog-cover-placeholder">

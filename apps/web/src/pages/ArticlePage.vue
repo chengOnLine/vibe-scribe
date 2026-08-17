@@ -124,6 +124,7 @@ onMounted(fetchList)
               object-fit="cover"
               class="cover-img"
               preview-disabled
+              :img-props="{ referrerpolicy: 'no-referrer' }"
             />
             <div v-else class="cover-placeholder" />
             <div class="cover-gradient" />

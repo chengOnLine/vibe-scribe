@@ -257,6 +257,7 @@ onMounted(fetchList)
                 :src="coverFor(item)"
                 :alt="item.title"
                 loading="lazy"
+                referrerpolicy="no-referrer"
                 class="cover-img"
               >
               <div v-else class="cover-placeholder">
@@ -285,6 +286,7 @@ onMounted(fetchList)
                 :src="coverFor(item)"
                 :alt="item.title"
                 loading="lazy"
+                referrerpolicy="no-referrer"
                 class="cover-img"
               >
               <div v-else class="cover-placeholder">
