@@ -9,6 +9,22 @@ import type {
 import type { Article } from './article'
 import type { MediaFile } from './material'
 
+export interface CreateAiDraftPayload {
+  recommendationId?: string
+  hotspotIds?: string[]
+  materialIds?: string[]
+  styleId: string
+  modelId: string
+  instruction?: string
+}
+
+export interface AiDraftResult {
+  articleId: string
+  materialIds: string[]
+  generationTraceId: string
+  degraded: boolean
+}
+
 export interface ArticleVariant {
   id: string
   articleId: string
