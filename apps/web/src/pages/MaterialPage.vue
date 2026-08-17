@@ -587,7 +587,6 @@ onMounted(fetchList)
   transition: opacity 0.18s ease;
   pointer-events: none;
 }
-
 .cover-summary {
   position: absolute;
   inset: 0;
@@ -612,8 +611,12 @@ onMounted(fetchList)
   transform: translateY(0);
 }
 
-.record-card:hover .cover-overlay {
-  opacity: 0;
+/* 网格模式：hover 时摘要层全卡遮罩（inset:0 铺满），摘要内容从顶部排布；
+   标题 z-index 5 浮于遮罩（z-index 4）之上，标题与摘要同处遮罩层内 */
+.material-grid:not(.is-list) .cover-summary {
+  justify-content: flex-start;
+  padding-bottom: 96px;
+  overflow: hidden;
 }
 
 .summary-label {
@@ -651,6 +654,8 @@ onMounted(fetchList)
 }
 
 .cover-title {
+  position: relative;
+  z-index: 5; /* 浮于摘要遮罩层（z-index 4）之上，hover 时标题仍可见 */
   font-size: 15px;
   font-weight: 700;
   line-height: 1.35;

@@ -318,12 +318,13 @@ onMounted(fetchList)
   transition: opacity 0.18s ease;
 }
 
-/* 封面文字区 */
+/* 封面文字区：z-index 5 浮于摘要遮罩层（z-index 4）之上，hover 时标题仍可见 */
 .cover-content {
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
+  z-index: 5;
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -356,9 +357,16 @@ onMounted(fetchList)
   transform: translateY(0);
 }
 
-.record-card:hover .cover-gradient,
-.record-card:hover .cover-content {
+.record-card:hover .cover-gradient {
   opacity: 0;
+}
+
+/* 网格模式：hover 时摘要层全卡遮罩（inset:0 铺满），摘要内容从顶部排布；
+   标题 z-index 5 浮于遮罩（z-index 4）之上，标题与摘要同处遮罩层内 */
+.article-grid:not(.is-list) .cover-summary {
+  justify-content: flex-start;
+  padding-bottom: 96px;
+  overflow: hidden;
 }
 
 .summary-label {
