@@ -4,7 +4,7 @@
 
 **Goal:** 让首页和热点雷达通过统一的“AI 起稿”流程，在生成前选择启用的写作风格和可用大模型，并根据素材直接生成并保存文章初稿，同时解除内容策略与写作风格的绑定。
 
-**Architecture:** 新增 `POST /api/workbench/ai-draft` 作为统一编排入口。工作台 service 负责校验配置、解析推荐/热点/素材来源、准备引用、调用既有 `AIService.generateArticle` 并保存生成结果；首页与热点雷达只负责打开共用弹窗、提交来源和配置。内容策略保留内容规则字段，删除 `StrategyPlatformStyle` 关系；文章自身继续保存 `styleId`。
+**Architecture:** 新增 `POST /api/workbench/articles/ai-draft` 作为统一编排入口。工作台 service 负责校验配置、解析推荐/热点/素材来源、准备引用、调用既有 `AIService.generateArticle` 并保存生成结果；首页与热点雷达只负责打开共用弹窗、提交来源和配置。内容策略保留内容规则字段，删除 `StrategyPlatformStyle` 关系；文章自身继续保存 `styleId`。
 
 **Tech Stack:** NestJS、Prisma、Vue 3、TypeScript、Naive UI、Vitest、Jest、Prisma migration。
 

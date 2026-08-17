@@ -41,7 +41,7 @@
 新增：
 
 ```text
-POST /api/workbench/ai-draft
+POST /api/workbench/articles/ai-draft
 ```
 
 请求示例：
