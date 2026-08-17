@@ -277,13 +277,14 @@ onBeforeUnmount(() => {
 :deep(.cm-scroller) {
   overflow: auto !important;
   scrollbar-gutter: auto !important;
-  scrollbar-width: thin;
-  scrollbar-color: #c8c0b2 transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 :deep(.cm-scroller::-webkit-scrollbar) {
-  width: 3px;
-  height: 3px;
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .markdown-preview-pane::-webkit-scrollbar {
@@ -303,18 +304,22 @@ onBeforeUnmount(() => {
 }
 
 :deep(.md-editor-preview-wrapper) {
-  padding: 14px 18px 18px;
+  padding: 4px 18px 18px;
 }
 
 :deep(.md-editor-preview) {
   box-sizing: border-box;
   max-width: 860px;
   margin: 0 auto;
-  padding: 24px 34px;
+  padding: 16px 34px 24px;
   border: 1px solid #e7ded0;
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 16px 36px rgba(68, 55, 35, 0.08);
+}
+
+:deep(.md-editor-preview > :first-child) {
+  margin-top: 0;
 }
 
 @media (max-width: 900px) {
@@ -335,11 +340,11 @@ onBeforeUnmount(() => {
   }
 
   :deep(.md-editor-preview-wrapper) {
-    padding: 16px;
+    padding: 6px 12px 12px;
   }
 
   :deep(.md-editor-preview) {
-    padding: 24px 22px;
+    padding: 14px 22px 20px;
   }
 
   .mobile-hidden {
