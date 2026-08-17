@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
@@ -30,6 +30,25 @@ export interface GenerateArticleResult {
   modelConfigId: string | null
   /** 是否降级为规则 mock（无可用模型或全部候选模型调用失败） */
   degraded: boolean
+}
+
+export interface RewriteArticleInput {
+  articleId: string
+  markdown: string
+  instruction: string
+  modelId?: string | null
+  materials: {
+    title: string
+    summary?: string | null
+    excerpt?: string | null
+    sourceUrl?: string | null
+  }[]
+  style?: { id: string; name: string; prompt: string } | null
+}
+
+export interface RewriteArticleResult {
+  markdown: string
+  modelConfigId: string
 }
 
 export interface RecommendOpportunitiesInput {
@@ -125,6 +144,56 @@ export class AIService {
       }
     }
     return { ...this.mockGenerate(ctx, attemptedId), degraded: true }
+  }
+
+  async rewriteArticle(input: RewriteArticleInput): Promise<RewriteArticleResult> {
+    const candidates = await this.resolveRewriteCandidates(input.modelId)
+    if (!candidates.length) throw new BadRequestException('没有可用的文章改写模型')
+
+    const materialContext = input.materials
+      .slice(0, 12)
+      .map((item, index) =>
+        [
+          `${index + 1}. ${item.title}`,
+          item.summary ? `摘要：${item.summary.slice(0, 500)}` : '',
+          item.excerpt ? `摘录：${item.excerpt.slice(0, 1500)}` : '',
+          item.sourceUrl ? `来源：${item.sourceUrl}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      )
+      .join('\n\n')
+    const prompt = [
+      '你是文章改写助手。请严格根据用户指令修改给定文章。',
+      '只返回修改后的完整 Markdown，不要解释，不要使用包裹全文的代码围栏。',
+      '不得编造素材中没有的事实；无法确认时保留原文或明确表达不确定。',
+      input.style ? `写作风格「${input.style.name}」：${input.style.prompt}` : '',
+      materialContext ? `引用素材：\n${materialContext}` : '引用素材：无',
+      `用户指令：${input.instruction}`,
+      `当前文章：\n${input.markdown}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+
+    let lastError: unknown
+    for (const candidate of candidates) {
+      try {
+        const markdown = (await this.callModelText(candidate, prompt, 4000))
+          .trim()
+          .replace(/^```(?:markdown|md)?\s*/i, '')
+          .replace(/\s*```$/, '')
+          .trim()
+        if (!markdown) throw new Error('模型返回为空')
+        return { markdown, modelConfigId: candidate.id }
+      } catch (error) {
+        lastError = error
+        if (input.modelId) break
+      }
+    }
+
+    throw new BadRequestException(
+      `AI 改写失败：${lastError instanceof Error ? lastError.message : '未知错误'}`,
+    )
   }
 
   /** 素材摘要：路由 summarize 用途模型，写回 aiSummary 并记录 trace */
@@ -464,16 +533,19 @@ export class AIService {
   ): GenerateArticleResult {
     const title = this.fallbackTitle(ctx)
     const body = [
-      `<h1>${title}</h1>`,
-      `<p>基于引用素材${ctx.materialTitles ? `（${ctx.materialTitles}）` : ''}生成的内容草稿。</p>`,
-      '<h2>正文</h2>',
-      ctx.strategyPrompt ? `<p>内容策略：${ctx.strategyPrompt}</p>` : '',
-      ctx.stylePrompt ? `<p>风格要求：${ctx.stylePrompt}</p>` : '',
-      '<p>这里是 AI 生成的正文。接入真实模型后，将根据素材、策略与风格生成完整正文。</p>',
-      ctx.instruction ? `<p>用户补充要求：${ctx.instruction}</p>` : '',
+      `# ${title}`,
+      '',
+      `基于引用素材${ctx.materialTitles ? `（${ctx.materialTitles}）` : ''}生成的内容草稿。`,
+      '',
+      '## 正文',
+      '',
+      ctx.strategyPrompt ? `内容策略：${ctx.strategyPrompt}` : '',
+      ctx.stylePrompt ? `风格要求：${ctx.stylePrompt}` : '',
+      '这里是 AI 生成的正文。接入真实模型后，将根据素材、策略与风格生成完整正文。',
+      ctx.instruction ? `用户补充要求：${ctx.instruction}` : '',
     ]
       .filter(Boolean)
-      .join('')
+      .join('\n')
     return {
       title,
       body,
@@ -633,10 +705,37 @@ export class AIService {
       ctx.strategyPrompt ? `内容策略要求：${ctx.strategyPrompt}` : '',
       ctx.stylePrompt ? `风格要求：${ctx.stylePrompt}` : '',
       ctx.instruction ? `用户补充要求：${ctx.instruction}` : '',
-      '输出要求：返回 HTML 片段格式的完整正文，仅使用 <h2>/<h3>/<p>/<ul>/<li>/<strong> 等标签，禁止使用任何 Markdown 标记（如 #、*、-、>），不要包含 <html>/<head>/<body> 外层标签。',
+      '输出要求：返回完整 Markdown，使用 #/## 标题、列表、引用和代码围栏；不要输出 HTML 标签或包裹全文的代码围栏。',
     ]
       .filter(Boolean)
       .join('\n')
+  }
+
+  private supportsPurpose(model: { purposes?: unknown }, purpose: ModelPurpose): boolean {
+    const purposes = Array.isArray(model.purposes) ? model.purposes : []
+    return purposes.includes(purpose) || purposes.includes(ModelPurpose.General)
+  }
+
+  private async resolveRewriteCandidates(explicitId?: string | null) {
+    if (explicitId) {
+      const selected = await this.prisma.modelConfig.findUnique({ where: { id: explicitId } })
+      if (
+        !selected ||
+        selected.status !== 'active' ||
+        !this.supportsPurpose(selected, ModelPurpose.Rewrite) ||
+        !this.isRealKey(selected.apiKeyEncrypted)
+      ) {
+        throw new BadRequestException('所选模型不可用于文章改写')
+      }
+      return [selected]
+    }
+
+    const active = await this.prisma.modelConfig.findMany({ where: { status: 'active' } })
+    return active.filter(
+      (item) =>
+        this.supportsPurpose(item, ModelPurpose.Rewrite) &&
+        this.isRealKey(item.apiKeyEncrypted),
+    )
   }
 
   /**

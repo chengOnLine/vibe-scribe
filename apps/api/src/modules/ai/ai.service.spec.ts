@@ -105,12 +105,11 @@ describe('AIService 模型调用与 mock 降级', () => {
     expect(result.modelConfigId).toBeNull()
   })
 
-  it('mock 初稿为富文本 HTML（非 markdown）：含 <h1>/<p>，无 # 标记', async () => {
+  it('mock 初稿为 Markdown：含 # 标题，不输出 HTML 标签', async () => {
     prisma.modelConfig.findMany.mockResolvedValue([])
     const result = await service.generateArticle(ctx)
-    expect(result.body).toContain('<h1>')
-    expect(result.body).toContain('<p>')
-    expect(result.body).not.toMatch(/#\s/)
+    expect(result.body).toContain('# 素材A的创作灵感')
+    expect(result.body).not.toMatch(/<h\d|<p|<ul/i)
   })
 
   it('按用途路由：优先初稿生成/通用模型，而非任意启用模型', async () => {
@@ -246,6 +245,64 @@ describe('AIService 模型调用与 mock 降级', () => {
       })
       expect(result.modelConfigId).toBe('m-draft')
       expect(fetchSpy).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('rewriteArticle', () => {
+    const model = (overrides: Record<string, unknown> = {}) => ({
+      id: 'model-1',
+      protocol: 'openai_compatible',
+      name: '改写模型',
+      modelId: 'rewrite-model',
+      baseUrl: 'https://api.example.com/v1',
+      apiKeyEncrypted: crypto.encrypt('sk-real-rewrite-key-abcdefgh'),
+      status: 'active',
+      purposes: ['rewrite'],
+      createdAt: new Date('2026-01-01'),
+      ...overrides,
+    })
+    const mockFetchMarkdown = (markdown: string) => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({ choices: [{ message: { content: markdown } }] }),
+      } as never)
+    }
+    const input = {
+      articleId: 'article-1',
+      markdown: '# 原文',
+      instruction: '把标题改得更具体',
+      materials: [{ title: '素材 A', summary: '摘要', excerpt: '正文摘录', sourceUrl: null }],
+      style: { id: 'style-1', name: '简洁', prompt: '短句，结论先行' },
+    }
+
+    it('uses only active rewrite/general models in auto mode', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([
+        model({ id: 'summarize', purposes: ['summarize'] }),
+        model({ id: 'rewrite', purposes: ['rewrite'] }),
+      ])
+      mockFetchMarkdown('# 新标题\n\n原文')
+      await expect(service.rewriteArticle(input)).resolves.toMatchObject({
+        markdown: '# 新标题\n\n原文',
+        modelConfigId: 'rewrite',
+      })
+    })
+
+    it('rejects an explicit disabled or incompatible model without fallback', async () => {
+      prisma.modelConfig.findUnique.mockResolvedValue(
+        model({ id: 'disabled', status: 'disabled', purposes: ['rewrite'] }),
+      )
+      await expect(
+        service.rewriteArticle({ ...input, modelId: 'disabled' }),
+      ).rejects.toThrow('所选模型不可用于文章改写')
+      expect(global.fetch).not.toHaveBeenCalled()
+    })
+
+    it('throws when every automatic candidate fails instead of returning fake prose', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([
+        model({ id: 'rewrite', purposes: ['rewrite'] }),
+      ])
+      fetchSpy.mockRejectedValue(new Error('offline'))
+      await expect(service.rewriteArticle(input)).rejects.toThrow('AI 改写失败')
     })
   })
 
