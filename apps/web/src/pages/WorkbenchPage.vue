@@ -306,7 +306,6 @@ async function sendRewrite(instruction: string) {
       modelId: selectedModelId.value ?? undefined,
       baseBodyHash: await sha256(form.body.replace(/\r\n?/g, '\n').trim()),
     }, { signal: controller.signal })
-    )
     if (requestId !== rewriteRequestId || controller.signal.aborted) return
     const proposal = response.data as ArticleRewriteProposal
     assistant.value.pendingProposal = proposal
