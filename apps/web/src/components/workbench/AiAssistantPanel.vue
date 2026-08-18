@@ -143,7 +143,7 @@ watch(
       >
         <span class="ai-mark">AI</span>
         <span v-if="pendingProposal" class="pending-dot" title="有待审阅提案" />
-        <span class="chevron-icon" aria-hidden="true">⌄</span>
+        <span class="chevron-icon" aria-hidden="true">«</span>
       </button>
     </template>
 
@@ -160,7 +160,7 @@ watch(
           title="收起 AI 助手"
           @click="emit('toggleCollapsed')"
         >
-          <span class="chevron-icon" aria-hidden="true">⌃</span>
+          <span class="chevron-icon" aria-hidden="true">»</span>
         </n-button>
       </header>
 
@@ -179,17 +179,18 @@ watch(
               :title="contextExpanded ? '收起创作上下文' : '展开创作上下文'"
               @click="toggleContext"
             >
-              <span class="chevron-icon" aria-hidden="true">{{ contextExpanded ? '⌃' : '⌄' }}</span>
+              <span class="chevron-icon" aria-hidden="true">{{ contextExpanded ? '«' : '»' }}</span>
             </button>
             <n-button
               v-if="contextExpanded"
+              class="add-material-button"
               size="tiny"
+              aria-label="添加素材"
               title="添加素材"
               :disabled="!canMutateContext"
               @click="emit('addMaterials')"
             >
-              <span aria-hidden="true">＋</span>
-              添加素材
+              <span aria-hidden="true">+</span>
             </n-button>
           </div>
         </div>
@@ -438,6 +439,7 @@ watch(
 
 .context-card,
 .instruction-box {
+  min-width: 0;
   flex-shrink: 0;
   padding: 12px;
   border: 1px solid var(--vs-border-card);
@@ -448,6 +450,7 @@ watch(
 .section-head,
 .instruction-actions,
 .message-meta {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -501,6 +504,7 @@ watch(
 }
 
 .context-details {
+  min-width: 0;
   display: grid;
   gap: 10px;
   margin-top: 10px;
@@ -584,12 +588,14 @@ watch(
 }
 
 .selector-grid {
+  min-width: 0;
   flex-shrink: 0;
   display: grid;
   gap: 10px;
 }
 
 .selector-grid label {
+  min-width: 0;
   display: grid;
   gap: 6px;
 }
@@ -598,6 +604,17 @@ watch(
   font-size: 12px;
   font-weight: 700;
   color: var(--vs-text-secondary);
+}
+
+.selector-grid :deep(.n-select),
+.selector-grid :deep(.n-base-selection) {
+  width: 100%;
+  min-width: 0;
+}
+
+.add-material-button {
+  min-width: 28px;
+  padding: 0 7px;
 }
 
 .message-list {

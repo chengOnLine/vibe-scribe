@@ -68,6 +68,19 @@ describe('AiAssistantPanel', () => {
     expect(wrapper.get('.assistant-rail').attributes('aria-label')).toBe('展开 AI 助手')
   })
 
+  it('uses double chevrons and a plus-only add-material control', async () => {
+    const wrapper = mountPanel()
+
+    expect(wrapper.get('.assistant-header .chevron-icon').text()).toBe('»')
+    expect(wrapper.get('button.context-toggle .chevron-icon').text()).toBe('«')
+    expect(wrapper.get('[title="添加素材"]').text().trim()).toBe('+')
+    expect(wrapper.get('[title="添加素材"]').attributes('aria-label')).toBe('添加素材')
+
+    await wrapper.setProps({ collapsed: true })
+
+    expect(wrapper.get('.assistant-rail .chevron-icon').text()).toBe('«')
+  })
+
   it('keeps long material labels inside a truncated chip', () => {
     const wrapper = mountPanel({
       referencedMaterials: [
