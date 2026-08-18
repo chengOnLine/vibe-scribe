@@ -168,7 +168,7 @@ describe('IthomeCollector', () => {
     expect(items[0].body).toContain('<p>索尼于今日上午 10:00（北京时间）为国产游戏《影之刃零》举办了一场专属发布会。</p>')
     // 懒加载 data-original 提升为 img src
     expect(items[0].body).toContain(
-      '<img src="https://img.ithome.com/newsuploadfiles/2026/8/4a31335f.jpg?x-bce-process=image/resize,w_1200,h_801/format,f_auto" alt="游戏画面">',
+      '<img src="https://img.ithome.com/newsuploadfiles/2026/8/4a31335f.jpg?x-bce-process=image/resize,w_1200,h_801/format,f_auto" alt="游戏画面" referrerpolicy="no-referrer">',
     )
     expect(items[0].body).toContain('<p>朋克武侠世界如何呈现，首段实机演示给出答案。</p>')
     // script/style 与页面级 class 不应残留

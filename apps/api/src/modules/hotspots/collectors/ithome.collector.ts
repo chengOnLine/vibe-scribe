@@ -135,6 +135,8 @@ export class IthomeCollector implements HotspotCollector {
    * 抓取文章页 SSR 正文为结构化 HTML（经白名单清洗），失败或无内容时返回 undefined
    * （best-effort，不阻断采集）。正文图片为懒加载 data-original，先提升为 src 再清洗，
    * 否则白名单清洗后图片 src 仍是占位图。
+   * img.ithome.com 有 Referer 防盗链（带外部站 Referer 返回 403），清洗后给 img
+   * 统一补 referrerpolicy="no-referrer"，浏览器加载正文图片时不发送 Referer。
    */
   private async fetchBody(pageUrl: string): Promise<string | undefined> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -158,7 +160,12 @@ export class IthomeCollector implements HotspotCollector {
         const raw = $('#paragraph').first().html() ?? ''
         const sanitized = sanitizeArticleHtml(raw)
         // 清洗后仅剩空白视为无正文
-        if (sanitized.replace(/<[^>]+>/g, '').trim()) return sanitized
+        if (sanitized.replace(/<[^>]+>/g, '').trim()) {
+          // 防盗链：正文 img 补 no-referrer（白名单清洗器会剥掉该属性，须在清洗后补）
+          const $final = load(sanitized)
+          $final('img').attr('referrerpolicy', 'no-referrer')
+          return $final('body').html() ?? sanitized
+        }
       } catch {
         // 网络抖动，进入下一轮重试
       }
