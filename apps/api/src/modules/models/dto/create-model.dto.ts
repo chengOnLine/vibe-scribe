@@ -2,9 +2,12 @@ import {
   ArrayUnique,
   IsArray,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
+  Min,
 } from 'class-validator'
 import { CommonConfigStatus, ModelProtocol, ModelPurpose } from '@vibe-scribe/shared'
 
@@ -44,4 +47,10 @@ export class CreateModelDto {
   @IsOptional()
   @IsString()
   description?: string
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(131072)
+  maxTokens?: number
 }
