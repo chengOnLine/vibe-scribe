@@ -112,6 +112,53 @@ describe('ModelsService', () => {
     expect(encrypted).not.toContain('new-secret-key-xyz')
   })
 
+  it('create 传 maxTokens 时写入该值', async () => {
+    prisma.modelConfig.create.mockImplementation(({ data }) => ({
+      ...modelRecord,
+      ...data,
+      apiKeyEncrypted: data.apiKeyEncrypted,
+    }))
+    await service.create({
+      protocol: 'openai_compatible',
+      name: 'GPT',
+      modelId: 'gpt-4o-mini',
+      baseUrl: 'https://x.com',
+      apiKey: 'sk-plain-secret-123456789',
+      maxTokens: 8192,
+    })
+    const createCall = prisma.modelConfig.create.mock.calls[0][0].data
+    expect(createCall.maxTokens).toBe(8192)
+  })
+
+  it('create 不传 maxTokens 时为 null', async () => {
+    prisma.modelConfig.create.mockImplementation(({ data }) => ({
+      ...modelRecord,
+      ...data,
+      apiKeyEncrypted: data.apiKeyEncrypted,
+    }))
+    await service.create({
+      protocol: 'openai_compatible',
+      name: 'GPT',
+      modelId: 'gpt-4o-mini',
+      baseUrl: 'https://x.com',
+      apiKey: 'sk-plain-secret-123456789',
+    })
+    const createCall = prisma.modelConfig.create.mock.calls[0][0].data
+    expect(createCall.maxTokens).toBeNull()
+  })
+
+  it('update 传 maxTokens 时写入该值', async () => {
+    prisma.modelConfig.findUnique.mockResolvedValue(modelRecord)
+    prisma.modelConfig.update.mockImplementation(({ data }) => ({
+      ...modelRecord,
+      ...data,
+      apiKeyEncrypted: data.apiKeyEncrypted ?? modelRecord.apiKeyEncrypted,
+    }))
+    await service.update('model-1', { maxTokens: 4096 })
+    const updateCall = prisma.modelConfig.update.mock.calls[0][0].data
+    expect(updateCall.maxTokens).toBe(4096)
+  })
+
   it('findOne 不存在抛 NotFound', async () => {
     prisma.modelConfig.findUnique.mockResolvedValue(null)
     await expect(service.findOne('nope')).rejects.toBeInstanceOf(NotFoundException)

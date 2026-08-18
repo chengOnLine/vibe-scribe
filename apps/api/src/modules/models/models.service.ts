@@ -45,6 +45,7 @@ export class ModelsService {
         status: dto.status ?? CommonConfigStatus.Active,
         purposes: dto.purposes ?? [ModelPurpose.General],
         description: dto.description ?? null,
+        maxTokens: dto.maxTokens ?? null,
       },
     })
     await this.operationLogs.record({
@@ -61,6 +62,7 @@ export class ModelsService {
         baseUrl: record.baseUrl,
         purposes: record.purposes,
         status: record.status,
+        maxTokens: record.maxTokens,
       },
     })
     return toViewModel(record, this.crypto)
@@ -128,6 +130,7 @@ export class ModelsService {
         modelId: updated.modelId,
         baseUrl: updated.baseUrl,
         status: updated.status,
+        ...(dto.maxTokens !== undefined ? { maxTokens: updated.maxTokens } : {}),
         ...(dto.apiKey ? { keyChanged: true } : {}),
       },
     })
