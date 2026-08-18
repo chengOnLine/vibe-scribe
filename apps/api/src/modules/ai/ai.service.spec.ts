@@ -584,8 +584,12 @@ describe('AIService 模型调用与 mock 降级', () => {
         strategy: null,
         hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
       })
-      const body = JSON.parse(bodies[0]) as { reasoning?: unknown }
-      expect(body.reasoning).toEqual({ effort: 'none' })
+      const body = JSON.parse(bodies[0]) as {
+        reasoning?: unknown
+        thinking?: unknown
+      }
+      expect(body.thinking).toEqual({ type: 'disabled' })
+      expect(body.reasoning).toBeUndefined()
     })
 
     it('DeepSeek V4 Flash openai 模型通过 thinking.type=disabled 关闭思考模式', async () => {

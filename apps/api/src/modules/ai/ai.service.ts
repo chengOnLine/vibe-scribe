@@ -557,7 +557,7 @@ export class AIService {
             max_tokens: maxTokens,
             messages: [{ role: 'user', content: prompt }],
             ...(disableAnthropicThinking
-              ? { reasoning: { effort: 'none' } }
+              ? { thinking: { type: 'disabled' } }
               : {}),
           }
         : {
