@@ -3,11 +3,14 @@ import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
 import { isTestPlaceholderKey } from '../../security/key-utils'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
 import {
   GenerationAction,
   GenerationStatus,
   GenerationTargetType,
   ModelPurpose,
+  OperationActorType,
+  OperationResult,
 } from '@vibe-scribe/shared'
 
 export interface GenerateArticleContext {
@@ -85,6 +88,13 @@ export interface OpportunitySuggestion {
   reason: string
 }
 
+interface ModelCallLogContext {
+  action: string
+  targetType?: string
+  targetId?: string
+  targetTitle?: string
+}
+
 /**
  * AI 服务：统一模型调用入口，按用途路由模型。
  * - pickModel(purpose)：优先匹配用途模型或通用模型，其次任意启用模型
@@ -97,6 +107,7 @@ export class AIService {
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
     private readonly config: ConfigService,
+    private readonly operationLogs: OperationLogsService,
   ) {}
 
   /**
@@ -313,6 +324,12 @@ export class AIService {
           model,
           this.buildRecommendationPrompt(input.strategy, hotspots, limit),
           1200,
+          {
+            action: 'recommend_opportunities',
+            targetType: 'ai_model',
+            targetId: model.id,
+            targetTitle: model.modelId,
+          },
         )
         return {
           items: await this.parseStructuredRecommendations(text, hotspots, limit),
@@ -464,6 +481,7 @@ export class AIService {
     },
     prompt: string,
     maxTokens = 2000,
+    logContext?: ModelCallLogContext,
   ): Promise<string> {
     const apiKey = this.crypto.decrypt(model.apiKeyEncrypted)
     const url =
@@ -490,23 +508,107 @@ export class AIService {
       headers.Authorization = `Bearer ${apiKey}`
     }
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(30000),
-    })
-    if (!res.ok) throw new Error(`模型调用失败: ${res.status}`)
-    const json = (await res.json()) as {
-      content?: { type?: string; text?: string }[]
-      choices?: { message?: { content?: string } }[]
+    const requestBodyText = JSON.stringify(payload)
+    const loggedHeaders = {
+      'Content-Type': headers['Content-Type'],
+      ...(model.protocol === 'anthropic'
+        ? {
+            'x-api-key': '[REDACTED]',
+            'anthropic-version': headers['anthropic-version'],
+          }
+        : { Authorization: '[REDACTED]' }),
     }
-    const anthropicText =
-      json.content?.find((item) => item.type === 'text' && item.text)?.text ??
-      json.content?.find((item) => item.text)?.text
-    const text = (json.choices?.[0]?.message?.content ?? anthropicText ?? '') as string
-    if (!text.trim()) throw new Error('模型返回为空')
-    return text
+    const startedAt = Date.now()
+    let responseStatus: number | null = null
+    let responseStatusText: string | null = null
+    let responseBodyText = ''
+    let logged = false
+
+    const recordModelCall = async (
+      result: OperationResult,
+      error?: unknown,
+    ) => {
+      if (!logContext || logged) return
+      logged = true
+      await this.operationLogs.record({
+        actorType: OperationActorType.Ai,
+        module: 'ai',
+        action: logContext.action,
+        result,
+        targetType: logContext.targetType ?? 'ai_model',
+        targetId: logContext.targetId ?? model.id,
+        targetTitle: logContext.targetTitle ?? model.modelId,
+        summary: `AI 模型调用：${model.modelId}`,
+        detail: {
+          request: {
+            method: 'POST',
+            url,
+            protocol: model.protocol,
+            model: model.modelId,
+            headers: loggedHeaders,
+            maxTokens,
+            requestContent: prompt,
+            payloadText: requestBodyText,
+          },
+          response: {
+            status: responseStatus,
+            statusText: responseStatusText,
+            bodyText: responseBodyText,
+          },
+        },
+        durationMs: Date.now() - startedAt,
+        errorCode:
+          result === OperationResult.Failed &&
+          responseStatus !== null &&
+          responseStatus >= 400
+            ? `HTTP_${responseStatus}`
+            : result === OperationResult.Failed
+              ? 'MODEL_CALL_ERROR'
+              : null,
+        errorMessage:
+          result === OperationResult.Failed
+            ? error instanceof Error
+              ? error.message
+              : String(error ?? '模型调用失败')
+            : null,
+      })
+    }
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: requestBodyText,
+        signal: AbortSignal.timeout(30000),
+      })
+      responseStatus = res.status ?? null
+      responseStatusText = res.statusText ?? null
+      responseBodyText =
+        typeof res.text === 'function'
+          ? await res.text()
+          : JSON.stringify(await res.json())
+
+      if (!res.ok) {
+        const error = new Error(`模型调用失败: ${res.status}`)
+        await recordModelCall(OperationResult.Failed, error)
+        throw error
+      }
+
+      const json = JSON.parse(responseBodyText) as {
+        content?: { type?: string; text?: string }[]
+        choices?: { message?: { content?: string } }[]
+      }
+      const anthropicText =
+        json.content?.find((item) => item.type === 'text' && item.text)?.text ??
+        json.content?.find((item) => item.text)?.text
+      const text = (json.choices?.[0]?.message?.content ?? anthropicText ?? '') as string
+      if (!text.trim()) throw new Error('模型返回为空')
+      await recordModelCall(OperationResult.Success)
+      return text
+    } catch (error) {
+      await recordModelCall(OperationResult.Failed, error)
+      throw error
+    }
   }
 
   /** 初稿：真实模型调用（复用 callModelText + 标题兜底） */

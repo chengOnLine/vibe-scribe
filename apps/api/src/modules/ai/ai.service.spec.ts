@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config'
 import { AIService } from './ai.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
+import { OperationLogsService } from '../operation-logs/operation-logs.service'
+import { OperationActorType, OperationResult } from '@vibe-scribe/shared'
 
 function createMockPrisma() {
   return {
@@ -29,6 +31,7 @@ function createCrypto() {
 describe('AIService 模型调用与 mock 降级', () => {
   let service: AIService
   let prisma: ReturnType<typeof createMockPrisma>
+  let operationLogs: { record: jest.Mock }
   const crypto = createCrypto()
   const ctx = {
     articleId: 'a1',
@@ -49,12 +52,14 @@ describe('AIService 模型调用与 mock 降级', () => {
 
   beforeEach(async () => {
     fetchSpy.mockClear()
+    operationLogs = { record: jest.fn().mockResolvedValue(undefined) }
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AIService,
         { provide: PrismaService, useValue: createMockPrisma() },
         { provide: CryptoService, useValue: crypto },
         { provide: ConfigService, useValue: { get: () => 'test-key' } },
+        { provide: OperationLogsService, useValue: operationLogs },
       ],
     }).compile()
 
@@ -543,6 +548,88 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(result.degraded).toBe(false)
       expect(result.items[0].title).toBe('通用模型推荐结果')
       expect(result.warnings).toEqual([])
+    })
+
+    it('将完整推荐请求和响应写入操作日志并脱敏 API Key', async () => {
+      const realModel = {
+        id: 'm-rec-log',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.example.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-secret-for-logging'),
+        purposes: ['recommend_opportunities'],
+      }
+      const responseBody = JSON.stringify({
+        content: [{ type: 'text', text: '{"items":[]}' }],
+        request_id: 'req-log-test',
+      })
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () => responseBody,
+      } as never)
+
+      await service.recommendStructuredOpportunities({
+        strategy: { id: 's1', name: '日志测试策略', angles: '完整请求内容' },
+        hotspots: [{ id: 'h1', title: '日志测试热点', heatScore: 90 }],
+        limit: 1,
+      })
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorType: OperationActorType.Ai,
+          module: 'ai',
+          action: 'recommend_opportunities',
+          result: OperationResult.Success,
+          detail: expect.objectContaining({
+            request: expect.objectContaining({
+              requestContent: expect.stringContaining('完整请求内容'),
+              payloadText: expect.stringContaining('完整请求内容'),
+              headers: expect.objectContaining({ 'x-api-key': '[REDACTED]' }),
+            }),
+            response: expect.objectContaining({ bodyText: responseBody }),
+          }),
+        }),
+      )
+    })
+
+    it('529 失败时将完整错误响应写入操作日志', async () => {
+      const realModel = {
+        id: 'm-rec-529',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-rec',
+        baseUrl: 'https://api.example.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-secret-for-529-log'),
+        purposes: ['recommend_opportunities'],
+      }
+      const responseBody = JSON.stringify({ error: { message: 'overloaded', type: 'overloaded_error' } })
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 529,
+        statusText: 'Overloaded',
+        text: async () => responseBody,
+      } as never)
+
+      const result = await service.recommendStructuredOpportunities({
+        strategy: { name: '失败日志策略' },
+        hotspots: [{ id: 'h1', title: '失败日志热点', heatScore: 90 }],
+        limit: 1,
+      })
+
+      expect(result.degraded).toBe(true)
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          result: OperationResult.Failed,
+          errorCode: 'HTTP_529',
+          errorMessage: '模型调用失败: 529',
+          detail: expect.objectContaining({
+            response: expect.objectContaining({ bodyText: responseBody, status: 529 }),
+          }),
+        }),
+      )
     })
 
     it('rejects structured recommendations that reference unknown hotspot ids', async () => {
