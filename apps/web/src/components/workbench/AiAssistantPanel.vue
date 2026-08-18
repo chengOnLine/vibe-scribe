@@ -220,6 +220,7 @@ watch(
             <label>
               <span><span aria-hidden="true">文</span> 风格</span>
               <n-select
+                class="selector-control"
                 :value="selectedStyleId"
                 :options="styleOptions"
                 clearable
@@ -232,6 +233,7 @@ watch(
             <label>
               <span><span aria-hidden="true">◎</span> 模型</span>
               <n-select
+                class="selector-control"
                 :value="selectedModelValue"
                 :options="modelOptions"
                 size="small"
@@ -609,7 +611,17 @@ watch(
 .selector-grid :deep(.n-select),
 .selector-grid :deep(.n-base-selection) {
   width: 100%;
+  max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
+}
+
+.selector-control {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .add-material-button {

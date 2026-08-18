@@ -97,6 +97,12 @@ describe('AiAssistantPanel', () => {
     expect(chip.get('.chip-title').attributes('title')).toContain('非常长的素材标题')
   })
 
+  it('marks both selectors as width-contained controls', () => {
+    const wrapper = mountPanel()
+
+    expect(wrapper.findAll('.selector-control')).toHaveLength(2)
+  })
+
   it('shows a pending user message, waiting animation, and stop control while loading', async () => {
     const wrapper = mountPanel({ loading: true, pendingInstruction: '优化开头' })
 

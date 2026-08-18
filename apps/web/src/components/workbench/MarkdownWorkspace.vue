@@ -133,6 +133,11 @@ onBeforeUnmount(() => {
         :class="{ 'mobile-hidden': mobileTab !== 'preview' }"
       >
         <header class="preview-toolbar">
+          <select v-model="previewTheme" aria-label="预览主题">
+            <option value="default">默认</option>
+            <option value="github">GitHub</option>
+            <option value="smart-blue">蓝色</option>
+          </select>
           <button
             class="preview-toggle"
             type="button"
@@ -142,11 +147,6 @@ onBeforeUnmount(() => {
           >
             <span class="chevron-icon" aria-hidden="true">{{ collapsed ? '«' : '»' }}</span>
           </button>
-          <select v-model="previewTheme" aria-label="预览主题">
-            <option value="default">默认</option>
-            <option value="github">GitHub</option>
-            <option value="smart-blue">蓝色</option>
-          </select>
         </header>
 
         <md-preview
