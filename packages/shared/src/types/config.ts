@@ -70,6 +70,8 @@ export interface ModelConfig {
   status: CommonConfigStatus
   /** 用途（多选） */
   purposes?: ModelPurpose[]
+  /** 单次请求最大输出 token 数；未配置时后端回退 4000 */
+  maxTokens?: number | null
   description?: string | null
   createdAt: string
   updatedAt: string
