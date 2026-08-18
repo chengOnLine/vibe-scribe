@@ -18,6 +18,10 @@ import type { RefreshRecommendationsDto } from './dto/refresh-recommendations.dt
 
 const OPP_PREFIX = 'opp-'
 const DASHBOARD_RECOMMENDATION_LIMIT = 5
+const HOTSPOT_CANDIDATE_POOL_LIMIT = 200
+const MIN_RELEVANT_HOTSPOTS = 30
+const AI_HOTSPOT_LIMIT = 50
+const MAX_SINGLE_SOURCE_RATIO = 0.6
 
 const STRATEGY_STOP_WORDS = new Set([
   '内容',
@@ -101,7 +105,7 @@ export class DashboardService {
     await this.resetRecommendationOpportunities(strategy ?? null)
     let hotspots = await this.loadRelevantCandidateHotspots(strategy ?? null)
     const sourceCount = new Set(hotspots.map((item) => item.sourceId).filter(Boolean)).size
-    if (hotspots.length < 3 || sourceCount < 2) {
+    if (hotspots.length < MIN_RELEVANT_HOTSPOTS || sourceCount < 2) {
       try {
         await this.hotspots.collect(
           {},
@@ -125,14 +129,33 @@ export class DashboardService {
       return { items: [] }
     }
 
+    const aiHotspots = this.selectHotspotsForAi(hotspots)
     const recommendation = await this.ai.recommendStructuredOpportunities({
       strategy: strategy
-        ? { id: strategy.id, name: strategy.name, angles: strategy.angles }
+        ? {
+            id: strategy.id,
+            name: strategy.name,
+            industry: strategy.industry,
+            description: strategy.description,
+            audience: strategy.audience,
+            businessGoal: strategy.businessGoal,
+            painPoints: strategy.painPoints,
+            angles: strategy.angles,
+            tone: strategy.tone,
+            includeKeywords: strategy.includeKeywords,
+            excludeKeywords: strategy.excludeKeywords,
+            relevanceMode: strategy.relevanceMode,
+          }
         : null,
-      hotspots: hotspots.map((item) => ({
+      hotspots: aiHotspots.map((item) => ({
         id: item.id,
         title: item.title,
+        keyword: item.keyword,
+        keywords: item.keywords,
+        summary: item.summary,
+        sourceText: item.sourceText,
         heatScore: item.heatScore,
+        collectedAt: item.collectedAt,
       })),
       limit,
     })
@@ -369,9 +392,40 @@ export class DashboardService {
   private loadCandidateHotspots() {
     return this.prisma.hotspot.findMany({
       where: { status: 'active' },
-      orderBy: [{ heatScore: 'desc' }, { createdAt: 'desc' }],
-      take: 30,
+      orderBy: { createdAt: 'desc' },
+      take: HOTSPOT_CANDIDATE_POOL_LIMIT,
     })
+  }
+
+  private selectHotspotsForAi(hotspots: any[]) {
+    const selected = hotspots.slice(0, AI_HOTSPOT_LIMIT)
+    if (selected.length < AI_HOTSPOT_LIMIT) return selected
+
+    const maxPerSource = Math.floor(AI_HOTSPOT_LIMIT * MAX_SINGLE_SOURCE_RATIO)
+    const remaining = hotspots.slice(AI_HOTSPOT_LIMIT)
+    const sourceCount = (items: any[], sourceId: string) =>
+      items.filter((item) => item.sourceId === sourceId).length
+
+    for (const sourceId of new Set<string>(
+      selected.map((item) => item.sourceId).filter(Boolean),
+    )) {
+      while (sourceCount(selected, sourceId) > maxPerSource) {
+        const replacementIndex = remaining.findIndex(
+          (item) => item.sourceId && item.sourceId !== sourceId,
+        )
+        if (replacementIndex < 0) break
+        let selectedIndex = -1
+        for (let index = selected.length - 1; index >= 0; index -= 1) {
+          if (selected[index].sourceId === sourceId) {
+            selectedIndex = index
+            break
+          }
+        }
+        if (selectedIndex < 0) break
+        selected[selectedIndex] = remaining.splice(replacementIndex, 1)[0]
+      }
+    }
+    return selected
   }
 
   private async loadRelevantCandidateHotspots(strategy: any | null) {

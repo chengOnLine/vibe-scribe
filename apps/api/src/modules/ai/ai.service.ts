@@ -56,8 +56,30 @@ export interface RewriteArticleResult {
 }
 
 export interface RecommendOpportunitiesInput {
-  strategy?: { id?: string; name?: string; angles?: string | null } | null
-  hotspots: { id: string; title: string; heatScore?: number | null }[]
+  strategy?: {
+    id?: string
+    name?: string
+    industry?: string | null
+    description?: string | null
+    audience?: string | null
+    businessGoal?: string | null
+    painPoints?: string | null
+    angles?: string | null
+    tone?: string | null
+    includeKeywords?: unknown
+    excludeKeywords?: unknown
+    relevanceMode?: string | null
+  } | null
+  hotspots: {
+    id: string
+    title: string
+    keyword?: string | null
+    keywords?: unknown
+    summary?: string | null
+    sourceText?: string | null
+    heatScore?: number | null
+    collectedAt?: string | null
+  }[]
   limit?: number
 }
 

@@ -9,11 +9,18 @@ import { DashboardService } from './dashboard.service'
 const currentStrategy = {
   id: 'strategy-dev-ai',
   name: 'AI 开发者热点行动指南',
+  industry: '软件与互联网',
+  description: '帮助开发者判断 AI 工具是否值得采用',
   audience: '初级开发者',
+  businessGoal: '建立专业影响力',
+  painPoints: '工具变化快，缺少低成本验证方法',
   angles: '开发者影响 / 可执行实验',
+  tone: '专业、清晰、可执行',
   includeKeywords: ['Claude Code', 'AI 代理', 'Codex', 'Cursor'],
   excludeKeywords: ['国际政治'],
   relevanceMode: 'standard',
+  isCurrent: true,
+  status: 'active',
 }
 
 const hotspots = [
@@ -267,10 +274,37 @@ describe('DashboardService', () => {
 
     expect(ai.recommendStructuredOpportunities).toHaveBeenCalledWith(
       expect.objectContaining({
-        strategy: expect.objectContaining({ id: currentStrategy.id }),
-        hotspots: expect.arrayContaining([expect.objectContaining({ id: 'h1' })]),
+        strategy: expect.objectContaining({
+          id: currentStrategy.id,
+          name: currentStrategy.name,
+          industry: currentStrategy.industry,
+          description: currentStrategy.description,
+          audience: currentStrategy.audience,
+          businessGoal: currentStrategy.businessGoal,
+          painPoints: currentStrategy.painPoints,
+          angles: currentStrategy.angles,
+          tone: currentStrategy.tone,
+          includeKeywords: currentStrategy.includeKeywords,
+          excludeKeywords: currentStrategy.excludeKeywords,
+          relevanceMode: currentStrategy.relevanceMode,
+        }),
+        hotspots: expect.arrayContaining([
+          expect.objectContaining({
+            id: 'h1',
+            title: 'Claude Code 发布新能力',
+            keyword: 'Claude Code',
+            keywords: ['Claude Code'],
+            summary: 'Claude Code 新能力摘要',
+            sourceText: '掘金',
+            heatScore: 90,
+            collectedAt: '2026-08-11T00:00:00.000Z',
+          }),
+        ]),
       }),
     )
+    const firstAiHotspot = ai.recommendStructuredOpportunities.mock.calls[0][0].hotspots[0]
+    expect(firstAiHotspot).not.toHaveProperty('content')
+    expect(firstAiHotspot).not.toHaveProperty('sourceUrl')
     expect(prisma.creationOpportunity.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         strategyId: currentStrategy.id,
@@ -302,6 +336,71 @@ describe('DashboardService', () => {
         metadata: expect.objectContaining({ generatedCount: 1, degradedCount: 0 }),
         summary: '刷新推荐：生成 1 条',
       }),
+    )
+  })
+
+  it('refreshRecommendations loads 200 candidates and sends at most 50 with source diversity', async () => {
+    const candidateHotspots = Array.from({ length: 100 }, (_, index) => {
+      const firstSource = index < 60
+      return {
+        id: `candidate-${index + 1}`,
+        title: `Codex 热点 ${index + 1}`,
+        keyword: 'Codex',
+        keywords: ['Codex'],
+        heatScore: 100 - index,
+        summary: `Codex 热点摘要 ${index + 1}`,
+        content: null,
+        sourceId: firstSource ? 'source-1' : 'source-2',
+        sourceText: firstSource ? '来源一' : '来源二',
+        sourceUrl: `https://example.com/${index + 1}`,
+        collectedAt: '2026-08-18T00:00:00.000Z',
+        status: 'active',
+        createdAt: new Date(2026, 7, 18, 0, 0, 100 - index),
+        updatedAt: new Date(),
+      }
+    })
+    prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
+    prisma.hotspot.findMany.mockResolvedValue(candidateHotspots)
+
+    await service.refreshRecommendations({ limit: 5 })
+
+    expect(prisma.hotspot.findMany).toHaveBeenCalledWith({
+      where: { status: 'active' },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    })
+    const aiInput = ai.recommendStructuredOpportunities.mock.calls[0][0]
+    expect(aiInput.hotspots).toHaveLength(50)
+    expect(
+      aiInput.hotspots.filter((item: any) => item.sourceText === '来源一'),
+    ).toHaveLength(30)
+    expect(
+      aiInput.hotspots.filter((item: any) => item.sourceText === '来源二'),
+    ).toHaveLength(20)
+    expect(hotspotsService.collect).not.toHaveBeenCalled()
+  })
+
+  it('refreshRecommendations collects when fewer than 30 relevant hotspots remain', async () => {
+    const candidateHotspots = Array.from({ length: 29 }, (_, index) => ({
+      ...hotspots[index % hotspots.length],
+      id: `relevant-${index + 1}`,
+      title: `Codex 相关热点 ${index + 1}`,
+      sourceId: `source-${(index % 2) + 1}`,
+      sourceText: `来源${(index % 2) + 1}`,
+    }))
+    prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
+    prisma.hotspot.findMany.mockResolvedValue(candidateHotspots)
+    ai.recommendStructuredOpportunities.mockResolvedValueOnce({
+      degraded: false,
+      warnings: [],
+      items: [],
+    })
+
+    await service.refreshRecommendations({ limit: 5 })
+
+    expect(hotspotsService.collect).toHaveBeenCalledWith(
+      {},
+      { skipEnrich: true, actorType: OperationActorType.System },
     )
   })
 
