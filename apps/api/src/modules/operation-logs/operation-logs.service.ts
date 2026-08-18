@@ -74,6 +74,7 @@ const OPERATION_LOG_ACTIONS = [
   { value: 'save_draft', label: '保存草稿', module: 'articles' },
   { value: 'generate_draft', label: '生成初稿', module: 'ai' },
   { value: 'rewrite', label: '改写', module: 'ai' },
+  { value: 'summarize', label: '素材摘要', module: 'ai' },
   { value: 'recommend_opportunities', label: '推荐创作角度', module: 'ai' },
   { value: 'complete_article', label: '完成文章', module: 'articles' },
   { value: 'upload_file', label: '上传文件', module: 'files' },

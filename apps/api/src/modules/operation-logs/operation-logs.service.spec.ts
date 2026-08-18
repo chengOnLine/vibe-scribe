@@ -318,6 +318,7 @@ describe('OperationLogsService', () => {
       expect.arrayContaining([
         { value: 'create', label: expect.any(String) },
         { value: 'test_model_connection', label: expect.any(String), module: 'models' },
+        { value: 'summarize', label: expect.any(String), module: 'ai' },
       ]),
     )
   })
