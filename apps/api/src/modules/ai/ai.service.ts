@@ -8,6 +8,7 @@ import {
   GenerationAction,
   GenerationStatus,
   GenerationTargetType,
+  ModelProtocol,
   ModelPurpose,
   OperationActorType,
   OperationResult,
@@ -542,24 +543,30 @@ export class AIService {
         ? `${model.baseUrl}/messages`
         : `${model.baseUrl}/chat/completions`
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    // DeepSeek anthropic 兼容端点：reasoning.effort=none 关闭思考模式（官方文档），
-    // 避免思考过程耗尽 max_tokens 只返回 thinking 块而无最终答案
-    const deepSeekNoThinking =
-      model.protocol === 'anthropic' && model.modelId.toLowerCase().includes('deepseek')
-        ? { reasoning: { effort: 'none' } }
-        : {}
+    // DeepSeek V4 Flash 默认开启思考；按协议显式关闭，避免思考内容耗尽输出 token。
+    const isDeepSeekV4Flash =
+      model.modelId.trim().toLowerCase() === 'deepseek-v4-flash'
+    const disableAnthropicThinking =
+      isDeepSeekV4Flash && model.protocol === ModelProtocol.Anthropic
+    const disableOpenAiThinking =
+      isDeepSeekV4Flash && model.protocol === ModelProtocol.OpenaiCompatible
     const payload: Record<string, unknown> =
       model.protocol === 'anthropic'
         ? {
             model: model.modelId,
             max_tokens: maxTokens,
             messages: [{ role: 'user', content: prompt }],
-            ...deepSeekNoThinking,
+            ...(disableAnthropicThinking
+              ? { reasoning: { effort: 'none' } }
+              : {}),
           }
         : {
             model: model.modelId,
             messages: [{ role: 'user', content: prompt }],
             temperature: 0.7,
+            ...(disableOpenAiThinking
+              ? { thinking: { type: 'disabled' } }
+              : {}),
           }
     if (model.protocol === 'anthropic') {
       headers['x-api-key'] = apiKey

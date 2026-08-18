@@ -4,7 +4,11 @@ import { AIService } from './ai.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
-import { OperationActorType, OperationResult } from '@vibe-scribe/shared'
+import {
+  ModelProtocol,
+  OperationActorType,
+  OperationResult,
+} from '@vibe-scribe/shared'
 
 function createMockPrisma() {
   return {
@@ -555,11 +559,11 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(bodies[0]).toContain('"max_tokens":4000')
     })
 
-    it('DeepSeek anthropic 模型请求关闭思考模式（reasoning.effort=none，官方文档）', async () => {
+    it('DeepSeek V4 Flash anthropic 模型忽略大小写和首尾空格并关闭思考模式', async () => {
       const realModel = {
         id: 'm-rec-ds',
         protocol: 'anthropic',
-        modelId: 'deepseek-v4-flash',
+        modelId: ' DeepSeek-V4-Flash ',
         baseUrl: 'https://api.deepseek.com/anthropic',
         apiKeyEncrypted: crypto.encrypt('sk-real-ds-key-abcdefghijklmnop'),
         purposes: ['recommend_opportunities'],
@@ -582,6 +586,93 @@ describe('AIService 模型调用与 mock 降级', () => {
       })
       const body = JSON.parse(bodies[0]) as { reasoning?: unknown }
       expect(body.reasoning).toEqual({ effort: 'none' })
+    })
+
+    it('DeepSeek V4 Flash openai 模型通过 thinking.type=disabled 关闭思考模式', async () => {
+      const realModel = {
+        id: 'm-rec-ds-openai',
+        protocol: ModelProtocol.OpenaiCompatible,
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.deepseek.com',
+        apiKeyEncrypted: crypto.encrypt('sk-real-ds-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: '测试标题 | 测试角度 | 推荐理由' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendOpportunities({
+        strategy: null,
+        hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+      })
+      const body = JSON.parse(bodies[0]) as { thinking?: unknown }
+      expect(body.thinking).toEqual({ type: 'disabled' })
+    })
+
+    it('DeepSeek V4 Flash custom HTTP 模型不附加未约定的思考参数', async () => {
+      const realModel = {
+        id: 'm-rec-ds-custom',
+        protocol: ModelProtocol.CustomHttp,
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://example.com',
+        apiKeyEncrypted: crypto.encrypt('sk-real-ds-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: '测试标题 | 测试角度 | 推荐理由' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendOpportunities({
+        strategy: null,
+        hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+      })
+      const body = JSON.parse(bodies[0]) as { thinking?: unknown }
+      expect(body.thinking).toBeUndefined()
+    })
+
+    it('其他 DeepSeek anthropic 模型不附加 reasoning 参数', async () => {
+      const realModel = {
+        id: 'm-rec-ds-pro',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-pro',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-ds-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: '测试标题 | 测试角度 | 推荐理由' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendOpportunities({
+        strategy: null,
+        hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+      })
+      const body = JSON.parse(bodies[0]) as { reasoning?: unknown }
+      expect(body.reasoning).toBeUndefined()
     })
 
     it('非 DeepSeek anthropic 模型不附加 reasoning 参数', async () => {
