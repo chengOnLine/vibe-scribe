@@ -495,12 +495,19 @@ export class AIService {
         ? `${model.baseUrl}/messages`
         : `${model.baseUrl}/chat/completions`
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    // DeepSeek anthropic 兼容端点：reasoning.effort=none 关闭思考模式（官方文档），
+    // 避免思考过程耗尽 max_tokens 只返回 thinking 块而无最终答案
+    const deepSeekNoThinking =
+      model.protocol === 'anthropic' && model.modelId.toLowerCase().includes('deepseek')
+        ? { reasoning: { effort: 'none' } }
+        : {}
     const payload: Record<string, unknown> =
       model.protocol === 'anthropic'
         ? {
             model: model.modelId,
             max_tokens: maxTokens,
             messages: [{ role: 'user', content: prompt }],
+            ...deepSeekNoThinking,
           }
         : {
             model: model.modelId,
@@ -585,7 +592,8 @@ export class AIService {
         method: 'POST',
         headers,
         body: requestBodyText,
-        signal: AbortSignal.timeout(30000),
+        // 本地代理网关转发较慢，且结构化推荐输出较长（5 条 JSON）：30s 实测不足，放宽到 90s
+        signal: AbortSignal.timeout(90000),
       })
       responseStatus = res.status ?? null
       responseStatusText = res.statusText ?? null

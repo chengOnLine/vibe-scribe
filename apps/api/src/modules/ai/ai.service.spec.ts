@@ -555,6 +555,64 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(bodies[0]).toContain('"max_tokens":4000')
     })
 
+    it('DeepSeek anthropic 模型请求关闭思考模式（reasoning.effort=none，官方文档）', async () => {
+      const realModel = {
+        id: 'm-rec-ds',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-ds-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: '测试标题 | 测试角度 | 推荐理由' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendOpportunities({
+        strategy: null,
+        hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+      })
+      const body = JSON.parse(bodies[0]) as { reasoning?: unknown }
+      expect(body.reasoning).toEqual({ effort: 'none' })
+    })
+
+    it('非 DeepSeek anthropic 模型不附加 reasoning 参数', async () => {
+      const realModel = {
+        id: 'm-rec-glm',
+        protocol: 'anthropic',
+        modelId: 'glm-4.7-flash',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-glm-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: '测试标题 | 测试角度 | 推荐理由' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendOpportunities({
+        strategy: null,
+        hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+      })
+      const body = JSON.parse(bodies[0]) as { reasoning?: unknown }
+      expect(body.reasoning).toBeUndefined()
+    })
+
     it('推荐模型失败时不降级到通用模型，直接抛错', async () => {
       const recommendationModel = {
         id: 'm-rec-primary',
