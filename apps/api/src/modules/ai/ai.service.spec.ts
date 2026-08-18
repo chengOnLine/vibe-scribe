@@ -488,6 +488,63 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(result.items[0].title).toBe('Cursor 转 Codex 后怎么选')
     })
 
+    it('推荐专用模型失败时回退到通用模型', async () => {
+      const recommendationModel = {
+        id: 'm-rec-primary',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-primary-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+        createdAt: new Date('2026-01-01'),
+      }
+      const generalModel = {
+        id: 'm-general-fallback',
+        protocol: 'openai_compatible',
+        modelId: 'fallback-model',
+        baseUrl: 'http://localhost:3333/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-general-fallback-abcdefghijklmnop'),
+        purposes: ['general'],
+        createdAt: new Date('2026-01-02'),
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([recommendationModel, generalModel])
+      fetchSpy
+        .mockRejectedValueOnce(new Error('模型调用失败: 529'))
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    items: [
+                      {
+                        title: '通用模型推荐结果',
+                        angle: '切换后仍能生成的创作角度',
+                        reason: '后备模型正常响应',
+                        score: 86,
+                        hotspots: [{ id: 'h1', role: 'primary', relevanceScore: 90 }],
+                      },
+                    ],
+                  }),
+                },
+              },
+            ],
+          }),
+        } as never)
+
+      const result = await service.recommendStructuredOpportunities({
+        strategy: { id: 's1', name: 'AI 开发者热点行动指南', angles: '开发者影响' },
+        hotspots: [{ id: 'h1', title: '热点标题', heatScore: 90 }],
+        limit: 1,
+      })
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2)
+      expect(result.degraded).toBe(false)
+      expect(result.items[0].title).toBe('通用模型推荐结果')
+      expect(result.warnings).toEqual([])
+    })
+
     it('rejects structured recommendations that reference unknown hotspot ids', async () => {
       await expect(
         service.parseStructuredRecommendationsForTest(

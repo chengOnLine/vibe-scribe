@@ -302,10 +302,12 @@ export class AIService {
   ): Promise<StructuredOpportunityResult> {
     const limit = input.limit ?? 5
     const hotspots = input.hotspots.slice(0, Math.max(limit * 2, limit))
-    const model = await this.pickModel(ModelPurpose.RecommendOpportunities)
+    const models = await this.pickModels(ModelPurpose.RecommendOpportunities)
     const warnings: string[] = []
+    let lastError: unknown = null
 
-    if (model && this.isRealKey(model.apiKeyEncrypted)) {
+    for (const model of models) {
+      if (!this.isRealKey(model.apiKeyEncrypted)) continue
       try {
         const text = await this.callModelText(
           model,
@@ -318,10 +320,14 @@ export class AIService {
           warnings,
         }
       } catch (error) {
-        warnings.push(
-          `AI 推荐解析失败，已降级为规则推荐：${(error as Error).message}`,
-        )
+        lastError = error
       }
+    }
+
+    if (lastError) {
+      warnings.push(
+        `AI 推荐解析失败，已降级为规则推荐：${lastError instanceof Error ? lastError.message : '未知错误'}`,
+      )
     } else {
       warnings.push('未配置可用的真实推荐模型，已使用规则推荐')
     }
