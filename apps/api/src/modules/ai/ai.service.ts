@@ -619,6 +619,7 @@ export class AIService {
           }
         : {
             model: model.modelId,
+            max_tokens: resolvedMaxTokens,
             messages: [{ role: 'user', content: prompt }],
             temperature: 0.7,
             ...(disableOpenAiThinking

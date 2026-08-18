@@ -440,6 +440,55 @@ describe('AIService 模型调用与 mock 降级', () => {
 
       expect(bodies[0]).toContain('"max_tokens":4000')
     })
+
+    it('生成初稿 openai 兼容协议也发送模型绑定的 maxTokens', async () => {
+      const realModel = {
+        id: 'm-draft-oa-max',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-4o',
+        baseUrl: 'https://api.openai.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-draft-oa-max-abcdefgh'),
+        purposes: ['generate_draft'],
+        maxTokens: 8192,
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({ choices: [{ message: { content: '真实模型正文' } }] }),
+        } as never
+      })
+
+      await service.generateArticle(ctx)
+
+      expect(bodies[0]).toContain('"max_tokens":8192')
+    })
+
+    it('生成初稿 openai 兼容协议未配置 maxTokens 时回退默认 4000', async () => {
+      const realModel = {
+        id: 'm-draft-oa-def',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-4o',
+        baseUrl: 'https://api.openai.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-draft-oa-def-abcdefgh'),
+        purposes: ['generate_draft'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({ choices: [{ message: { content: '真实模型正文' } }] }),
+        } as never
+      })
+
+      await service.generateArticle(ctx)
+
+      expect(bodies[0]).toContain('"max_tokens":4000')
+    })
   })
 
   describe('rewriteArticle', () => {
