@@ -387,6 +387,59 @@ describe('AIService 模型调用与 mock 降级', () => {
         }),
       )
     })
+
+    it('生成初稿使用模型绑定的 maxTokens', async () => {
+      const realModel = {
+        id: 'm-draft-max',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-draft-max-abcdefgh'),
+        purposes: ['generate_draft'],
+        maxTokens: 8192,
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({
+            content: [{ type: 'text', text: '真实模型正文' }],
+          }),
+        } as never
+      })
+
+      await service.generateArticle(ctx)
+
+      expect(bodies[0]).toContain('"max_tokens":8192')
+    })
+
+    it('生成初稿未配置 maxTokens 时回退默认 4000', async () => {
+      const realModel = {
+        id: 'm-draft-def',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-draft-def-abcdefgh'),
+        purposes: ['generate_draft'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({
+            content: [{ type: 'text', text: '真实模型正文' }],
+          }),
+        } as never
+      })
+
+      await service.generateArticle(ctx)
+
+      expect(bodies[0]).toContain('"max_tokens":4000')
+    })
   })
 
   describe('rewriteArticle', () => {
@@ -473,6 +526,44 @@ describe('AIService 模型调用与 mock 降级', () => {
           }),
         }),
       )
+    })
+
+    it('改写使用模型绑定的 maxTokens', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([
+        {
+          id: 'm-rewrite-max',
+          protocol: 'anthropic',
+          modelId: 'deepseek-v4-flash',
+          baseUrl: 'https://api.deepseek.com/anthropic',
+          apiKeyEncrypted: crypto.encrypt('sk-real-rewrite-max-abcdefgh'),
+          purposes: ['rewrite'],
+          createdAt: new Date('2026-01-01'),
+          maxTokens: 8192,
+        },
+      ])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          json: async () => ({
+            content: [{ type: 'text', text: '# 新标题\n\n正文' }],
+          }),
+        } as never
+      })
+
+      await service.rewriteArticle({
+        articleId: 'article-1',
+        modelId: null,
+        style: null,
+        materials: [{ title: '素材 A', summary: '摘要', excerpt: '正文摘录', sourceUrl: null }],
+        instruction: '精简表达',
+        markdown: '# 原文\n\n旧正文',
+      })
+
+      expect(bodies[0]).toContain('"max_tokens":8192')
     })
 
     it('rejects an explicit disabled or incompatible model without fallback', async () => {

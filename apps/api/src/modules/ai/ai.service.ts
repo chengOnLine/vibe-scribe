@@ -222,7 +222,7 @@ export class AIService {
     for (const candidate of candidates) {
       try {
         const markdown = (
-          await this.callModelText(candidate, prompt, 4000, {
+          await this.callModelText(candidate, prompt, undefined, {
             action: 'rewrite',
           })
         )
@@ -259,7 +259,7 @@ export class AIService {
         summary = await this.callModelText(
           model,
           `请为以下内容生成不超过 120 字的简洁摘要，突出核心信息：\n${text.slice(0, 4000)}`,
-          300,
+          undefined,
           {
             action: 'summarize',
             targetType: 'material',
@@ -377,7 +377,7 @@ export class AIService {
       '【输出格式】',
       '每条输出一行，格式：标题 | 角度 | 推荐理由',
     ].join('\n')
-    const text = await this.callModelText(model, prompt, 4000)
+    const text = await this.callModelText(model, prompt, undefined)
     return this.parseAngleLines(text, hotspots).slice(0, limit)
   }
 
@@ -400,7 +400,7 @@ export class AIService {
         const text = await this.callModelText(
           model,
           this.buildRecommendationPrompt(input.strategy, hotspots, limit),
-          4000,
+          undefined,
           {
             action: 'recommend_opportunities',
             targetType: 'ai_model',
@@ -489,7 +489,7 @@ export class AIService {
           '关键词：3-5 个中文关键词，用逗号分隔',
         ].join('\n')
         const parsed = this.parseEnrich(
-          await this.callModelText(model, prompt, 400, {
+          await this.callModelText(model, prompt, undefined, {
             action: 'enrich_hotspot',
             targetType: 'hotspot',
             targetId: hotspotId,
@@ -587,11 +587,13 @@ export class AIService {
       baseUrl: string
       modelId: string
       apiKeyEncrypted: string
+      maxTokens?: number | null
     },
     prompt: string,
-    maxTokens = 2000,
+    maxTokens?: number,
     logContext?: ModelCallLogContext,
   ): Promise<string> {
+    const resolvedMaxTokens = maxTokens ?? model.maxTokens ?? 4000
     const apiKey = this.crypto.decrypt(model.apiKeyEncrypted)
     const url =
       model.protocol === 'anthropic'
@@ -609,7 +611,7 @@ export class AIService {
       model.protocol === 'anthropic'
         ? {
             model: model.modelId,
-            max_tokens: maxTokens,
+            max_tokens: resolvedMaxTokens,
             messages: [{ role: 'user', content: prompt }],
             ...(disableAnthropicThinking
               ? { thinking: { type: 'disabled' } }
@@ -668,7 +670,7 @@ export class AIService {
             protocol: model.protocol,
             model: model.modelId,
             headers: loggedHeaders,
-            maxTokens,
+            maxTokens: resolvedMaxTokens,
             requestContent: prompt,
             payloadText: requestBodyText,
           },
@@ -750,7 +752,7 @@ export class AIService {
     ctx: GenerateArticleContext,
   ): Promise<GenerateArticleResult> {
     const body = this.stripLeadingMarkdownTitle(
-      await this.callModelText(model, this.buildPrompt(ctx), 2000, {
+      await this.callModelText(model, this.buildPrompt(ctx), undefined, {
         action: 'generate_draft',
       }),
     )
