@@ -450,9 +450,10 @@ model ModelConfig {
   apiKeyEncrypted String             @map("api_key_encrypted") @db.Text
   status          CommonConfigStatus @default(active)
   purposes        Json?
-  description     String?            @db.Text
-  createdAt       DateTime           @default(now()) @map("created_at")
-  updatedAt       DateTime           @updatedAt @map("updated_at")
+  maxTokens       Int?                @map("max_tokens")
+  description     String?             @db.Text
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
 
   traces          GenerationTrace[]
   rewriteProposals ArticleRewriteProposal[]
