@@ -281,31 +281,25 @@ export class AIService {
     })
   }
 
-  /** 创作角度推荐：路由 recommend_opportunities 用途模型 */
+  /** 创作角度推荐：仅路由 purposes 含 recommend_opportunities 的启用真实模型（不跨用途降级） */
   async recommendOpportunities(
     input: RecommendOpportunitiesInput,
   ): Promise<OpportunitySuggestion[]> {
     const limit = input.limit ?? 10
     const hotspots = input.hotspots.slice(0, limit)
-    const model = await this.pickModel(ModelPurpose.RecommendOpportunities)
     const strategy = input.strategy
+    const [model] = await this.pickStrictRecommendModels()
+    if (!model) throw new BadRequestException('未配置可用的内容推荐模型')
 
-    if (model && this.isRealKey(model.apiKeyEncrypted)) {
-      try {
-        const prompt = [
-          `请根据内容策略「${strategy?.name ?? '通用'}${
-            strategy?.angles ? `（建议角度：${strategy.angles}）` : ''
-          }」和以下热点，推荐 ${hotspots.length} 个可创作的选题角度。`,
-          '每条输出一行，格式：标题 | 角度 | 推荐理由',
-          `热点列表：\n${hotspots.map((h, i) => `${i + 1}. ${h.title}`).join('\n')}`,
-        ].join('\n')
-        const text = await this.callModelText(model, prompt, 800)
-        return this.parseAngleLines(text, hotspots)
-      } catch {
-        // fall through to mock
-      }
-    }
-    return this.mockOpportunities(hotspots, strategy)
+    const prompt = [
+      `请根据内容策略「${strategy?.name ?? '通用'}${
+        strategy?.angles ? `（建议角度：${strategy.angles}）` : ''
+      }」和以下热点，推荐 ${hotspots.length} 个可创作的选题角度。`,
+      '每条输出一行，格式：标题 | 角度 | 推荐理由',
+      `热点列表：\n${hotspots.map((h, i) => `${i + 1}. ${h.title}`).join('\n')}`,
+    ].join('\n')
+    const text = await this.callModelText(model, prompt, 800)
+    return this.parseAngleLines(text, hotspots)
   }
 
   async recommendStructuredOpportunities(
@@ -313,12 +307,16 @@ export class AIService {
   ): Promise<StructuredOpportunityResult> {
     const limit = input.limit ?? 5
     const hotspots = input.hotspots.slice(0, Math.max(limit * 2, limit))
-    const models = await this.pickModels(ModelPurpose.RecommendOpportunities)
+    const models = await this.pickStrictRecommendModels()
     const warnings: string[] = []
     let lastError: unknown = null
 
+    // 无推荐用途模型 → 直接失败，不降级 mock
+    if (!models.length) {
+      throw new BadRequestException('未配置可用的内容推荐模型')
+    }
+
     for (const model of models) {
-      if (!this.isRealKey(model.apiKeyEncrypted)) continue
       try {
         const text = await this.callModelText(
           model,
@@ -341,19 +339,27 @@ export class AIService {
       }
     }
 
-    if (lastError) {
-      warnings.push(
-        `AI 推荐解析失败，已降级为规则推荐：${lastError instanceof Error ? lastError.message : '未知错误'}`,
-      )
-    } else {
-      warnings.push('未配置可用的真实推荐模型，已使用规则推荐')
-    }
+    // 所有推荐用途模型均调用失败 → 抛出，不降级 mock、不跨用途回退
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('内容推荐模型调用失败')
+  }
 
-    return {
-      items: this.mockStructuredOpportunities(hotspots, input.strategy, limit),
-      degraded: true,
-      warnings,
-    }
+  /**
+   * 严格限定推荐用途的启用模型：仅 purposes 含 recommend_opportunities 且为真实 Key 的模型
+   * （不含 general/其他用途，不做跨用途降级），按创建时间升序保证顺序稳定可测。
+   */
+  private async pickStrictRecommendModels() {
+    const all = await this.prisma.modelConfig.findMany({ where: { status: 'active' } })
+    return all
+      .filter((m) => {
+        const purposes = Array.isArray(m.purposes) ? (m.purposes as string[]) : []
+        return (
+          purposes.includes(ModelPurpose.RecommendOpportunities) &&
+          this.isRealKey(m.apiKeyEncrypted)
+        )
+      })
+      .sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0))
   }
 
   async parseStructuredRecommendationsForTest(
@@ -670,46 +676,6 @@ export class AIService {
     const plain = text.replace(/\s+/g, ' ').trim()
     if (!plain) return '暂无内容可摘要'
     return plain.length > 120 ? `${plain.slice(0, 120)}…` : plain
-  }
-
-  /** mock 角度推荐：策略角度 + 热点标题拼接 */
-  private mockOpportunities(
-    hotspots: { id: string; title: string; heatScore?: number | null }[],
-    strategy?: { name?: string; angles?: string | null } | null,
-  ): OpportunitySuggestion[] {
-    const angleBase = strategy?.angles?.split(/[\s,，/、]/)[0] ?? '结合热点'
-    return hotspots.map((h) => ({
-      hotspotId: h.id,
-      title: h.title,
-      angle: `${angleBase}：${h.title}`,
-      reason: h.heatScore != null ? `热点热度 ${h.heatScore}，可作选题参考` : '可作选题参考',
-    }))
-  }
-
-  private mockStructuredOpportunities(
-    hotspots: { id: string; title: string; heatScore?: number | null }[],
-    strategy?: { name?: string; angles?: string | null } | null,
-    limit = 5,
-  ): StructuredOpportunitySuggestion[] {
-    const angleBase = strategy?.angles?.split(/[\s,，/、]/)[0] ?? '结合热点'
-    return hotspots.slice(0, limit).map((h, index) => {
-      const context = hotspots.find((item) => item.id !== h.id)
-      return {
-        title: h.title,
-        angle: `${angleBase}：${h.title}`,
-        reason:
-          h.heatScore != null
-            ? `热点热度 ${h.heatScore}，适合结合当前策略生成选题`
-            : '适合结合当前策略生成选题',
-        score: Math.min(95, h.heatScore ?? 70),
-        hotspots: [
-          { hotspotId: h.id, role: 'primary', relevanceScore: 90 },
-          ...(context && index % 2 === 0
-            ? [{ hotspotId: context.id, role: 'context' as const, relevanceScore: 70 }]
-            : []),
-        ],
-      }
-    })
   }
 
   private buildRecommendationPrompt(

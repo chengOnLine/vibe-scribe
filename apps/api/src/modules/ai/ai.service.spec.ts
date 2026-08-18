@@ -493,7 +493,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(result.items[0].title).toBe('Cursor 转 Codex 后怎么选')
     })
 
-    it('推荐专用模型失败时回退到通用模型', async () => {
+    it('推荐模型失败时不降级到通用模型，直接抛错', async () => {
       const recommendationModel = {
         id: 'm-rec-primary',
         protocol: 'anthropic',
@@ -513,41 +513,50 @@ describe('AIService 模型调用与 mock 降级', () => {
         createdAt: new Date('2026-01-02'),
       }
       prisma.modelConfig.findMany.mockResolvedValue([recommendationModel, generalModel])
-      fetchSpy
-        .mockRejectedValueOnce(new Error('模型调用失败: 529'))
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            choices: [
-              {
-                message: {
-                  content: JSON.stringify({
-                    items: [
-                      {
-                        title: '通用模型推荐结果',
-                        angle: '切换后仍能生成的创作角度',
-                        reason: '后备模型正常响应',
-                        score: 86,
-                        hotspots: [{ id: 'h1', role: 'primary', relevanceScore: 90 }],
-                      },
-                    ],
-                  }),
-                },
-              },
-            ],
-          }),
-        } as never)
+      fetchSpy.mockRejectedValue(new Error('模型调用失败: 529'))
 
-      const result = await service.recommendStructuredOpportunities({
-        strategy: { id: 's1', name: 'AI 开发者热点行动指南', angles: '开发者影响' },
-        hotspots: [{ id: 'h1', title: '热点标题', heatScore: 90 }],
-        limit: 1,
-      })
+      await expect(
+        service.recommendStructuredOpportunities({
+          strategy: { id: 's1', name: 'AI 开发者热点行动指南', angles: '开发者影响' },
+          hotspots: [{ id: 'h1', title: '热点标题', heatScore: 90 }],
+          limit: 1,
+        }),
+      ).rejects.toThrow('模型调用失败: 529')
 
-      expect(fetchSpy).toHaveBeenCalledTimes(2)
-      expect(result.degraded).toBe(false)
-      expect(result.items[0].title).toBe('通用模型推荐结果')
-      expect(result.warnings).toEqual([])
+      // 仅尝试推荐用途模型，不降级调用通用模型
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('无 recommend_opportunities 用途模型时直接抛错，不降级 mock', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([])
+      await expect(
+        service.recommendOpportunities({
+          strategy: null,
+          hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+        }),
+      ).rejects.toThrow('未配置可用的内容推荐模型')
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('仅有通用模型时也直接抛错，不跨用途降级', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([
+        {
+          id: 'm-general-only',
+          protocol: 'openai_compatible',
+          modelId: 'glm-4.7-flash',
+          baseUrl: 'http://localhost:3333/v1',
+          apiKeyEncrypted: crypto.encrypt('sk-real-general-only-abcdefghij'),
+          purposes: ['general'],
+        },
+      ])
+      await expect(
+        service.recommendStructuredOpportunities({
+          strategy: null,
+          hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+          limit: 1,
+        }),
+      ).rejects.toThrow('未配置可用的内容推荐模型')
+      expect(fetchSpy).not.toHaveBeenCalled()
     })
 
     it('将完整推荐请求和响应写入操作日志并脱敏 API Key', async () => {
@@ -595,7 +604,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       )
     })
 
-    it('529 失败时将完整错误响应写入操作日志', async () => {
+    it('529 失败时将完整错误响应写入操作日志并抛错', async () => {
       const realModel = {
         id: 'm-rec-529',
         protocol: 'openai_compatible',
@@ -613,13 +622,14 @@ describe('AIService 模型调用与 mock 降级', () => {
         text: async () => responseBody,
       } as never)
 
-      const result = await service.recommendStructuredOpportunities({
-        strategy: { name: '失败日志策略' },
-        hotspots: [{ id: 'h1', title: '失败日志热点', heatScore: 90 }],
-        limit: 1,
-      })
+      await expect(
+        service.recommendStructuredOpportunities({
+          strategy: { name: '失败日志策略' },
+          hotspots: [{ id: 'h1', title: '失败日志热点', heatScore: 90 }],
+          limit: 1,
+        }),
+      ).rejects.toThrow('模型调用失败: 529')
 
-      expect(result.degraded).toBe(true)
       expect(operationLogs.record).toHaveBeenCalledWith(
         expect.objectContaining({
           result: OperationResult.Failed,
@@ -650,7 +660,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       ).rejects.toThrow('unknown hotspot id')
     })
 
-    it('测试 key 走 mock 角度，含策略角度前缀', async () => {
+    it('仅推荐用途模型有测试 key（非真实 key）时直接抛错，不 mock', async () => {
       prisma.modelConfig.findMany.mockResolvedValue([{
         id: 'm-rec',
         protocol: 'openai_compatible',
@@ -659,34 +669,47 @@ describe('AIService 模型调用与 mock 降级', () => {
         apiKeyEncrypted: crypto.encrypt('sk-test-rec-key'),
         purposes: ['recommend_opportunities'],
       }])
-      const suggestions = await service.recommendOpportunities({
-        strategy: { name: 'AI 办公', angles: '趋势解读 / 实操方法' },
-        hotspots: [{ id: 'h1', title: '某热点', heatScore: 90 }],
-      })
-      expect(suggestions).toHaveLength(1)
-      expect(suggestions[0].hotspotId).toBe('h1')
-      expect(suggestions[0].angle).toContain('趋势解读')
-      expect(suggestions[0].reason).toContain('90')
+      await expect(
+        service.recommendOpportunities({
+          strategy: { name: 'AI 办公', angles: '趋势解读 / 实操方法' },
+          hotspots: [{ id: 'h1', title: '某热点', heatScore: 90 }],
+        }),
+      ).rejects.toThrow('未配置可用的内容推荐模型')
       expect(fetchSpy).not.toHaveBeenCalled()
     })
 
-    it('按 recommend_opportunities 用途路由模型', async () => {
+    it('按 recommend_opportunities 用途路由真实模型', async () => {
       const recModel = {
         id: 'm-rec',
         protocol: 'openai_compatible',
         modelId: 'gpt-rec',
         baseUrl: 'https://x.com',
-        apiKeyEncrypted: crypto.encrypt('sk-test-rec-key'),
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-key-abcdefghijklmnop'),
         purposes: ['recommend_opportunities'],
       }
       prisma.modelConfig.findMany.mockResolvedValue([recModel])
-      await service.recommendOpportunities({
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: '测试标题 | 测试角度 | 推荐理由',
+              },
+            },
+          ],
+        }),
+      } as never)
+      const suggestions = await service.recommendOpportunities({
         strategy: null,
         hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
       })
       expect(prisma.modelConfig.findMany).toHaveBeenCalledWith({
         where: { status: 'active' },
       })
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+      expect(suggestions).toHaveLength(1)
+      expect(suggestions[0].angle).toBe('测试角度')
     })
   })
 
