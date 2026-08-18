@@ -18,10 +18,11 @@
 
 - [ ] **Step 1: 写 Anthropic 精确匹配测试**
 
-修改现有 Anthropic 用例，使 ` DeepSeek-V4-Flash ` 仍得到：
+修改现有 Anthropic 用例，使 ` DeepSeek-V4-Flash ` 得到：
 
 ```ts
-expect(body.reasoning).toEqual({ effort: 'none' })
+expect(body.thinking).toEqual({ type: 'disabled' })
+expect(body.reasoning).toBeUndefined()
 ```
 
 并新增 `deepseek-v4-pro` 用例，断言：
@@ -42,7 +43,7 @@ expect(body.thinking).toEqual({ type: 'disabled' })
 
 Run: `cd apps/api; npx jest src/modules/ai/ai.service.spec.ts --runInBand`
 
-Expected: `deepseek-v4-pro` 仍错误携带 `reasoning`，且 OpenAI 请求缺少 `thinking`。
+Expected: Anthropic 请求仍错误携带 `reasoning` 且缺少 `thinking`；`deepseek-v4-pro` 仍错误携带 `reasoning`；OpenAI 请求缺少 `thinking`。
 
 - [ ] **Step 4: 实现最小请求构造逻辑**
 
@@ -53,13 +54,7 @@ const isDeepSeekV4Flash =
   model.modelId.trim().toLowerCase() === 'deepseek-v4-flash'
 ```
 
-Anthropic payload 对匹配模型附加：
-
-```ts
-reasoning: { effort: 'none' }
-```
-
-OpenAI payload 对匹配模型附加：
+Anthropic 和 OpenAI-compatible payload 对匹配模型附加：
 
 ```ts
 thinking: { type: 'disabled' }
