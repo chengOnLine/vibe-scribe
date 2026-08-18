@@ -488,16 +488,40 @@ export class AIService {
           '摘要：不超过 80 字的一句话摘要',
           '关键词：3-5 个中文关键词，用逗号分隔',
         ].join('\n')
-        const parsed = this.parseEnrich(await this.callModelText(model, prompt, 400), fallback)
+        const parsed = this.parseEnrich(
+          await this.callModelText(model, prompt, 400, {
+            action: 'enrich_hotspot',
+            targetType: 'hotspot',
+            targetId: hotspotId,
+            targetTitle: hotspot.title,
+          }),
+          fallback,
+        )
         summary = parsed.summary
         keywords = parsed.keywords
       } catch {
         summary = fallback.summary
         keywords = fallback.keywords
+        await this.recordDegradedLog({
+          action: 'enrich_hotspot',
+          targetType: 'hotspot',
+          targetId: hotspotId,
+          targetTitle: hotspot.title,
+          attemptedModelId: model?.id,
+          reason: '真实模型调用失败',
+        })
       }
     } else {
       summary = fallback.summary
       keywords = fallback.keywords
+      await this.recordDegradedLog({
+        action: 'enrich_hotspot',
+        targetType: 'hotspot',
+        targetId: hotspotId,
+        targetTitle: hotspot.title,
+        attemptedModelId: model?.id,
+        reason: '未配置可用模型',
+      })
     }
 
     const merged = Array.from(new Set([...existingKeywords, ...keywords])).slice(0, 6)

@@ -1478,5 +1478,74 @@ describe('AIService 模型调用与 mock 降级', () => {
       prisma.hotspot.findUnique.mockResolvedValue(null)
       await expect(service.enrichHotspot('nope')).rejects.toThrow('热点不存在')
     })
+
+    it('热点补全真实调用成功时记录 hotspot 目标日志', async () => {
+      prisma.hotspot.findUnique.mockResolvedValue({
+        id: 'h1',
+        title: '热点标题',
+        summary: null,
+        keywords: [],
+        content: '热点正文内容',
+      })
+      prisma.modelConfig.findMany.mockResolvedValue([
+        {
+          id: 'm-enrich',
+          protocol: 'openai_compatible',
+          modelId: 'enrich-model',
+          baseUrl: 'https://api.example.com/v1',
+          apiKeyEncrypted: crypto.encrypt('sk-real-enrich-log-abcdefgh'),
+          purposes: ['summarize'],
+        },
+      ])
+      prisma.hotspot.update.mockResolvedValue({})
+      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-h' })
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () =>
+          JSON.stringify({
+            choices: [{ message: { content: '摘要：一句话摘要\n关键词：A、B' } }],
+          }),
+      } as never)
+
+      await service.enrichHotspot('h1')
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'enrich_hotspot',
+          result: OperationResult.Success,
+          targetType: 'hotspot',
+          targetId: 'h1',
+          targetTitle: '热点标题',
+        }),
+      )
+    })
+
+    it('热点补全无可用模型时记录 partial_success 降级日志', async () => {
+      prisma.hotspot.findUnique.mockResolvedValue({
+        id: 'h1',
+        title: '热点标题',
+        summary: null,
+        keywords: [],
+        content: '热点正文内容',
+      })
+      prisma.modelConfig.findMany.mockResolvedValue([])
+      prisma.hotspot.update.mockResolvedValue({})
+      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-h' })
+
+      await service.enrichHotspot('h1')
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'enrich_hotspot',
+          result: OperationResult.PartialSuccess,
+          targetType: 'hotspot',
+          targetId: 'h1',
+          detail: expect.objectContaining({ degraded: true }),
+        }),
+      )
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
   })
 })
