@@ -136,10 +136,9 @@ onBeforeUnmount(() => {
           <button
             type="button"
             :aria-label="collapsed ? '展开实时预览' : '收起实时预览'"
-            :title="collapsed ? '展开实时预览' : '收起实时预览'"
             @click="emit('togglePreview')"
           >
-            <span class="preview-toggle-icon" aria-hidden="true">{{ collapsed ? '⌄' : '⌃' }}</span>
+            {{ collapsed ? '展开' : '收起' }}
           </button>
           <select v-model="previewTheme" aria-label="预览主题">
             <option value="default">默认</option>
@@ -255,8 +254,8 @@ onBeforeUnmount(() => {
 }
 
 .preview-collapsed .preview-toolbar button {
-  width: 32px;
-  padding: 0;
+  writing-mode: vertical-rl;
+  padding: 8px 0;
 }
 
 .mobile-tabs {

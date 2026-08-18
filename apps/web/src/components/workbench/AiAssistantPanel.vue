@@ -134,16 +134,10 @@ watch(
     aria-label="AI 创作助手"
   >
     <template v-if="collapsed">
-      <button
-        class="assistant-rail"
-        type="button"
-        aria-label="展开 AI 助手"
-        title="展开 AI 助手"
-        @click="emit('toggleCollapsed')"
-      >
+      <button class="assistant-rail" type="button" @click="emit('toggleCollapsed')">
         <span class="ai-mark">AI</span>
         <span v-if="pendingProposal" class="pending-dot" title="有待审阅提案" />
-        <span class="chevron-icon" aria-hidden="true">⌄</span>
+        <span class="rail-text">展开</span>
       </button>
     </template>
 
@@ -152,46 +146,35 @@ watch(
         <div>
           <h2><span class="ai-icon" aria-hidden="true">✦</span>AI 创作助手</h2>
         </div>
-        <n-button
-          class="icon-button"
-          size="small"
-          quaternary
-          aria-label="收起 AI 助手"
-          title="收起 AI 助手"
-          @click="emit('toggleCollapsed')"
-        >
+        <n-button size="small" quaternary title="收起 AI 助手" @click="emit('toggleCollapsed')">
           <span class="chevron-icon" aria-hidden="true">⌃</span>
+          收起 AI 助手
         </n-button>
       </header>
 
       <section class="context-card">
         <div class="section-head">
-          <div class="context-heading">
+          <button
+            class="context-toggle"
+            type="button"
+            :aria-expanded="contextExpanded"
+            title="展开或收起创作上下文"
+            @click="toggleContext"
+          >
             <strong>创作上下文</strong>
             <span class="context-summary">{{ contextSummary }}</span>
-          </div>
-          <div class="context-actions">
-            <button
-              class="context-toggle"
-              type="button"
-              :aria-expanded="contextExpanded"
-              :aria-label="contextExpanded ? '收起创作上下文' : '展开创作上下文'"
-              :title="contextExpanded ? '收起创作上下文' : '展开创作上下文'"
-              @click="toggleContext"
-            >
-              <span class="chevron-icon" aria-hidden="true">{{ contextExpanded ? '⌃' : '⌄' }}</span>
-            </button>
-            <n-button
-              v-if="contextExpanded"
-              size="tiny"
-              title="添加素材"
-              :disabled="!canMutateContext"
-              @click="emit('addMaterials')"
-            >
-              <span aria-hidden="true">＋</span>
-              添加素材
-            </n-button>
-          </div>
+            <span class="chevron-icon" aria-hidden="true">{{ contextExpanded ? '⌃' : '⌄' }}</span>
+          </button>
+          <n-button
+            v-if="contextExpanded"
+            size="tiny"
+            title="添加素材"
+            :disabled="!canMutateContext"
+            @click="emit('addMaterials')"
+          >
+            <span aria-hidden="true">＋</span>
+            添加素材
+          </n-button>
         </div>
         <div v-if="contextExpanded" class="context-details">
           <div v-if="referencedMaterials.length" class="material-chips">
@@ -336,8 +319,8 @@ watch(
 
 <style scoped>
 .ai-assistant-panel {
-  width: 380px;
-  min-width: 340px;
+  width: 320px;
+  min-width: 280px;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -401,11 +384,6 @@ watch(
   color: var(--vs-text-secondary);
 }
 
-.icon-button {
-  min-width: 32px;
-  padding: 0 6px;
-}
-
 .assistant-header {
   flex-shrink: 0;
   display: flex;
@@ -450,38 +428,24 @@ watch(
   gap: 8px;
 }
 
-.context-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .section-head strong {
   font-size: 13px;
 }
 
 .context-toggle {
-  width: 28px;
-  height: 28px;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 7px;
   padding: 0;
-  border: 1px solid var(--vs-border);
-  border-radius: 8px;
-  background: #fff;
+  border: none;
+  background: transparent;
   color: var(--vs-text);
   cursor: pointer;
+  text-align: left;
 }
 
-.context-heading {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-}
-
-.context-heading .context-summary {
+.context-toggle .context-summary {
   max-width: 150px;
   overflow: hidden;
   color: var(--vs-text-secondary);
@@ -671,16 +635,6 @@ watch(
   display: inline-block;
   border-radius: 3px;
   background: currentColor;
-}
-
-.preview-toggle-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  font-size: 16px;
-  line-height: 1;
 }
 
 .message-error,

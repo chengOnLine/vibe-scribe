@@ -62,14 +62,7 @@ function onDragEnd() {
 
 <template>
   <section class="article-settings">
-    <button
-      class="settings-summary"
-      type="button"
-      :aria-expanded="expanded"
-      :aria-label="expanded ? '收起文章设置' : '展开文章设置'"
-      :title="expanded ? '收起文章设置' : '展开文章设置'"
-      @click="expanded = !expanded"
-    >
+    <button class="settings-summary" type="button" @click="expanded = !expanded">
       <span class="summary-cover">
         <img v-if="coverImages[0]" :src="coverImages[0].thumbnailUrl || coverImages[0].url" alt="" />
         <span v-else class="cover-placeholder">封面</span>
@@ -78,7 +71,7 @@ function onDragEnd() {
         <span class="summary-title">文章设置</span>
         <span class="summary-meta">封面 {{ coverImages.length }}/6 · 标签 {{ tags.length }}</span>
       </span>
-      <span class="summary-toggle" aria-hidden="true">{{ expanded ? '⌃' : '⌄' }}</span>
+      <span class="summary-toggle">{{ expanded ? '收起' : '展开' }}</span>
     </button>
 
     <div v-if="expanded" class="settings-body">
@@ -187,23 +180,11 @@ function onDragEnd() {
 }
 
 .summary-meta,
+.summary-toggle,
 .setting-hint,
 .settings-empty {
   font-size: 12px;
   color: var(--vs-text-secondary);
-}
-
-.summary-toggle {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--vs-border);
-  border-radius: 8px;
-  color: var(--vs-text-secondary);
-  font-size: 16px;
-  line-height: 1;
 }
 
 .settings-body {
