@@ -7,6 +7,7 @@ import {
   NForm,
   NFormItem,
   NInput,
+  NInputNumber,
   NModal,
   NPopconfirm,
   NSelect,
@@ -52,6 +53,7 @@ interface ModelForm {
   purposes: string[]
   status: string
   description: string
+  maxTokens: number | null
 }
 
 const form = reactive<ModelForm>({
@@ -63,6 +65,7 @@ const form = reactive<ModelForm>({
   purposes: ['general'],
   status: 'active',
   description: '',
+  maxTokens: null,
 })
 
 function openCreate() {
@@ -75,6 +78,7 @@ function openCreate() {
     purposes: ['general'],
     status: 'active',
     description: '',
+    maxTokens: null,
   })
   mod.openCreate()
 }
@@ -89,6 +93,7 @@ function openEdit(item: ModelConfig) {
     purposes: item.purposes?.length ? item.purposes : ['general'],
     status: item.status,
     description: item.description ?? '',
+    maxTokens: item.maxTokens ?? null,
   })
   mod.openEdit(item.id)
 }
@@ -175,6 +180,7 @@ onMounted(() => mod.fetchList())
             <span class="mono">Base URL：{{ item.baseUrl }}</span>
             <span>API Key：{{ item.apiKeyMasked }}</span>
             <span>用途：{{ purposesLabel(item.purposes) }}</span>
+            <span>Max Tokens：{{ item.maxTokens ?? '默认 4000' }}</span>
           </div>
           <div class="card-actions">
             <n-button class="btn-outline" size="medium" @click="testConnection(item)">测试</n-button>
@@ -242,6 +248,15 @@ onMounted(() => mod.fetchList())
             multiple
             :options="purposeOptions"
             placeholder="选择模型可承担的任务（可多选）"
+          />
+        </n-form-item>
+        <n-form-item label="Max Tokens（可选）">
+          <n-input-number
+            v-model:value="form.maxTokens"
+            :min="1"
+            :max="131072"
+            placeholder="留空使用默认 4000"
+            style="width: 100%"
           />
         </n-form-item>
         <n-form-item label="描述">
