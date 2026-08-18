@@ -134,10 +134,16 @@ watch(
     aria-label="AI 创作助手"
   >
     <template v-if="collapsed">
-      <button class="assistant-rail" type="button" @click="emit('toggleCollapsed')">
+      <button
+        class="assistant-rail"
+        type="button"
+        aria-label="展开 AI 助手"
+        title="展开 AI 助手"
+        @click="emit('toggleCollapsed')"
+      >
         <span class="ai-mark">AI</span>
         <span v-if="pendingProposal" class="pending-dot" title="有待审阅提案" />
-        <span class="rail-text">展开</span>
+        <span class="chevron-icon" aria-hidden="true">⌄</span>
       </button>
     </template>
 
@@ -146,40 +152,55 @@ watch(
         <div>
           <h2><span class="ai-icon" aria-hidden="true">✦</span>AI 创作助手</h2>
         </div>
-        <n-button size="small" quaternary title="收起 AI 助手" @click="emit('toggleCollapsed')">
+        <n-button
+          class="icon-button"
+          size="small"
+          quaternary
+          aria-label="收起 AI 助手"
+          title="收起 AI 助手"
+          @click="emit('toggleCollapsed')"
+        >
           <span class="chevron-icon" aria-hidden="true">⌃</span>
-          收起 AI 助手
         </n-button>
       </header>
 
       <section class="context-card">
         <div class="section-head">
-          <button
-            class="context-toggle"
-            type="button"
-            :aria-expanded="contextExpanded"
-            title="展开或收起创作上下文"
-            @click="toggleContext"
-          >
+          <div class="context-heading">
             <strong>创作上下文</strong>
             <span class="context-summary">{{ contextSummary }}</span>
-            <span class="chevron-icon" aria-hidden="true">{{ contextExpanded ? '⌃' : '⌄' }}</span>
-          </button>
-          <n-button
-            v-if="contextExpanded"
-            size="tiny"
-            title="添加素材"
-            :disabled="!canMutateContext"
-            @click="emit('addMaterials')"
-          >
-            <span aria-hidden="true">＋</span>
-            添加素材
-          </n-button>
+          </div>
+          <div class="context-actions">
+            <button
+              class="context-toggle"
+              type="button"
+              :aria-expanded="contextExpanded"
+              :aria-label="contextExpanded ? '收起创作上下文' : '展开创作上下文'"
+              :title="contextExpanded ? '收起创作上下文' : '展开创作上下文'"
+              @click="toggleContext"
+            >
+              <span class="chevron-icon" aria-hidden="true">{{ contextExpanded ? '⌃' : '⌄' }}</span>
+            </button>
+            <n-button
+              v-if="contextExpanded"
+              size="tiny"
+              title="添加素材"
+              :disabled="!canMutateContext"
+              @click="emit('addMaterials')"
+            >
+              <span aria-hidden="true">＋</span>
+              添加素材
+            </n-button>
+          </div>
         </div>
         <div v-if="contextExpanded" class="context-details">
           <div v-if="referencedMaterials.length" class="material-chips">
-            <span v-for="material in referencedMaterials" :key="material.materialId" class="material-chip">
-              <span class="chip-title" :title="material.summary || material.title">
+            <span
+              v-for="material in referencedMaterials"
+              :key="material.materialId"
+              class="material-chip material-chip--truncate"
+            >
+              <span class="chip-title" :title="material.title">
                 <span aria-hidden="true">▣</span>
                 {{ material.title }}
               </span>
@@ -319,8 +340,8 @@ watch(
 
 <style scoped>
 .ai-assistant-panel {
-  width: 320px;
-  min-width: 280px;
+  width: 380px;
+  min-width: 340px;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -384,6 +405,11 @@ watch(
   color: var(--vs-text-secondary);
 }
 
+.icon-button {
+  min-width: 32px;
+  padding: 0 6px;
+}
+
 .assistant-header {
   flex-shrink: 0;
   display: flex;
@@ -428,24 +454,43 @@ watch(
   gap: 8px;
 }
 
+.context-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .section-head strong {
   font-size: 13px;
 }
 
 .context-toggle {
-  min-width: 0;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
   padding: 0;
-  border: none;
-  background: transparent;
+  border: 1px solid var(--vs-border);
+  border-radius: 8px;
+  background: #fff;
   color: var(--vs-text);
   cursor: pointer;
-  text-align: left;
 }
 
-.context-toggle .context-summary {
+.context-heading {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.context-heading strong {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.context-heading .context-summary {
   max-width: 150px;
   overflow: hidden;
   color: var(--vs-text-secondary);
@@ -505,6 +550,7 @@ watch(
 
 .material-chip {
   max-width: 100%;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -517,13 +563,20 @@ watch(
 }
 
 .chip-title {
-  max-width: 180px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.material-chip--truncate {
+  width: min(100%, 280px);
+}
+
 .material-chip button {
+  flex: 0 0 auto;
   border: none;
   background: transparent;
   color: var(--vs-text-muted);

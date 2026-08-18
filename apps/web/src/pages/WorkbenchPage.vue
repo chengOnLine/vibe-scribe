@@ -544,7 +544,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   gap: 12px;
 }
 
@@ -578,7 +578,7 @@ onBeforeUnmount(() => {
     top: 0;
     right: 0;
     bottom: 0;
-    width: min(360px, 92vw);
+    width: min(380px, 92vw);
     box-shadow: var(--vs-shadow-lg);
   }
 }
