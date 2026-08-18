@@ -428,6 +428,53 @@ describe('AIService 模型调用与 mock 降级', () => {
       })
     })
 
+    it('改写成功时记录模型请求/响应日志', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([
+        {
+          id: 'm-rewrite',
+          protocol: 'openai_compatible',
+          modelId: 'rewrite-model',
+          baseUrl: 'https://api.example.com/v1',
+          apiKeyEncrypted: crypto.encrypt('sk-real-rewrite-log-abcdefgh'),
+          purposes: ['rewrite'],
+          createdAt: new Date('2026-01-01'),
+        },
+      ])
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () =>
+          JSON.stringify({ choices: [{ message: { content: '# 新标题\n\n正文' } }] }),
+      } as never)
+
+      await service.rewriteArticle({
+        articleId: 'article-1',
+        modelId: null,
+        style: null,
+        materials: [{ title: '素材 A', summary: '摘要', excerpt: '正文摘录', sourceUrl: null }],
+        instruction: '精简表达',
+        markdown: '# 原文\n\n旧正文',
+      })
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorType: OperationActorType.Ai,
+          module: 'ai',
+          action: 'rewrite',
+          result: OperationResult.Success,
+          detail: expect.objectContaining({
+            request: expect.objectContaining({
+              payloadText: expect.stringContaining('精简表达'),
+            }),
+            response: expect.objectContaining({
+              bodyText: expect.stringContaining('# 新标题'),
+            }),
+          }),
+        }),
+      )
+    })
+
     it('rejects an explicit disabled or incompatible model without fallback', async () => {
       prisma.modelConfig.findUnique.mockResolvedValue(
         model({ id: 'disabled', status: 'disabled', purposes: ['rewrite'] }),

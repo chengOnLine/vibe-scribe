@@ -221,7 +221,11 @@ export class AIService {
     let lastError: unknown
     for (const candidate of candidates) {
       try {
-        const markdown = (await this.callModelText(candidate, prompt, 4000))
+        const markdown = (
+          await this.callModelText(candidate, prompt, 4000, {
+            action: 'rewrite',
+          })
+        )
           .trim()
           .replace(/^```(?:markdown|md)?\s*/i, '')
           .replace(/\s*```$/, '')
