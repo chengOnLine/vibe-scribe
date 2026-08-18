@@ -181,6 +181,11 @@ export class AIService {
         // 回退尝试下一个启用模型；全部失败后降级 mock，保留用户上下文
       }
     }
+    await this.recordDegradedLog({
+      action: 'generate_draft',
+      attemptedModelId: attemptedId,
+      reason: '无可用真实模型或全部候选模型调用失败',
+    })
     return { ...this.mockGenerate(ctx, attemptedId), degraded: true }
   }
 
@@ -695,7 +700,9 @@ export class AIService {
     ctx: GenerateArticleContext,
   ): Promise<GenerateArticleResult> {
     const body = this.stripLeadingMarkdownTitle(
-      await this.callModelText(model, this.buildPrompt(ctx), 2000),
+      await this.callModelText(model, this.buildPrompt(ctx), 2000, {
+        action: 'generate_draft',
+      }),
     )
     return {
       title: this.fallbackTitle(ctx),
@@ -713,6 +720,32 @@ export class AIService {
     if (t) return t
     if (ctx.materialTitles) return `${ctx.materialTitles}的创作灵感`
     return '新文章初稿'
+  }
+
+  /** 降级 mock 时记录 partial_success 操作日志（无请求/响应体），便于排查降级原因 */
+  private async recordDegradedLog(input: {
+    action: string
+    targetType?: string
+    targetId?: string | null
+    targetTitle?: string | null
+    attemptedModelId?: string | null
+    reason: string
+  }) {
+    await this.operationLogs.record({
+      actorType: OperationActorType.Ai,
+      module: 'ai',
+      action: input.action,
+      result: OperationResult.PartialSuccess,
+      targetType: input.targetType ?? 'ai_model',
+      targetId: input.targetId ?? input.attemptedModelId ?? null,
+      targetTitle: input.targetTitle ?? null,
+      summary: `AI 操作降级为规则 mock：${input.reason}`,
+      detail: {
+        degraded: true,
+        reason: input.reason,
+        attemptedModelId: input.attemptedModelId ?? null,
+      },
+    })
   }
 
   /** 规则 mock 生成初稿 */

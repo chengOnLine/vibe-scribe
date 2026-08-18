@@ -306,6 +306,87 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(result.modelConfigId).toBe('m-draft')
       expect(fetchSpy).toHaveBeenCalledTimes(1)
     })
+
+    it('生成初稿真实调用成功时记录模型请求/响应日志', async () => {
+      const realModel = {
+        id: 'm-draft-log',
+        protocol: 'openai_compatible',
+        modelId: 'gpt-4o',
+        baseUrl: 'https://api.openai.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-draft-log-abcdefgh'),
+        purposes: ['generate_draft'],
+      }
+      const responseBody = JSON.stringify({
+        choices: [{ message: { content: '生成的正文内容' } }],
+      })
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () => responseBody,
+      } as never)
+
+      await service.generateArticle(ctx)
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorType: OperationActorType.Ai,
+          module: 'ai',
+          action: 'generate_draft',
+          result: OperationResult.Success,
+          detail: expect.objectContaining({
+            request: expect.objectContaining({
+              payloadText: expect.stringContaining('生成文章正文初稿'),
+              headers: expect.objectContaining({ Authorization: '[REDACTED]' }),
+            }),
+            response: expect.objectContaining({ bodyText: responseBody }),
+          }),
+        }),
+      )
+    })
+
+    it('生成初稿全部模型失败降级 mock 时记录 partial_success 日志', async () => {
+      prisma.modelConfig.findMany.mockResolvedValue([
+        {
+          id: 'm1',
+          protocol: 'openai_compatible',
+          modelId: 'm1',
+          baseUrl: 'https://api.example.com/v1',
+          apiKeyEncrypted: crypto.encrypt('sk-real-m1-abcdefghijklmnop'),
+          purposes: ['generate_draft'],
+        },
+        {
+          id: 'm2',
+          protocol: 'openai_compatible',
+          modelId: 'm2',
+          baseUrl: 'https://api.example.com/v1',
+          apiKeyEncrypted: crypto.encrypt('sk-real-m2-abcdefghijklmnop'),
+          purposes: ['generate_draft'],
+        },
+      ])
+      fetchSpy.mockRejectedValue(new Error('upstream down'))
+
+      const result = await service.generateArticle(ctx)
+
+      expect(result.degraded).toBe(true)
+      // 每条真实调用失败一条 failed 日志
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'generate_draft',
+          result: OperationResult.Failed,
+          errorMessage: 'upstream down',
+        }),
+      )
+      // 降级一条 partial_success，attemptedModelId 为最后尝试模型
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'generate_draft',
+          result: OperationResult.PartialSuccess,
+          detail: expect.objectContaining({ degraded: true, attemptedModelId: 'm2' }),
+        }),
+      )
+    })
   })
 
   describe('rewriteArticle', () => {
