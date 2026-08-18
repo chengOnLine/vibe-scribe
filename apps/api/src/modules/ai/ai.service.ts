@@ -298,7 +298,7 @@ export class AIService {
       '每条输出一行，格式：标题 | 角度 | 推荐理由',
       `热点列表：\n${hotspots.map((h, i) => `${i + 1}. ${h.title}`).join('\n')}`,
     ].join('\n')
-    const text = await this.callModelText(model, prompt, 800)
+    const text = await this.callModelText(model, prompt, 4000)
     return this.parseAngleLines(text, hotspots)
   }
 
@@ -321,7 +321,7 @@ export class AIService {
         const text = await this.callModelText(
           model,
           this.buildRecommendationPrompt(input.strategy, hotspots, limit),
-          1200,
+          4000,
           {
             action: 'recommend_opportunities',
             targetType: 'ai_model',
@@ -601,14 +601,24 @@ export class AIService {
       }
 
       const json = JSON.parse(responseBodyText) as {
-        content?: { type?: string; text?: string }[]
+        content?: { type?: string; text?: string; thinking?: string }[]
         choices?: { message?: { content?: string } }[]
       }
       const anthropicText =
         json.content?.find((item) => item.type === 'text' && item.text)?.text ??
         json.content?.find((item) => item.text)?.text
       const text = (json.choices?.[0]?.message?.content ?? anthropicText ?? '') as string
-      if (!text.trim()) throw new Error('模型返回为空')
+      if (!text.trim()) {
+        // 思考模型 max_tokens 预算耗尽时常只返回 thinking 块（无 text 块）——给出明确错误而非「模型返回为空」
+        const hasThinking = json.content?.some(
+          (item) => item.type === 'thinking' && item.thinking,
+        )
+        throw new Error(
+          hasThinking
+            ? '模型仅返回思考内容，未生成最终回答（可能 max_tokens 不足）'
+            : '模型返回为空',
+        )
+      }
       await recordModelCall(OperationResult.Success)
       return text
     } catch (error) {

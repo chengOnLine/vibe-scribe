@@ -493,6 +493,68 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(result.items[0].title).toBe('Cursor 转 Codex 后怎么选')
     })
 
+    it('anthropic 响应仅含 thinking 无 text 时抛出明确错误（提示 max_tokens 不足），而非「模型返回为空」', async () => {
+      const realModel = {
+        id: 'm-rec-thinking-only',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-thinking-only-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      // 思考模型 max_tokens 预算耗尽：只返回 thinking 块，无 text 块（线上 2452bc95 日志同款）
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          content: [
+            {
+              type: 'thinking',
+              thinking: 'need produce JSON but ran out of budget',
+              signature: 'sig',
+            },
+          ],
+        }),
+      } as never)
+
+      await expect(
+        service.recommendStructuredOpportunities({
+          strategy: { id: 's1', name: 'AI 开发者热点行动指南', angles: '前端工作流' },
+          hotspots: [{ id: 'h1', title: 'Cursor 转 Codex 大半个月', heatScore: 90 }],
+          limit: 1,
+        }),
+      ).rejects.toThrow('仅返回思考内容')
+    })
+
+    it('推荐调用为思考模型预留足够 max_tokens，避免思考耗尽无最终答案', async () => {
+      const realModel = {
+        id: 'm-rec-budget',
+        protocol: 'anthropic',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.deepseek.com/anthropic',
+        apiKeyEncrypted: crypto.encrypt('sk-real-budget-key-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      const bodies: string[] = []
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        bodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: '测试标题 | 测试角度 | 推荐理由' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendOpportunities({
+        strategy: null,
+        hotspots: [{ id: 'h1', title: 't', heatScore: 10 }],
+      })
+      expect(bodies[0]).toContain('"max_tokens":4000')
+    })
+
     it('推荐模型失败时不降级到通用模型，直接抛错', async () => {
       const recommendationModel = {
         id: 'm-rec-primary',
