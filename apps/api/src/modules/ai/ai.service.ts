@@ -260,12 +260,34 @@ export class AIService {
           model,
           `请为以下内容生成不超过 120 字的简洁摘要，突出核心信息：\n${text.slice(0, 4000)}`,
           300,
+          {
+            action: 'summarize',
+            targetType: 'material',
+            targetId: materialId,
+            targetTitle: material.title,
+          },
         )
       } catch {
         summary = this.mockSummary(text)
+        await this.recordDegradedLog({
+          action: 'summarize',
+          targetType: 'material',
+          targetId: materialId,
+          targetTitle: material.title,
+          attemptedModelId: model?.id,
+          reason: '真实模型调用失败',
+        })
       }
     } else {
       summary = this.mockSummary(text)
+      await this.recordDegradedLog({
+        action: 'summarize',
+        targetType: 'material',
+        targetId: materialId,
+        targetTitle: material.title,
+        attemptedModelId: model?.id,
+        reason: '未配置可用模型',
+      })
     }
 
     const trace = await this.prisma.generationTrace.create({

@@ -527,6 +527,71 @@ describe('AIService 模型调用与 mock 降级', () => {
       prisma.material.findUnique.mockResolvedValue(null)
       await expect(service.summarizeMaterial('nope')).rejects.toThrow('素材不存在')
     })
+
+    it('素材摘要真实调用成功时记录 material 目标日志', async () => {
+      prisma.material.findUnique.mockResolvedValue({
+        id: 'mat-1',
+        title: '素材标题',
+        body: '素材正文内容',
+        description: null,
+      })
+      prisma.modelConfig.findMany.mockResolvedValue([
+        {
+          id: 'm-sum',
+          protocol: 'openai_compatible',
+          modelId: 'summary-model',
+          baseUrl: 'https://api.example.com/v1',
+          apiKeyEncrypted: crypto.encrypt('sk-real-summary-log-abcdefgh'),
+          purposes: ['summarize'],
+        },
+      ])
+      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-sum' })
+      prisma.material.update.mockResolvedValue({})
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        text: async () =>
+          JSON.stringify({ choices: [{ message: { content: '简洁摘要内容' } }] }),
+      } as never)
+
+      await service.summarizeMaterial('mat-1')
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'summarize',
+          result: OperationResult.Success,
+          targetType: 'material',
+          targetId: 'mat-1',
+          targetTitle: '素材标题',
+        }),
+      )
+    })
+
+    it('素材摘要无可用模型时记录 partial_success 降级日志', async () => {
+      prisma.material.findUnique.mockResolvedValue({
+        id: 'mat-1',
+        title: '素材标题',
+        body: '素材正文内容',
+        description: null,
+      })
+      prisma.modelConfig.findMany.mockResolvedValue([])
+      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-sum' })
+      prisma.material.update.mockResolvedValue({})
+
+      await service.summarizeMaterial('mat-1')
+
+      expect(operationLogs.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'summarize',
+          result: OperationResult.PartialSuccess,
+          targetType: 'material',
+          targetId: 'mat-1',
+          detail: expect.objectContaining({ degraded: true }),
+        }),
+      )
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
   })
 
   describe('recommendOpportunities 角度推荐', () => {
