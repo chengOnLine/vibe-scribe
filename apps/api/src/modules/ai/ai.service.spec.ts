@@ -724,6 +724,204 @@ describe('AIService 模型调用与 mock 降级', () => {
       )
     })
 
+    it('结构化推荐提示词包含完整策略和指定热点字段', async () => {
+      const realModel = {
+        id: 'm-rec-context',
+        protocol: 'openai_compatible',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.example.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-context-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      const requestBodies: string[] = []
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        requestBodies.push(String(init?.body ?? ''))
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: async () => JSON.stringify({
+            choices: [{ message: { content: '{"items":[]}' } }],
+          }),
+        } as never
+      })
+      const hotspotWithExcludedFields = {
+        id: 'h-context',
+        title: 'Cursor 发布新版本',
+        keyword: 'Cursor',
+        keywords: ['Cursor', 'AI 编程'],
+        summary: '新版本调整了代理工作流。',
+        sourceText: '掘金',
+        sourceUrl: 'https://must-not-appear.example/article',
+        content: '正文绝不能进入推荐提示词',
+        heatScore: 92,
+        collectedAt: '2026-08-18T08:00:00.000Z',
+      }
+
+      await service.recommendStructuredOpportunities({
+        strategy: {
+          id: 's-context',
+          name: 'AI 开发者热点行动指南',
+          industry: '软件与互联网',
+          description: '帮助开发者判断 AI 工具价值',
+          audience: '前端开发新手',
+          businessGoal: '建立专业影响力',
+          painPoints: '工具更新快，缺少验证方法',
+          angles: '开发者影响 / 可执行实验',
+          tone: '专业、清晰、可执行',
+          includeKeywords: ['Codex', 'AI 代理'],
+          excludeKeywords: ['国际政治'],
+          relevanceMode: 'standard',
+        },
+        hotspots: [hotspotWithExcludedFields],
+        limit: 5,
+      })
+
+      const body = JSON.parse(requestBodies[0]) as {
+        messages: Array<{ content: string }>
+      }
+      const prompt = body.messages[0].content
+      expect(prompt).toContain('策略名称：AI 开发者热点行动指南')
+      expect(prompt).toContain('行业：软件与互联网')
+      expect(prompt).toContain('策略说明：帮助开发者判断 AI 工具价值')
+      expect(prompt).toContain('目标受众：前端开发新手')
+      expect(prompt).toContain('业务目标：建立专业影响力')
+      expect(prompt).toContain('受众痛点：工具更新快，缺少验证方法')
+      expect(prompt).toContain('建议角度：开发者影响 / 可执行实验')
+      expect(prompt).toContain('表达语气：专业、清晰、可执行')
+      expect(prompt).toContain('包含关键词：Codex、AI 代理')
+      expect(prompt).toContain('排除关键词：国际政治')
+      expect(prompt).toContain('相关性模式：standard')
+      expect(prompt).toContain('ID：h-context')
+      expect(prompt).toContain('标题：Cursor 发布新版本')
+      expect(prompt).toContain('主关键词：Cursor')
+      expect(prompt).toContain('关键词：Cursor、AI 编程')
+      expect(prompt).toContain('摘要：新版本调整了代理工作流。')
+      expect(prompt).toContain('来源：掘金')
+      expect(prompt).toContain('热度：92')
+      expect(prompt).toContain('采集时间：2026-08-18T08:00:00.000Z')
+      expect(prompt).not.toContain('must-not-appear.example')
+      expect(prompt).not.toContain('正文绝不能进入推荐提示词')
+    })
+
+    it('结构化推荐提示词要求重新创作标题而非复用热点标题', async () => {
+      const realModel = {
+        id: 'm-rec-title-rule',
+        protocol: 'openai_compatible',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.example.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-title-rule-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      let requestBody = ''
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        requestBody = String(init?.body ?? '')
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: async () => JSON.stringify({
+            choices: [{ message: { content: '{"items":[]}' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendStructuredOpportunities({
+        strategy: { name: 'AI 开发者策略', audience: '开发新手' },
+        hotspots: [{ id: 'h-title', title: '某热点原文标题' }],
+        limit: 5,
+      })
+
+      const body = JSON.parse(requestBody) as { messages: Array<{ content: string }> }
+      const prompt = body.messages[0].content
+      expect(prompt).toContain('不得逐字复用任一热点标题')
+      expect(prompt).toContain('不得只在热点标题前后添加')
+      expect(prompt).toContain('目标受众')
+      expect(prompt).toContain('独特切入点')
+      expect(prompt).toContain('每个角度关联 1-3 个热点')
+      expect(prompt).toContain('只能使用给定热点 ID')
+      expect(prompt).toContain('只输出 JSON')
+    })
+
+    it('结构化推荐最多向模型提供 50 条热点', async () => {
+      const realModel = {
+        id: 'm-rec-hotspot-limit',
+        protocol: 'openai_compatible',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.example.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-hotspot-limit-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      let requestBody = ''
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        requestBody = String(init?.body ?? '')
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: async () => JSON.stringify({
+            choices: [{ message: { content: '{"items":[]}' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendStructuredOpportunities({
+        strategy: null,
+        hotspots: Array.from({ length: 51 }, (_, index) => ({
+          id: `hotspot-${index + 1}`,
+          title: `热点标题 ${index + 1}`,
+        })),
+        limit: 5,
+      })
+
+      const body = JSON.parse(requestBody) as { messages: Array<{ content: string }> }
+      const prompt = body.messages[0].content
+      expect(prompt).toContain('ID：hotspot-50')
+      expect(prompt).not.toContain('ID：hotspot-51')
+    })
+
+    it('结构化推荐将热点摘要限制为 1000 个字符', async () => {
+      const realModel = {
+        id: 'm-rec-summary-limit',
+        protocol: 'openai_compatible',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.example.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-summary-limit-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      let requestBody = ''
+      prisma.modelConfig.findMany.mockResolvedValue([realModel])
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        requestBody = String(init?.body ?? '')
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: async () => JSON.stringify({
+            choices: [{ message: { content: '{"items":[]}' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendStructuredOpportunities({
+        strategy: null,
+        hotspots: [{
+          id: 'h-long-summary',
+          title: '长摘要热点',
+          summary: '摘'.repeat(1001),
+        }],
+        limit: 1,
+      })
+
+      const body = JSON.parse(requestBody) as { messages: Array<{ content: string }> }
+      const prompt = body.messages[0].content
+      expect(prompt).toContain(`${'摘'.repeat(1000)}…`)
+      expect(prompt).not.toContain('摘'.repeat(1001))
+    })
+
     it('529 失败时将完整错误响应写入操作日志并抛错', async () => {
       const realModel = {
         id: 'm-rec-529',
@@ -830,6 +1028,110 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1)
       expect(suggestions).toHaveLength(1)
       expect(suggestions[0].angle).toBe('测试角度')
+    })
+
+    it('首页行式推荐入口复用完整上下文和新标题规则', async () => {
+      const recModel = {
+        id: 'm-rec-dashboard-context',
+        protocol: 'openai_compatible',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.example.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-dashboard-context-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([recModel])
+      prisma.contentStrategy.findFirst.mockResolvedValue({
+        id: 's-dashboard',
+        name: 'AI 工具策略',
+        industry: '软件与互联网',
+        description: '筛选真正有用的工具变化',
+        audience: '开发者',
+        businessGoal: '建立专业影响力',
+        painPoints: '难以判断工具价值',
+        angles: '低成本实验',
+        tone: '专业、直接',
+        includeKeywords: ['Codex'],
+        excludeKeywords: ['娱乐'],
+        relevanceMode: 'strict',
+      })
+      prisma.hotspot.findMany.mockResolvedValue([{
+        id: 'h-dashboard',
+        title: 'Codex 发布新功能',
+        keyword: 'Codex',
+        keywords: ['Codex', 'AI 编程'],
+        summary: '新功能改变了任务委派流程。',
+        sourceText: '36氪',
+        sourceUrl: 'https://must-not-appear.example/dashboard',
+        content: '行式推荐也不能获得正文',
+        heatScore: 95,
+        collectedAt: '2026-08-18T09:00:00.000Z',
+      }])
+      let requestBody = ''
+      fetchSpy.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+        requestBody = String(init?.body ?? '')
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          text: async () => JSON.stringify({
+            choices: [{ message: { content: '新选题标题 | 实验角度 | 推荐理由' } }],
+          }),
+        } as never
+      })
+
+      await service.recommendOpportunitiesForDashboard({ limit: 1 })
+
+      expect(prisma.hotspot.findMany).toHaveBeenCalledWith({
+        where: { status: 'active' },
+        orderBy: { heatScore: 'desc' },
+        take: 50,
+      })
+      const body = JSON.parse(requestBody) as { messages: Array<{ content: string }> }
+      const prompt = body.messages[0].content
+      expect(prompt).toContain('行业：软件与互联网')
+      expect(prompt).toContain('策略说明：筛选真正有用的工具变化')
+      expect(prompt).toContain('摘要：新功能改变了任务委派流程。')
+      expect(prompt).toContain('来源：36氪')
+      expect(prompt).toContain('不得逐字复用任一热点标题')
+      expect(prompt).not.toContain('must-not-appear.example')
+      expect(prompt).not.toContain('行式推荐也不能获得正文')
+    })
+
+    it('行式推荐读取更多热点时仍按请求 limit 限制返回条数', async () => {
+      const recModel = {
+        id: 'm-rec-line-limit',
+        protocol: 'openai_compatible',
+        modelId: 'deepseek-v4-flash',
+        baseUrl: 'https://api.example.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-rec-line-limit-abcdefghijklmnop'),
+        purposes: ['recommend_opportunities'],
+      }
+      prisma.modelConfig.findMany.mockResolvedValue([recModel])
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          choices: [{
+            message: {
+              content: [
+                '标题一 | 角度一 | 理由一',
+                '标题二 | 角度二 | 理由二',
+              ].join('\n'),
+            },
+          }],
+        }),
+      } as never)
+
+      const suggestions = await service.recommendOpportunities({
+        strategy: null,
+        hotspots: [
+          { id: 'h1', title: '热点一' },
+          { id: 'h2', title: '热点二' },
+        ],
+        limit: 1,
+      })
+
+      expect(suggestions).toHaveLength(1)
+      expect(suggestions[0].title).toBe('标题一')
     })
   })
 

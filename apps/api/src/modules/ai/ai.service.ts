@@ -83,6 +83,9 @@ export interface RecommendOpportunitiesInput {
   limit?: number
 }
 
+const RECOMMENDATION_HOTSPOT_INPUT_LIMIT = 50
+const HOTSPOT_SUMMARY_LIMIT = 1000
+
 export interface StructuredOpportunityHotspot {
   hotspotId: string
   role: 'primary' | 'context' | 'evidence'
@@ -288,16 +291,34 @@ export class AIService {
     const hotspots = await this.prisma.hotspot.findMany({
       where: { status: 'active' },
       orderBy: { heatScore: 'desc' },
-      take: dto.limit ?? 10,
+      take: RECOMMENDATION_HOTSPOT_INPUT_LIMIT,
     })
     return this.recommendOpportunities({
       strategy: strategy
-        ? { id: strategy.id, name: strategy.name, angles: strategy.angles }
+        ? {
+            id: strategy.id,
+            name: strategy.name,
+            industry: strategy.industry,
+            description: strategy.description,
+            audience: strategy.audience,
+            businessGoal: strategy.businessGoal,
+            painPoints: strategy.painPoints,
+            angles: strategy.angles,
+            tone: strategy.tone,
+            includeKeywords: strategy.includeKeywords,
+            excludeKeywords: strategy.excludeKeywords,
+            relevanceMode: strategy.relevanceMode,
+          }
         : null,
       hotspots: hotspots.map((h) => ({
         id: h.id,
         title: h.title,
+        keyword: h.keyword,
+        keywords: h.keywords,
+        summary: h.summary,
+        sourceText: h.sourceText,
         heatScore: h.heatScore,
+        collectedAt: h.collectedAt,
       })),
       limit: dto.limit,
     })
@@ -308,27 +329,31 @@ export class AIService {
     input: RecommendOpportunitiesInput,
   ): Promise<OpportunitySuggestion[]> {
     const limit = input.limit ?? 10
-    const hotspots = input.hotspots.slice(0, limit)
+    const hotspots = input.hotspots.slice(0, RECOMMENDATION_HOTSPOT_INPUT_LIMIT)
     const strategy = input.strategy
     const [model] = await this.pickStrictRecommendModels()
     if (!model) throw new BadRequestException('未配置可用的内容推荐模型')
 
     const prompt = [
-      `请根据内容策略「${strategy?.name ?? '通用'}${
-        strategy?.angles ? `（建议角度：${strategy.angles}）` : ''
-      }」和以下热点，推荐 ${hotspots.length} 个可创作的选题角度。`,
+      `你是内容选题策划助手。请根据当前内容策略和候选热点，推荐 ${limit} 个可执行的创作角度。`,
+      this.buildRecommendationContext(strategy, hotspots),
+      '【创作要求】',
+      '1. 标题必须面向目标受众重新创作，不得逐字复用任一热点标题。',
+      '2. 不得只在热点标题前后添加“解读”“分析”“如何看”等简单前后缀。',
+      '3. 标题应体现目标受众、内容价值或独特切入点；角度描述具体创作切口。',
+      '4. 推荐理由必须说明匹配了哪些策略字段和热点依据。',
+      '【输出格式】',
       '每条输出一行，格式：标题 | 角度 | 推荐理由',
-      `热点列表：\n${hotspots.map((h, i) => `${i + 1}. ${h.title}`).join('\n')}`,
     ].join('\n')
     const text = await this.callModelText(model, prompt, 4000)
-    return this.parseAngleLines(text, hotspots)
+    return this.parseAngleLines(text, hotspots).slice(0, limit)
   }
 
   async recommendStructuredOpportunities(
     input: RecommendOpportunitiesInput,
   ): Promise<StructuredOpportunityResult> {
     const limit = input.limit ?? 5
-    const hotspots = input.hotspots.slice(0, Math.max(limit * 2, limit))
+    const hotspots = input.hotspots.slice(0, RECOMMENDATION_HOTSPOT_INPUT_LIMIT)
     const models = await this.pickStrictRecommendModels()
     const warnings: string[] = []
     let lastError: unknown = null
@@ -718,20 +743,79 @@ export class AIService {
     return plain.length > 120 ? `${plain.slice(0, 120)}…` : plain
   }
 
+  private formatPromptValue(value: unknown, fallback = '未设置') {
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    return fallback
+  }
+
+  private formatPromptKeywords(value: unknown, fallback = '未设置') {
+    if (!Array.isArray(value)) return fallback
+    const items = value
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter(Boolean)
+    return items.length ? items.join('、') : fallback
+  }
+
+  private formatHotspotSummary(summary: string | null | undefined) {
+    const normalized = summary?.replace(/\s+/g, ' ').trim() ?? ''
+    if (!normalized) return '未提供'
+    return normalized.length > HOTSPOT_SUMMARY_LIMIT
+      ? `${normalized.slice(0, HOTSPOT_SUMMARY_LIMIT)}…`
+      : normalized
+  }
+
+  private buildRecommendationContext(
+    strategy: RecommendOpportunitiesInput['strategy'],
+    hotspots: RecommendOpportunitiesInput['hotspots'],
+  ) {
+    const strategyLines = [
+      `策略名称：${this.formatPromptValue(strategy?.name, '通用')}`,
+      `行业：${this.formatPromptValue(strategy?.industry)}`,
+      `策略说明：${this.formatPromptValue(strategy?.description)}`,
+      `目标受众：${this.formatPromptValue(strategy?.audience)}`,
+      `业务目标：${this.formatPromptValue(strategy?.businessGoal)}`,
+      `受众痛点：${this.formatPromptValue(strategy?.painPoints)}`,
+      `建议角度：${this.formatPromptValue(strategy?.angles)}`,
+      `表达语气：${this.formatPromptValue(strategy?.tone)}`,
+      `包含关键词：${this.formatPromptKeywords(strategy?.includeKeywords)}`,
+      `排除关键词：${this.formatPromptKeywords(strategy?.excludeKeywords)}`,
+      `相关性模式：${this.formatPromptValue(strategy?.relevanceMode)}`,
+    ]
+    const hotspotBlocks = hotspots.map((hotspot, index) =>
+      [
+        `热点 ${index + 1}`,
+        `- ID：${hotspot.id}`,
+        `- 标题：${hotspot.title}`,
+        `- 主关键词：${this.formatPromptValue(hotspot.keyword, '未提供')}`,
+        `- 关键词：${this.formatPromptKeywords(hotspot.keywords, '未提供')}`,
+        `- 摘要：${this.formatHotspotSummary(hotspot.summary)}`,
+        `- 来源：${this.formatPromptValue(hotspot.sourceText, '未提供')}`,
+        `- 热度：${hotspot.heatScore ?? '未提供'}`,
+        `- 采集时间：${this.formatPromptValue(hotspot.collectedAt, '未提供')}`,
+      ].join('\n'),
+    )
+    return ['【当前内容策略】', ...strategyLines, '【候选热点】', ...hotspotBlocks].join(
+      '\n',
+    )
+  }
+
   private buildRecommendationPrompt(
     strategy: RecommendOpportunitiesInput['strategy'],
-    hotspots: { id: string; title: string; heatScore?: number | null }[],
+    hotspots: RecommendOpportunitiesInput['hotspots'],
     limit: number,
   ) {
     return [
-      `你是内容选题助手。请根据当前内容策略和热点列表，生成 ${limit} 个创作角度。`,
-      `策略名称：${strategy?.name ?? '通用'}`,
-      `策略角度：${strategy?.angles ?? '未设置'}`,
-      '要求：每个角度可以关联 1-3 个热点；只能使用给定热点 id；不得编造热点。',
+      `你是内容选题策划助手。请根据当前内容策略和候选热点，生成 ${limit} 个可执行的创作角度。`,
+      this.buildRecommendationContext(strategy, hotspots),
+      '【创作要求】',
+      '1. title 必须是面向目标受众重新创作的全新选题标题，不是热点原文标题。',
+      '2. 不得逐字复用任一热点标题，也不得只在热点标题前后添加“解读”“分析”“如何看”等简单前后缀。',
+      '3. 标题应体现目标受众、内容价值或独特切入点；angle 描述具体创作切口，不得与 title 重复。',
+      '4. 推荐理由必须说明匹配了哪些策略字段和热点依据。',
+      '5. 每个角度关联 1-3 个热点；只能使用给定热点 ID；不得编造热点。',
+      '【输出格式】',
       '只输出 JSON，不要 Markdown。格式：{"items":[{"title":"...","angle":"...","reason":"...","score":80,"hotspots":[{"id":"h1","role":"primary","relevanceScore":90}]}]}',
-      `热点列表：${hotspots
-        .map((h) => `${h.id}: ${h.title}（热度 ${h.heatScore ?? '-'}）`)
-        .join('\n')}`,
     ].join('\n')
   }
 

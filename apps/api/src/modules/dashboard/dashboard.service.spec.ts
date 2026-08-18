@@ -404,6 +404,39 @@ describe('DashboardService', () => {
     )
   })
 
+  it('refreshRecommendations prefers newer hotspots when relevance and heat are equal', async () => {
+    const candidateHotspots = Array.from({ length: 30 }, (_, index) => ({
+      ...hotspots[index % hotspots.length],
+      id: `dated-${index + 1}`,
+      title: `Codex 同分热点 ${index + 1}`,
+      keyword: 'Codex',
+      keywords: ['Codex'],
+      summary: 'Codex 同分摘要',
+      heatScore: index < 2 ? 100 : 90 - index,
+      sourceId: `source-${(index % 2) + 1}`,
+      sourceText: `来源${(index % 2) + 1}`,
+      createdAt:
+        index === 0
+          ? new Date('2026-08-17T00:00:00.000Z')
+          : index === 1
+            ? new Date('2026-08-18T00:00:00.000Z')
+            : new Date('2026-08-16T00:00:00.000Z'),
+    }))
+    prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
+    prisma.hotspot.findMany.mockResolvedValue(candidateHotspots)
+    ai.recommendStructuredOpportunities.mockResolvedValueOnce({
+      degraded: false,
+      warnings: [],
+      items: [],
+    })
+
+    await service.refreshRecommendations({ limit: 5 })
+
+    const aiInput = ai.recommendStructuredOpportunities.mock.calls[0][0]
+    expect(aiInput.hotspots[0].id).toBe('dated-2')
+    expect(aiInput.hotspots[1].id).toBe('dated-1')
+  })
+
   it('refreshRecommendations resets old recommendations and caps AI output to five', async () => {
     prisma.contentStrategy.findFirst.mockResolvedValue(currentStrategy)
     prisma.hotspot.findMany.mockResolvedValue(hotspots)

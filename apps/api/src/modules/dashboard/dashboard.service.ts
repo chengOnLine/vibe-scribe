@@ -446,7 +446,10 @@ export class DashboardService {
         if (b.relevanceScore !== a.relevanceScore) {
           return b.relevanceScore - a.relevanceScore
         }
-        return (b.hotspot.heatScore ?? 0) - (a.hotspot.heatScore ?? 0)
+        const heatDifference =
+          (b.hotspot.heatScore ?? 0) - (a.hotspot.heatScore ?? 0)
+        if (heatDifference !== 0) return heatDifference
+        return b.hotspot.createdAt.getTime() - a.hotspot.createdAt.getTime()
       })
       .map((item) => item.hotspot)
   }
