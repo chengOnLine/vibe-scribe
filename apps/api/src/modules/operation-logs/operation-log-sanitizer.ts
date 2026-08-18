@@ -18,7 +18,15 @@ const SENSITIVE_KEYS = new Set([
   'secret',
 ])
 
-const BIG_STRING_KEYS = new Set(['body', 'content', 'prompt', 'response'])
+const BIG_STRING_KEYS = new Set([
+  'body',
+  'content',
+  'prompt',
+  'response',
+  'requestcontent',
+  'payloadtext',
+  'bodytext',
+])
 
 const MAX_ARRAY_ITEMS = 20
 const MAX_STRING_LENGTH = 500

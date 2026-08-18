@@ -57,6 +57,20 @@ describe('sanitizeOperationLogValue', () => {
     })
   })
 
+  it('requestContent/payloadText/bodyText 超过 500 字符时截断并追加省略号', () => {
+    const long = 'x'.repeat(600)
+    const result = sanitizeOperationLogValue({
+      requestContent: long,
+      payloadText: long,
+      bodyText: long,
+    })
+    expect(result).toEqual({
+      requestContent: `${'x'.repeat(500)}…`,
+      payloadText: `${'x'.repeat(500)}…`,
+      bodyText: `${'x'.repeat(500)}…`,
+    })
+  })
+
   it('大字段 key 值为非字符串时正常递归，不截断', () => {
     const result = sanitizeOperationLogValue({
       body: { nested: { apiKey: 'sk-1' } },
