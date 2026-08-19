@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NButton,
@@ -14,8 +14,10 @@ import ModuleHeader from '@/components/common/ModuleHeader.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import ViewToggle from '@/components/common/ViewToggle.vue'
 import StatusBadge from '@/components/common/StatusBadge.vue'
+import ArticleGroupsSidebar from '@/components/articles/ArticleGroupsSidebar.vue'
+import { useArticleGroups } from '@/composables/useArticleGroups'
 import { articleApi } from '@/services/article.api'
-import type { Article, ArticleStatus } from '@vibe-scribe/shared'
+import type { Article, ArticleGroup, ArticleStatus } from '@vibe-scribe/shared'
 import { ARTICLE_STATUS_LABELS } from '@vibe-scribe/shared'
 
 const message = useMessage()
@@ -23,7 +25,63 @@ const items = ref<Article[]>([])
 const loading = ref(false)
 const total = ref(0)
 const viewMode = ref<'grid' | 'list'>('list')
-const query = reactive({ page: 1, pageSize: 12, keyword: '', status: undefined as ArticleStatus | undefined })
+const query = reactive({ page: 1, pageSize: 12, keyword: '', status: undefined as ArticleStatus | undefined, groupId: undefined as string | undefined })
+
+const {
+  groups: articleGroups,
+  selectedGroupId,
+  modalVisible: groupModalVisible,
+  editingGroup,
+  saving: groupSaving,
+  openCreate: openGroupCreate,
+  openEdit: openGroupEdit,
+  submitGroup,
+  removeGroup,
+  selectGroup,
+} = useArticleGroups()
+
+const groupForm = reactive({ name: '', color: '#4d7c6f' })
+const DEFAULT_GROUP_COLOR = '#7d967f'
+
+watch(groupModalVisible, (visible) => {
+  if (visible) {
+    groupForm.name = editingGroup.value?.name ?? ''
+    groupForm.color = editingGroup.value?.color ?? '#4d7c6f'
+  }
+})
+
+function groupNameOf(id: string): string {
+  return articleGroups.value.find((g) => g.id === id)?.name ?? id
+}
+
+function groupStyleOf(id: string) {
+  const color = articleGroups.value.find((g) => g.id === id)?.color ?? DEFAULT_GROUP_COLOR
+  return { background: color }
+}
+
+function onSelectGroup(id: string | null) {
+  selectGroup(id)
+  query.groupId = id ?? undefined
+  search()
+}
+
+async function onSubmitGroup() {
+  try {
+    await submitGroup({ name: groupForm.name.trim(), color: groupForm.color || undefined })
+    message.success(editingGroup.value ? '分组已更新' : '分组已创建')
+  } catch (e) {
+    message.error((e as Error).message)
+  }
+}
+
+async function onRemoveGroup(group: ArticleGroup) {
+  try {
+    await removeGroup(group)
+    message.success('分组已删除')
+  } catch (e) {
+    message.error((e as Error).message)
+  }
+}
 
 async function fetchList() {
   loading.value = true
@@ -31,6 +89,7 @@ async function fetchList() {
     const params: Record<string, unknown> = { page: query.page, pageSize: query.pageSize }
     if (query.keyword) params.keyword = query.keyword
     if (query.status) params.status = query.status
+    if (query.groupId) params.groupId = query.groupId
     const res = await articleApi.list(params)
     const data = res.data as { items: Article[]; total: number }
     items.value = data.items
@@ -112,6 +171,16 @@ onMounted(fetchList)
     </div>
 
     <div class="page-scroll">
+    <div class="article-layout">
+      <article-groups-sidebar
+        :groups="articleGroups"
+        :selected-group-id="selectedGroupId"
+        @select="onSelectGroup"
+        @create="openGroupCreate"
+        @edit="openGroupEdit"
+        @remove="onRemoveGroup"
+      />
+      <div class="article-content">
     <n-spin :show="loading">
       <n-empty v-if="!items.length && !loading" description="暂无文章" />
       <div v-else :class="['article-grid', viewMode === 'list' ? 'is-list' : '']">
@@ -145,6 +214,16 @@ onMounted(fetchList)
             <strong class="card-title">{{ item.title || item.topic || item.angle || '（未命名）' }}</strong>
             <p v-if="viewMode === 'list' && item.summary" class="record-desc">{{ item.summary }}</p>
 
+            <div v-if="item.groupIds?.length" class="card-groups">
+              <span
+                v-for="gid in item.groupIds.slice(0, 3)"
+                :key="gid"
+                class="group-chip"
+                :style="groupStyleOf(gid)"
+              >{{ groupNameOf(gid) }}</span>
+              <span v-if="item.groupIds.length > 3" class="group-chip">+{{ item.groupIds.length - 3 }}</span>
+            </div>
+
             <!-- 底部工具栏（状态 + 信息在左，按钮在右） -->
             <div class="record-toolbar" @click.stop>
               <div class="toolbar-left">
@@ -176,7 +255,24 @@ onMounted(fetchList)
       @update:page="(p: number) => { query.page = p; fetchList() }"
       @update:page-size="(s: number) => { query.pageSize = s; query.page = 1; fetchList() }"
     />
+      </div>
     </div>
+    </div>
+
+    <n-modal v-model:show="groupModalVisible" preset="card" title="编辑分组" style="width: 360px">
+      <n-form>
+        <n-form-item label="名称">
+          <n-input v-model:value="groupForm.name" maxlength="64" placeholder="分组名称" />
+        </n-form-item>
+        <n-form-item label="颜色">
+          <n-color-picker v-model:value="groupForm.color" :show-alpha="false" />
+        </n-form-item>
+        <n-space justify="end">
+          <n-button @click="groupModalVisible = false">取消</n-button>
+          <n-button type="primary" :loading="groupSaving" @click="onSubmitGroup">保存</n-button>
+        </n-space>
+      </n-form>
+    </n-modal>
   </MainLayout>
 </template>
 
@@ -197,6 +293,22 @@ onMounted(fetchList)
 
 .article-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; }
 .article-grid.is-list { grid-template-columns: 1fr; }
+
+/* — 分组栏布局 — */
+.article-layout { display: flex; gap: 14px; align-items: flex-start; }
+.article-content { flex: 1; min-width: 0; }
+
+/* — 卡片分组 chip — */
+.card-groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 0; }
+.group-chip {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 8px;
+  border-radius: 999px; font-size: 11px; color: #fff; background: #7d967f;
+}
+
+@media (max-width: 900px) {
+  .article-layout { flex-direction: column; }
+  .article-layout .groups-sidebar { width: 100%; }
+}
 
 /* — 卡片 — */
 .record-card {
