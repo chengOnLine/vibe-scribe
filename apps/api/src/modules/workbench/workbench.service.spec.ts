@@ -278,6 +278,11 @@ describe('WorkbenchService', () => {
         modelId: 'model-1',
       }),
     )
+    // AI 调用可能长达 180s，事务必须显式放宽超时，否则默认 5s 超时导致事务中止
+    expect(prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.objectContaining({ timeout: expect.any(Number) }),
+    )
     expect(prisma.article.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

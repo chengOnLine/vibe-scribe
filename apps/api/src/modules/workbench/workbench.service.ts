@@ -173,7 +173,10 @@ export class WorkbenchService {
     title = title ?? directMaterials[0]?.title ?? null
 
     // 素材/文章/引用与 AI 生成在同一事务内：AI 失败整体回滚，不留残留文章
-    return this.prisma.$transaction(async (tx) => {
+    // AI 调用最长 180s，事务默认 5s 超时会先中止事务（Transaction already closed），
+    // 导致 AI 成功后写 trace/版本仍 500 且整体回滚——必须显式放宽事务超时
+    return this.prisma.$transaction(
+      async (tx) => {
       const materialIds = new Set<string>(directMaterials.map((material) => material.id))
       for (const hotspot of Array.from(new Map(hotspots.map((item) => [item.id, item])).values())) {
         const existing = await tx.material.findFirst({
@@ -257,7 +260,9 @@ export class WorkbenchService {
         materialIds: [...materialIds],
         generationTraceId: generated.generationTraceId,
       }
-    })
+      },
+      { timeout: 5 * 60 * 1000 },
+    )
   }
 
   /** 自动保存：按状态机推进状态 */
