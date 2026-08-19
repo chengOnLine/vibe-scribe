@@ -4,6 +4,7 @@ import { AIService } from './ai.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
+import { AiServiceException } from '../../common/errors/ai-service.exception'
 import {
   ModelProtocol,
   OperationActorType,
@@ -71,7 +72,7 @@ describe('AIService 模型调用与 mock 降级', () => {
     prisma = module.get(PrismaService)
   })
 
-  it('测试 key（含 test）不会发起真实模型调用，直接走 mock', async () => {
+  it('测试 key（含 test）不会发起真实模型调用，抛 50010 未配置模型', async () => {
     const testModel = {
       id: 'm-test',
       protocol: 'openai_compatible',
@@ -82,14 +83,13 @@ describe('AIService 模型调用与 mock 降级', () => {
     }
     prisma.modelConfig.findMany.mockResolvedValue([testModel])
 
-    const result = await service.generateArticle(ctx)
-
+    await expect(service.generateArticle(ctx)).rejects.toThrow(
+      '未配置可用的生成初稿模型',
+    )
     expect(fetchSpy).not.toHaveBeenCalled()
-    expect(result.body).toContain('AI 生成的正文')
-    expect(result.modelConfigId).toBe('m-test')
   })
 
-  it('真实 key 会尝试调用模型，失败时降级 mock 且不中断', async () => {
+  it('真实 key 调用失败时抛 50010，message 含具体原因', async () => {
     const realModel = {
       id: 'm-real',
       protocol: 'openai_compatible',
@@ -101,25 +101,18 @@ describe('AIService 模型调用与 mock 降级', () => {
     prisma.modelConfig.findMany.mockResolvedValue([realModel])
     fetchSpy.mockRejectedValue(new Error('network down'))
 
-    const result = await service.generateArticle(ctx)
-
+    await expect(service.generateArticle(ctx)).rejects.toThrow(
+      '生成初稿失败：network down',
+    )
     expect(fetchSpy).toHaveBeenCalled()
-    expect(result.body).toContain('AI 生成的正文') // 降级 mock
   })
 
-  it('无可用模型时直接走 mock', async () => {
+  it('无可用模型时抛 50010', async () => {
     prisma.modelConfig.findMany.mockResolvedValue([])
-    const result = await service.generateArticle(ctx)
+    await expect(service.generateArticle(ctx)).rejects.toThrow(
+      '未配置可用的生成初稿模型',
+    )
     expect(fetchSpy).not.toHaveBeenCalled()
-    expect(result.modelConfigId).toBeNull()
-  })
-
-  it('mock 初稿为 Markdown 正文：不重复输出一级标题', async () => {
-    prisma.modelConfig.findMany.mockResolvedValue([])
-    const result = await service.generateArticle(ctx)
-    expect(result.body).not.toMatch(/^\s*#(?!#)\s+/)
-    expect(result.body).toContain('## 正文')
-    expect(result.body).not.toMatch(/<h\d|<p|<ul/i)
   })
 
   it('真实模型即使返回开头一级标题，也只保留正文', async () => {
@@ -191,7 +184,20 @@ describe('AIService 模型调用与 mock 降级', () => {
   })
 
   it('空标题时用素材标题兜底', async () => {
-    prisma.modelConfig.findMany.mockResolvedValue([])
+    prisma.modelConfig.findMany.mockResolvedValue([
+      {
+        id: 'm-title',
+        protocol: 'openai_compatible',
+        modelId: 'draft-model',
+        baseUrl: 'https://api.example.com/v1',
+        apiKeyEncrypted: crypto.encrypt('sk-real-title-key-abcdefgh'),
+        purposes: ['generate_draft'],
+      },
+    ])
+    fetchSpy.mockResolvedValue({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: '正文' } }] }),
+    } as never)
     const result = await service.generateArticle(ctx)
     expect(result.title).toBe('素材A的创作灵感')
   })
@@ -254,26 +260,23 @@ describe('AIService 模型调用与 mock 降级', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(2)
       expect(result.body).toContain('第二个模型生成的正文')
-      expect(result.degraded).toBe(false)
       expect(result.modelConfigId).toBe('m-good')
     })
 
-    it('全部启用模型失败时降级 mock 并标记 degraded=true，记录最后尝试的模型', async () => {
+    it('全部启用模型失败时抛 50010 且 message 含具体原因', async () => {
       prisma.modelConfig.findMany.mockResolvedValue([
         realModel('m1', ['generate_draft']),
         realModel('m2', ['generate_draft']),
       ])
       fetchSpy.mockRejectedValue(new Error('upstream down'))
 
-      const result = await service.generateArticle(ctx)
-
+      await expect(service.generateArticle(ctx)).rejects.toThrow(
+        '生成初稿失败：upstream down',
+      )
       expect(fetchSpy).toHaveBeenCalledTimes(2)
-      expect(result.body).toContain('AI 生成的正文') // 降级 mock
-      expect(result.degraded).toBe(true)
-      expect(result.modelConfigId).toBe('m2')
     })
 
-    it('真实模型成功返回时 degraded=false', async () => {
+    it('真实模型成功返回时不带 degraded 字段', async () => {
       prisma.modelConfig.findMany.mockResolvedValue([realModel('m-ok', ['generate_draft'])])
       fetchSpy.mockResolvedValue({
         ok: true,
@@ -283,7 +286,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       const result = await service.generateArticle(ctx)
 
       expect(result.body).toContain('真实模型正文')
-      expect(result.degraded).toBe(false)
+      expect((result as Record<string, unknown>).degraded).toBeUndefined()
     })
 
     it('按用途路由排序：目标用途/通用模型优先于其他启用模型', async () => {
@@ -346,7 +349,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       )
     })
 
-    it('生成初稿全部模型失败降级 mock 时记录 partial_success 日志', async () => {
+    it('生成初稿全部模型失败时抛 50010，failed 操作日志仍记录', async () => {
       prisma.modelConfig.findMany.mockResolvedValue([
         {
           id: 'm1',
@@ -356,34 +359,16 @@ describe('AIService 模型调用与 mock 降级', () => {
           apiKeyEncrypted: crypto.encrypt('sk-real-m1-abcdefghijklmnop'),
           purposes: ['generate_draft'],
         },
-        {
-          id: 'm2',
-          protocol: 'openai_compatible',
-          modelId: 'm2',
-          baseUrl: 'https://api.example.com/v1',
-          apiKeyEncrypted: crypto.encrypt('sk-real-m2-abcdefghijklmnop'),
-          purposes: ['generate_draft'],
-        },
       ])
       fetchSpy.mockRejectedValue(new Error('upstream down'))
 
-      const result = await service.generateArticle(ctx)
+      await expect(service.generateArticle(ctx)).rejects.toThrow('upstream down')
 
-      expect(result.degraded).toBe(true)
-      // 每条真实调用失败一条 failed 日志
       expect(operationLogs.record).toHaveBeenCalledWith(
         expect.objectContaining({
           action: 'generate_draft',
           result: OperationResult.Failed,
           errorMessage: 'upstream down',
-        }),
-      )
-      // 降级一条 partial_success，attemptedModelId 为最后尝试模型
-      expect(operationLogs.record).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'generate_draft',
-          result: OperationResult.PartialSuccess,
-          detail: expect.objectContaining({ degraded: true, attemptedModelId: 'm2' }),
         }),
       )
     })
@@ -630,7 +615,9 @@ describe('AIService 模型调用与 mock 降级', () => {
         model({ id: 'rewrite', purposes: ['rewrite'] }),
       ])
       fetchSpy.mockRejectedValue(new Error('offline'))
-      await expect(service.rewriteArticle(input)).rejects.toThrow('AI 改写失败')
+      await expect(service.rewriteArticle(input)).rejects.toThrow(
+        '文章改写失败：offline',
+      )
     })
   })
 

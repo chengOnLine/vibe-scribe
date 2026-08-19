@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { CryptoService } from '../../security/crypto.service'
 import { isTestPlaceholderKey } from '../../security/key-utils'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
+import { AiServiceException } from '../../common/errors/ai-service.exception'
 import {
   GenerationAction,
   GenerationStatus,
@@ -33,8 +34,6 @@ export interface GenerateArticleResult {
   summary: string
   keywords: string[]
   modelConfigId: string | null
-  /** 是否降级为规则 mock（无可用模型或全部候选模型调用失败） */
-  degraded: boolean
 }
 
 export interface RewriteArticleInput {
@@ -161,7 +160,7 @@ export class AIService {
 
   /**
    * 生成初稿：按用途回退遍历启用模型，逐个尝试真实调用；
-   * 全部失败或无可用模型时才降级 mock（返回 degraded=true），保证创作流程不中断。
+   * 无可用真实模型或全部调用失败时抛 50010（禁止 mock 降级）。
    */
   async generateArticle(ctx: GenerateArticleContext): Promise<GenerateArticleResult> {
     const candidates = ctx.modelId
@@ -170,23 +169,23 @@ export class AIService {
           .then((m) => (m ? [m] : []))
       : await this.pickModels(ModelPurpose.GenerateDraft)
 
-    let attemptedId: string | null = null
+    let lastError: unknown = null
     for (const model of candidates) {
-      attemptedId = model.id
       if (!this.isRealKey(model.apiKeyEncrypted)) continue
       try {
         const result = await this.callModel(model, ctx)
-        return { ...result, degraded: false }
-      } catch {
-        // 回退尝试下一个启用模型；全部失败后降级 mock，保留用户上下文
+        return result
+      } catch (error) {
+        lastError = error
+        // 回退尝试下一个启用模型；全部失败后抛 50010
       }
     }
-    await this.recordDegradedLog({
-      action: 'generate_draft',
-      attemptedModelId: attemptedId,
-      reason: '无可用真实模型或全部候选模型调用失败',
-    })
-    return { ...this.mockGenerate(ctx, attemptedId), degraded: true }
+    if (!lastError) {
+      throw new AiServiceException('未配置可用的生成初稿模型')
+    }
+    throw new AiServiceException(
+      `生成初稿失败：${lastError instanceof Error ? lastError.message : '未知错误'}`,
+    )
   }
 
   async rewriteArticle(input: RewriteArticleInput): Promise<RewriteArticleResult> {
@@ -238,8 +237,8 @@ export class AIService {
       }
     }
 
-    throw new BadRequestException(
-      `AI 改写失败：${lastError instanceof Error ? lastError.message : '未知错误'}`,
+    throw new AiServiceException(
+      `文章改写失败：${lastError instanceof Error ? lastError.message : '未知错误'}`,
     )
   }
 
@@ -763,7 +762,6 @@ export class AIService {
       summary: ctx.summary ?? '',
       keywords: ctx.tags ?? [],
       modelConfigId: model.id,
-      degraded: false,
     }
   }
 
