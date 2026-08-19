@@ -102,7 +102,6 @@ export interface StructuredOpportunitySuggestion {
 
 export interface StructuredOpportunityResult {
   items: StructuredOpportunitySuggestion[]
-  degraded: boolean
   warnings: string[]
 }
 
@@ -242,7 +241,7 @@ export class AIService {
     )
   }
 
-  /** 素材摘要：路由 summarize 用途模型，写回 aiSummary 并记录 trace */
+  /** 素材摘要：路由 summarize 用途模型，写回 aiSummary 并记录 trace；失败抛 50010 */
   async summarizeMaterial(materialId: string) {
     const material = await this.prisma.material.findUnique({
       where: { id: materialId },
@@ -251,42 +250,27 @@ export class AIService {
     const text = material.body ?? material.description ?? material.title ?? ''
 
     const model = await this.pickModel(ModelPurpose.Summarize)
+    if (!model || !this.isRealKey(model.apiKeyEncrypted)) {
+      throw new AiServiceException('未配置可用的素材摘要模型')
+    }
+
     let summary: string
-    let modelConfigId = model?.id ?? null
-    if (model && this.isRealKey(model.apiKeyEncrypted)) {
-      try {
-        summary = await this.callModelText(
-          model,
-          `请为以下内容生成不超过 120 字的简洁摘要，突出核心信息：\n${text.slice(0, 4000)}`,
-          undefined,
-          {
-            action: 'summarize',
-            targetType: 'material',
-            targetId: materialId,
-            targetTitle: material.title,
-          },
-        )
-      } catch {
-        summary = this.mockSummary(text)
-        await this.recordDegradedLog({
+    try {
+      summary = await this.callModelText(
+        model,
+        `请为以下内容生成不超过 120 字的简洁摘要，突出核心信息：\n${text.slice(0, 4000)}`,
+        undefined,
+        {
           action: 'summarize',
           targetType: 'material',
           targetId: materialId,
           targetTitle: material.title,
-          attemptedModelId: model?.id,
-          reason: '真实模型调用失败',
-        })
-      }
-    } else {
-      summary = this.mockSummary(text)
-      await this.recordDegradedLog({
-        action: 'summarize',
-        targetType: 'material',
-        targetId: materialId,
-        targetTitle: material.title,
-        attemptedModelId: model?.id,
-        reason: '未配置可用模型',
-      })
+        },
+      )
+    } catch (error) {
+      throw new AiServiceException(
+        `素材摘要失败：${error instanceof Error ? error.message : '未知错误'}`,
+      )
     }
 
     const trace = await this.prisma.generationTrace.create({
@@ -294,7 +278,7 @@ export class AIService {
         targetType: GenerationTargetType.Material,
         targetId: materialId,
         action: GenerationAction.Summarize,
-        modelConfigId,
+        modelConfigId: model.id,
         requestSnapshot: { textLength: text.length },
         responseSnapshot: { summaryLength: summary.length },
         status: GenerationStatus.Success,
@@ -304,7 +288,7 @@ export class AIService {
       where: { id: materialId },
       data: { aiSummary: summary },
     })
-    return { summary, modelConfigId, traceId: trace.id }
+    return { summary, modelConfigId: model.id, traceId: trace.id }
   }
 
   /** 首页角度推荐：加载当前策略与热点后路由 recommend_opportunities 用途模型 */
@@ -363,7 +347,7 @@ export class AIService {
     const hotspots = input.hotspots.slice(0, RECOMMENDATION_HOTSPOT_INPUT_LIMIT)
     const strategy = input.strategy
     const [model] = await this.pickStrictRecommendModels()
-    if (!model) throw new BadRequestException('未配置可用的内容推荐模型')
+    if (!model) throw new AiServiceException('未配置可用的内容推荐模型')
 
     const prompt = [
       `你是内容选题策划助手。请根据当前内容策略和候选热点，推荐 ${limit} 个可执行的创作角度。`,
@@ -391,7 +375,7 @@ export class AIService {
 
     // 无推荐用途模型 → 直接失败，不降级 mock
     if (!models.length) {
-      throw new BadRequestException('未配置可用的内容推荐模型')
+      throw new AiServiceException('未配置可用的内容推荐模型')
     }
 
     for (const model of models) {
@@ -409,7 +393,6 @@ export class AIService {
         )
         return {
           items: await this.parseStructuredRecommendations(text, hotspots, limit),
-          degraded: false,
           warnings,
         }
       } catch (error) {
@@ -417,10 +400,12 @@ export class AIService {
       }
     }
 
-    // 所有推荐用途模型均调用失败 → 抛出，不降级 mock、不跨用途回退
-    throw lastError instanceof Error
-      ? lastError
-      : new Error('内容推荐模型调用失败')
+    // 所有推荐用途模型均调用失败 → 抛 50010，不降级 mock、不跨用途回退
+    throw new AiServiceException(
+      lastError instanceof Error
+        ? `内容推荐失败：${lastError.message}`
+        : '内容推荐失败：未知错误',
+    )
   }
 
   /**
@@ -451,7 +436,7 @@ export class AIService {
    * 热点富化：为缺失摘要/关键词的热点生成 summary + keywords，写回并记录 trace。
    * - 文本来源 content ?? title（截 4000 字）
    * - 已有摘要（如少数派真实摘要）不覆盖；keywords 与已有标签合并去重
-   * - 无可用模型降级 mock，不中断
+   * - 无可用模型或调用失败抛 50010，不降级
    */
   async enrichHotspot(hotspotId: string): Promise<{ summary: string; keywords: string[] }> {
     const hotspot = await this.prisma.hotspot.findUnique({ where: { id: hotspotId } })
@@ -469,58 +454,38 @@ export class AIService {
     }
 
     const text = (hotspot.content ?? hotspot.title ?? '').trim().slice(0, 4000)
-    const fallback = {
-      summary: hotspot.summary ?? this.mockSummary(text),
-      keywords: [...existingKeywords, ...this.mockKeywords(text)],
+    const model = await this.pickModel(ModelPurpose.Summarize)
+    if (!model || !this.isRealKey(model.apiKeyEncrypted)) {
+      throw new AiServiceException('未配置可用的热点补全模型')
     }
 
-    const model = await this.pickModel(ModelPurpose.Summarize)
     let summary = hotspot.summary ?? ''
     let keywords: string[] = existingKeywords
-    if (model && this.isRealKey(model.apiKeyEncrypted)) {
-      try {
-        const prompt = [
-          '请根据以下热点信息生成创作素材：',
-          text,
-          '',
-          '输出要求，每行一个：',
-          '摘要：不超过 80 字的一句话摘要',
-          '关键词：3-5 个中文关键词，用逗号分隔',
-        ].join('\n')
-        const parsed = this.parseEnrich(
-          await this.callModelText(model, prompt, undefined, {
-            action: 'enrich_hotspot',
-            targetType: 'hotspot',
-            targetId: hotspotId,
-            targetTitle: hotspot.title,
-          }),
-          fallback,
-        )
-        summary = parsed.summary
-        keywords = parsed.keywords
-      } catch {
-        summary = fallback.summary
-        keywords = fallback.keywords
-        await this.recordDegradedLog({
+    try {
+      const prompt = [
+        '请根据以下热点信息生成创作素材：',
+        text,
+        '',
+        '输出要求，每行一个：',
+        '摘要：不超过 80 字的一句话摘要',
+        '关键词：3-5 个中文关键词，用逗号分隔',
+      ].join('\n')
+      const fallback = { summary: hotspot.summary ?? '', keywords: existingKeywords }
+      const parsed = this.parseEnrich(
+        await this.callModelText(model, prompt, undefined, {
           action: 'enrich_hotspot',
           targetType: 'hotspot',
           targetId: hotspotId,
           targetTitle: hotspot.title,
-          attemptedModelId: model?.id,
-          reason: '真实模型调用失败',
-        })
-      }
-    } else {
-      summary = fallback.summary
-      keywords = fallback.keywords
-      await this.recordDegradedLog({
-        action: 'enrich_hotspot',
-        targetType: 'hotspot',
-        targetId: hotspotId,
-        targetTitle: hotspot.title,
-        attemptedModelId: model?.id,
-        reason: '未配置可用模型',
-      })
+        }),
+        fallback,
+      )
+      summary = parsed.summary
+      keywords = parsed.keywords
+    } catch (error) {
+      throw new AiServiceException(
+        `热点补全失败：${error instanceof Error ? error.message : '未知错误'}`,
+      )
     }
 
     const merged = Array.from(new Set([...existingKeywords, ...keywords])).slice(0, 6)
@@ -534,7 +499,7 @@ export class AIService {
         targetType: GenerationTargetType.Hotspot,
         targetId: hotspotId,
         action: GenerationAction.Summarize,
-        modelConfigId: model?.id ?? null,
+        modelConfigId: model.id,
         requestSnapshot: { textLength: text.length },
         responseSnapshot: { summaryLength: summary.length, keywordCount: merged.length },
         status: GenerationStatus.Success,
@@ -567,15 +532,6 @@ export class AIService {
       summary: summary || fallback.summary,
       keywords: keywords.length ? keywords.slice(0, 6) : fallback.keywords,
     }
-  }
-
-  /** mock 关键词：标题首个语义段 + 标题前段兜底 */
-  private mockKeywords(text: string): string[] {
-    const t = text.trim()
-    if (!t) return []
-    const seg = t.split(/[丨|,，。！？!?：:\s]/)[0]?.trim()
-    const kw = seg && seg.length >= 2 ? seg.slice(0, 20) : t.slice(0, 20)
-    return Array.from(new Set([kw, t.slice(0, 12)].filter(Boolean)))
   }
 
   /** 真实模型单文本调用，返回原始文本 */
@@ -771,67 +727,6 @@ export class AIService {
     if (t) return t
     if (ctx.materialTitles) return `${ctx.materialTitles}的创作灵感`
     return '新文章初稿'
-  }
-
-  /** 降级 mock 时记录 partial_success 操作日志（无请求/响应体），便于排查降级原因 */
-  private async recordDegradedLog(input: {
-    action: string
-    targetType?: string
-    targetId?: string | null
-    targetTitle?: string | null
-    attemptedModelId?: string | null
-    reason: string
-  }) {
-    await this.operationLogs.record({
-      actorType: OperationActorType.Ai,
-      module: 'ai',
-      action: input.action,
-      result: OperationResult.PartialSuccess,
-      targetType: input.targetType ?? 'ai_model',
-      targetId: input.targetId ?? input.attemptedModelId ?? null,
-      targetTitle: input.targetTitle ?? null,
-      summary: `AI 操作降级为规则 mock：${input.reason}`,
-      detail: {
-        degraded: true,
-        reason: input.reason,
-        attemptedModelId: input.attemptedModelId ?? null,
-      },
-    })
-  }
-
-  /** 规则 mock 生成初稿 */
-  private mockGenerate(
-    ctx: GenerateArticleContext,
-    modelConfigId: string | null,
-  ): GenerateArticleResult {
-    const title = this.fallbackTitle(ctx)
-    const body = [
-      `基于引用素材${ctx.materialTitles ? `（${ctx.materialTitles}）` : ''}生成的内容草稿。`,
-      '',
-      '## 正文',
-      '',
-      ctx.strategyPrompt ? `内容策略：${ctx.strategyPrompt}` : '',
-      ctx.stylePrompt ? `风格要求：${ctx.stylePrompt}` : '',
-      '这里是 AI 生成的正文。接入真实模型后，将根据素材、策略与风格生成完整正文。',
-      ctx.instruction ? `用户补充要求：${ctx.instruction}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n')
-    return {
-      title,
-      body,
-      summary: ctx.summary ?? '',
-      keywords: ctx.tags ?? [],
-      modelConfigId,
-      degraded: true,
-    }
-  }
-
-  /** mock 摘要：截取正文前 120 字（诚实截断，非伪造） */
-  private mockSummary(text: string): string {
-    const plain = text.replace(/\s+/g, ' ').trim()
-    if (!plain) return '暂无内容可摘要'
-    return plain.length > 120 ? `${plain.slice(0, 120)}…` : plain
   }
 
   private formatPromptValue(value: unknown, fallback = '未设置') {

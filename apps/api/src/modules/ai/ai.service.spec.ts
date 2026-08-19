@@ -622,11 +622,11 @@ describe('AIService 模型调用与 mock 降级', () => {
   })
 
   describe('summarizeMaterial 素材摘要', () => {
-    it('测试 key 走 mock 摘要，写回 aiSummary 并记录 trace', async () => {
+    it('测试 key 视为无真实模型，抛 50010 未配置模型', async () => {
       prisma.material.findUnique.mockResolvedValue({
         id: 'mat-1',
         title: '测试素材',
-        body: '这是一段用于测试的素材正文，包含了足够长的内容来验证摘要逻辑是否正常工作。'.repeat(5),
+        body: '素材正文',
         description: null,
       })
       prisma.modelConfig.findMany.mockResolvedValue([{
@@ -637,16 +637,10 @@ describe('AIService 模型调用与 mock 降级', () => {
         apiKeyEncrypted: crypto.encrypt('sk-test-summary-key'),
         purposes: ['summarize'],
       }])
-      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-sum' })
-      prisma.material.update.mockResolvedValue({})
 
-      const result = await service.summarizeMaterial('mat-1')
-      expect(result.summary).toContain('…')
-      expect(result.traceId).toBe('trace-sum')
-      expect(prisma.material.update).toHaveBeenCalledWith({
-        where: { id: 'mat-1' },
-        data: { aiSummary: result.summary },
-      })
+      await expect(service.summarizeMaterial('mat-1')).rejects.toThrow(
+        '未配置可用的素材摘要模型',
+      )
       expect(fetchSpy).not.toHaveBeenCalled()
     })
 
@@ -695,7 +689,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       )
     })
 
-    it('素材摘要无可用模型时记录 partial_success 降级日志', async () => {
+    it('素材摘要无可用模型时抛 50010', async () => {
       prisma.material.findUnique.mockResolvedValue({
         id: 'mat-1',
         title: '素材标题',
@@ -703,21 +697,35 @@ describe('AIService 模型调用与 mock 降级', () => {
         description: null,
       })
       prisma.modelConfig.findMany.mockResolvedValue([])
-      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-sum' })
-      prisma.material.update.mockResolvedValue({})
 
-      await service.summarizeMaterial('mat-1')
-
-      expect(operationLogs.record).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'summarize',
-          result: OperationResult.PartialSuccess,
-          targetType: 'material',
-          targetId: 'mat-1',
-          detail: expect.objectContaining({ degraded: true }),
-        }),
+      await expect(service.summarizeMaterial('mat-1')).rejects.toThrow(
+        '未配置可用的素材摘要模型',
       )
       expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('素材摘要真实调用失败时抛 50010 且 message 含原因', async () => {
+      prisma.material.findUnique.mockResolvedValue({
+        id: 'mat-1',
+        title: '素材标题',
+        body: '素材正文内容',
+        description: null,
+      })
+      prisma.modelConfig.findMany.mockResolvedValue([
+        {
+          id: 'm-sum',
+          protocol: 'openai_compatible',
+          modelId: 'summary-model',
+          baseUrl: 'https://api.example.com/v1',
+          apiKeyEncrypted: crypto.encrypt('sk-real-summary-log-abcdefgh'),
+          purposes: ['summarize'],
+        },
+      ])
+      fetchSpy.mockRejectedValue(new Error('model timeout'))
+
+      await expect(service.summarizeMaterial('mat-1')).rejects.toThrow(
+        '素材摘要失败：model timeout',
+      )
     })
   })
 
@@ -767,7 +775,6 @@ describe('AIService 模型调用与 mock 降级', () => {
         limit: 3,
       })
 
-      expect(result.degraded).toBe(false)
       expect(result.items[0].hotspots.map((item) => item.hotspotId)).toEqual([
         'h1',
         'h2',
@@ -813,7 +820,6 @@ describe('AIService 模型调用与 mock 降级', () => {
         limit: 1,
       })
 
-      expect(result.degraded).toBe(false)
       expect(result.items[0].title).toBe('Cursor 转 Codex 后怎么选')
     })
 
@@ -1565,7 +1571,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       expect(fetchSpy).not.toHaveBeenCalled()
     })
 
-    it('测试 key 走 mock：基于标题生成关键词并写回，保留已有摘要', async () => {
+    it('测试 key 视为无真实模型，抛 50010 未配置模型', async () => {
       prisma.hotspot.findUnique.mockResolvedValue({
         id: 'h2',
         title: 'AI 写作工具实测，从选题到成稿',
@@ -1581,23 +1587,10 @@ describe('AIService 模型调用与 mock 降级', () => {
         apiKeyEncrypted: crypto.encrypt('sk-test-summary-key'),
         purposes: ['summarize'],
       }])
-      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-h' })
-      prisma.hotspot.update.mockResolvedValue({})
 
-      const result = await service.enrichHotspot('h2')
-      // 保留已有真实摘要
-      expect(result.summary).toBe('少数派真实摘要')
-      expect(result.keywords.length).toBeGreaterThan(0)
-      expect(prisma.hotspot.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'h2' },
-          data: expect.objectContaining({
-            keywords: expect.any(Array),
-          }),
-        }),
+      await expect(service.enrichHotspot('h2')).rejects.toThrow(
+        '未配置可用的热点补全模型',
       )
-      // 已有摘要不覆盖
-      expect(prisma.hotspot.update.mock.calls[0][0].data.summary).toBeUndefined()
       expect(fetchSpy).not.toHaveBeenCalled()
     })
 
@@ -1649,7 +1642,7 @@ describe('AIService 模型调用与 mock 降级', () => {
       )
     })
 
-    it('热点补全无可用模型时记录 partial_success 降级日志', async () => {
+    it('热点补全无可用模型时抛 50010', async () => {
       prisma.hotspot.findUnique.mockResolvedValue({
         id: 'h1',
         title: '热点标题',
@@ -1658,21 +1651,36 @@ describe('AIService 模型调用与 mock 降级', () => {
         content: '热点正文内容',
       })
       prisma.modelConfig.findMany.mockResolvedValue([])
-      prisma.hotspot.update.mockResolvedValue({})
-      prisma.generationTrace.create.mockResolvedValue({ id: 'trace-h' })
 
-      await service.enrichHotspot('h1')
-
-      expect(operationLogs.record).toHaveBeenCalledWith(
-        expect.objectContaining({
-          action: 'enrich_hotspot',
-          result: OperationResult.PartialSuccess,
-          targetType: 'hotspot',
-          targetId: 'h1',
-          detail: expect.objectContaining({ degraded: true }),
-        }),
+      await expect(service.enrichHotspot('h1')).rejects.toThrow(
+        '未配置可用的热点补全模型',
       )
       expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    it('热点补全真实调用失败时抛 50010 且 message 含原因', async () => {
+      prisma.hotspot.findUnique.mockResolvedValue({
+        id: 'h1',
+        title: '热点标题',
+        summary: null,
+        keywords: [],
+        content: '热点正文内容',
+      })
+      prisma.modelConfig.findMany.mockResolvedValue([
+        {
+          id: 'm-enrich',
+          protocol: 'openai_compatible',
+          modelId: 'enrich-model',
+          baseUrl: 'https://api.example.com/v1',
+          apiKeyEncrypted: crypto.encrypt('sk-real-enrich-log-abcdefgh'),
+          purposes: ['summarize'],
+        },
+      ])
+      fetchSpy.mockRejectedValue(new Error('gateway timeout'))
+
+      await expect(service.enrichHotspot('h1')).rejects.toThrow(
+        '热点补全失败：gateway timeout',
+      )
     })
   })
 })
