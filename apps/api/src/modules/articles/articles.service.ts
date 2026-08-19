@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import {
   ArticleStatus,
   ArticleSourceMode,
@@ -10,6 +10,9 @@ import type { PageResult } from '../../common/response'
 import type { CreateArticleDto } from './dto/create-article.dto'
 import type { UpdateArticleDto } from './dto/update-article.dto'
 import type { ArticleQueryDto } from './dto/article-query.dto'
+import type { CreateArticleGroupDto } from './dto/article-group.dto'
+import type { UpdateArticleGroupDto } from './dto/article-group.dto'
+import type { SetArticleGroupsDto } from './dto/article-group.dto'
 
 /** 文章关联数据 */
 const articleInclude = {
@@ -21,6 +24,7 @@ const articleInclude = {
       },
     },
   },
+  groupMembers: { select: { groupId: true } },
 }
 
 /** 按 coverImageIds 填充封面图片详情 */
@@ -91,8 +95,9 @@ export class ArticlesService {
   }
 
   async findPage(query: ArticleQueryDto): Promise<PageResult<unknown>> {
-    const { page = 1, pageSize = 20, keyword, status, timeRange } = query
+    const { page = 1, pageSize = 20, keyword, status, timeRange, groupId } = query
     const where = {
+      ...(groupId ? { groupMembers: { some: { groupId } } } : {}),
       ...(keyword
         ? {
             OR: [
@@ -219,6 +224,130 @@ export class ArticlesService {
     return { deleted: true }
   }
 
+  async listGroups() {
+    const groups = await this.prisma.articleGroup.findMany({
+      orderBy: { createdAt: 'asc' },
+      include: { _count: { select: { members: true } } },
+    })
+    return groups.map((group) => this.toGroupView(group))
+  }
+
+  async createGroup(dto: CreateArticleGroupDto) {
+    const name = dto.name.trim()
+    await this.assertGroupNameAvailable(name)
+    const group = await this.prisma.articleGroup.create({
+      data: { name, color: dto.color ?? null },
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'create_group',
+      targetType: 'article_group',
+      targetId: group.id,
+      targetTitle: name,
+      summary: `创建分组：${name}`,
+    })
+    return this.toGroupView(group)
+  }
+
+  async updateGroup(id: string, dto: UpdateArticleGroupDto) {
+    if (dto.name === undefined && dto.color === undefined) {
+      throw new BadRequestException('至少提供一个字段')
+    }
+    const existing = await this.prisma.articleGroup.findUnique({ where: { id } })
+    if (!existing) throw new NotFoundException('分组不存在')
+    const name = dto.name?.trim()
+    if (name !== undefined) await this.assertGroupNameAvailable(name, id)
+    const updated = await this.prisma.articleGroup.update({
+      where: { id },
+      data: {
+        ...(name !== undefined ? { name } : {}),
+        ...(dto.color !== undefined ? { color: dto.color } : {}),
+      },
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'update_group',
+      targetType: 'article_group',
+      targetId: id,
+      targetTitle: updated.name,
+      summary: `更新分组：${updated.name}`,
+    })
+    return this.toGroupView(updated)
+  }
+
+  async deleteGroup(id: string) {
+    const existing = await this.prisma.articleGroup.findUnique({ where: { id } })
+    if (!existing) throw new NotFoundException('分组不存在')
+    await this.prisma.articleGroup.delete({ where: { id } })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'delete_group',
+      targetType: 'article_group',
+      targetId: id,
+      targetTitle: existing.name,
+      summary: `删除分组：${existing.name}`,
+    })
+    return { deleted: true }
+  }
+
+  async setArticleGroups(articleId: string, dto: SetArticleGroupsDto) {
+    const article = await this.prisma.article.findUnique({ where: { id: articleId } })
+    if (!article) throw new NotFoundException('文章不存在')
+    const groupIds = Array.from(new Set(dto.groupIds))
+    if (groupIds.length) {
+      const found = await this.prisma.articleGroup.count({ where: { id: { in: groupIds } } })
+      if (found !== groupIds.length) throw new BadRequestException('包含不存在的分组')
+    }
+    await this.prisma.$transaction([
+      this.prisma.articleGroupMember.deleteMany({ where: { articleId } }),
+      this.prisma.articleGroupMember.createMany({
+        data: groupIds.map((groupId) => ({ articleId, groupId })),
+      }),
+    ])
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'set_article_groups',
+      targetType: 'article',
+      targetId: articleId,
+      targetTitle: article.title,
+      metadata: { groupIds },
+      summary: `设置文章分组（${groupIds.length} 个）`,
+    })
+    return { articleId, groupIds }
+  }
+
+  private async assertGroupNameAvailable(name: string, excludeId?: string) {
+    const normalized = name.trim().toLowerCase()
+    const groups = await this.prisma.articleGroup.findMany({
+      where: excludeId ? { id: { not: excludeId } } : {},
+      select: { id: true, name: true },
+    })
+    const clash = groups.find((g) => g.name.trim().toLowerCase() === normalized)
+    if (clash) throw new ConflictException('分组已存在')
+  }
+
+  private toGroupView(group: {
+    id: string
+    name: string
+    color?: string | null
+    createdAt: Date
+    updatedAt: Date
+    _count?: { members?: number }
+  }) {
+    return {
+      id: group.id,
+      name: group.name,
+      color: group.color ?? null,
+      createdAt: group.createdAt.toISOString(),
+      updatedAt: group.updatedAt.toISOString(),
+      articleCount: group._count?.members ?? 0,
+    }
+  }
+
   private timeRangeStart(range: 'today' | '7d' | '30d'): Date {
     const now = new Date()
     const days = range === 'today' ? 1 : range === '7d' ? 7 : 30
@@ -243,16 +372,18 @@ export class ArticlesService {
         }
       }[]
       coverImages?: unknown[]
+      groupMembers?: { groupId: string }[]
     },
     withMaterials = false,
   ) {
-    const { tags, coverImageIds, _count, materials, coverImages, ...rest } = record
+    const { tags, coverImageIds, _count, materials, coverImages, groupMembers, ...rest } = record
     const view: Record<string, unknown> = {
       ...rest,
       tags: Array.isArray(tags) ? tags : [],
       coverImageIds: Array.isArray(coverImageIds) ? coverImageIds : [],
       coverImages: coverImages ?? [],
       referencedMaterialCount: _count?.materials ?? 0,
+      groupIds: (groupMembers ?? []).map((m: { groupId: string }) => m.groupId),
     }
     if (withMaterials && materials) {
       view.referencedMaterials = materials.map((m) => ({

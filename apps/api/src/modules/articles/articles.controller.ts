@@ -12,6 +12,9 @@ import { ArticlesService } from './articles.service'
 import { CreateArticleDto } from './dto/create-article.dto'
 import { UpdateArticleDto } from './dto/update-article.dto'
 import { ArticleQueryDto } from './dto/article-query.dto'
+import { CreateArticleGroupDto } from './dto/article-group.dto'
+import { UpdateArticleGroupDto } from './dto/article-group.dto'
+import { SetArticleGroupsDto } from './dto/article-group.dto'
 
 @Controller('articles')
 export class ArticlesController {
@@ -25,6 +28,31 @@ export class ArticlesController {
   @Post()
   create(@Body() dto: CreateArticleDto) {
     return this.service.create(dto)
+  }
+
+  @Get('groups')
+  listGroups() {
+    return this.service.listGroups()
+  }
+
+  @Post('groups')
+  createGroup(@Body() dto: CreateArticleGroupDto) {
+    return this.service.createGroup(dto)
+  }
+
+  @Patch('groups/:groupId')
+  updateGroup(@Param('groupId') groupId: string, @Body() dto: UpdateArticleGroupDto) {
+    return this.service.updateGroup(groupId, dto)
+  }
+
+  @Delete('groups/:groupId')
+  deleteGroup(@Param('groupId') groupId: string) {
+    return this.service.deleteGroup(groupId)
+  }
+
+  @Post(':id/groups')
+  setArticleGroups(@Param('id') id: string, @Body() dto: SetArticleGroupsDto) {
+    return this.service.setArticleGroups(id, dto)
   }
 
   @Get(':id')

@@ -10,4 +10,8 @@ export class ArticleQueryDto extends PageQueryDto {
   @IsOptional()
   @IsIn(['today', '7d', '30d'])
   timeRange?: 'today' | '7d' | '30d'
+
+  @IsOptional()
+  @IsString()
+  groupId?: string
 }
