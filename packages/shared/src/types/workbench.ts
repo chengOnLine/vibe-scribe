@@ -22,7 +22,6 @@ export interface AiDraftResult {
   articleId: string
   materialIds: string[]
   generationTraceId: string
-  degraded: boolean
 }
 
 export interface ArticleVariant {

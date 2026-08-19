@@ -251,7 +251,6 @@ export class WorkbenchService {
       articleId: article.id,
       materialIds: [...materialIds],
       generationTraceId: generated.generationTraceId,
-      degraded: generated.degraded,
     }
   }
 
@@ -549,8 +548,6 @@ export class WorkbenchService {
       summary: generated.summary,
       keywords: generated.keywords,
       generationTraceId: trace.id,
-      // 无可用模型或全部候选模型调用失败时降级为规则 mock，前端据此提示「AI 暂不可用」
-      degraded: generated.degraded,
     }
   }
 

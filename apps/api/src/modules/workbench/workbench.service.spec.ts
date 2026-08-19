@@ -15,7 +15,6 @@ const aiMock = {
     summary: '摘要',
     keywords: ['AI'],
     modelConfigId: null,
-    degraded: false,
   }),
 }
 
@@ -289,7 +288,7 @@ describe('WorkbenchService', () => {
       }),
     )
     expect(result).toEqual(
-      expect.objectContaining({ articleId: 'article-1', degraded: false }),
+      expect.objectContaining({ articleId: 'article-1' }),
     )
   })
 

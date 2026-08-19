@@ -173,13 +173,11 @@ export class DashboardService {
             angle: item.angle,
             reason: item.reason,
             score: item.score,
-            verificationStatus: recommendation.degraded
-              ? OpportunityVerificationStatus.Degraded
-              : OpportunityVerificationStatus.Verified,
-            degraded: recommendation.degraded,
+            verificationStatus: OpportunityVerificationStatus.Verified,
+            degraded: false,
             strategyId: strategy?.id ?? null,
             ...(strategy ? { styleSnapshot: { strategyName: strategy.name } } : {}),
-            generationSnapshot: { source: recommendation.degraded ? 'rules' : 'ai' },
+            generationSnapshot: { source: 'ai' },
             warnings: [...warnings, ...recommendation.warnings],
             hotspots: {
               createMany: {
@@ -202,7 +200,7 @@ export class DashboardService {
       targetType: 'recommendation',
       metadata: {
         generatedCount: created.length,
-        degradedCount: recommendation.degraded ? created.length : 0,
+        degradedCount: 0,
         ...(created.length ? { batchId } : {}),
       },
       summary: `刷新推荐：生成 ${created.length} 条`,
