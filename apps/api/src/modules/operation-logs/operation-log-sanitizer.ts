@@ -4,6 +4,7 @@
  * 用于在写入 operation_logs 前对 detail / diff / metadata 等 JSON 字段做脱敏：
  * - 敏感 key（apiKey/authorization/cookie/password/token/secret 等）替换为 [REDACTED]
  * - body/content/prompt/response 超过 500 字符时截断
+ * - requestContent/payloadText/bodyText（AI 模型调用请求/响应）保留全文，便于完整排查
  * - 数组超过 20 项时截断并标记
  * - 深度达到 4 后停止递归，值原样返回
  */
@@ -23,10 +24,9 @@ const BIG_STRING_KEYS = new Set([
   'content',
   'prompt',
   'response',
-  'requestcontent',
-  'payloadtext',
-  'bodytext',
 ])
+// 注意：requestContent / payloadText / bodyText（AI 模型调用请求/响应）刻意不在
+// BIG_STRING_KEYS 中——保留全文入库，便于完整排查，仅 headers 等敏感字段被脱敏。
 
 const MAX_ARRAY_ITEMS = 20
 const MAX_STRING_LENGTH = 500

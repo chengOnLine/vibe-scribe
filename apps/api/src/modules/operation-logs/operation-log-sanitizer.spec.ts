@@ -57,7 +57,7 @@ describe('sanitizeOperationLogValue', () => {
     })
   })
 
-  it('requestContent/payloadText/bodyText 超过 500 字符时截断并追加省略号', () => {
+  it('requestContent/payloadText/bodyText 保留全文（AI 调用日志需完整可查）', () => {
     const long = 'x'.repeat(600)
     const result = sanitizeOperationLogValue({
       requestContent: long,
@@ -65,9 +65,9 @@ describe('sanitizeOperationLogValue', () => {
       bodyText: long,
     })
     expect(result).toEqual({
-      requestContent: `${'x'.repeat(500)}…`,
-      payloadText: `${'x'.repeat(500)}…`,
-      bodyText: `${'x'.repeat(500)}…`,
+      requestContent: long,
+      payloadText: long,
+      bodyText: long,
     })
   })
 
