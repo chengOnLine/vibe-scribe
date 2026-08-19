@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NPopconfirm } from 'naive-ui'
 import type { ArticleGroup } from '@vibe-scribe/shared'
 
 defineProps<{
@@ -57,9 +58,25 @@ const emit = defineEmits<{
         type="button"
         class="group-more"
         aria-label="分组操作"
-        title="重命名 / 改色 / 删除"
+        title="重命名 / 改色"
         @click.stop="emit('edit', group)"
       >⋯</button>
+      <n-popconfirm
+        @positive-click="emit('remove', group)"
+        positive-text="删除"
+        negative-text="取消"
+      >
+        <template #trigger>
+          <button
+            type="button"
+            class="group-del"
+            aria-label="删除分组"
+            title="删除分组"
+            @click.stop
+          >×</button>
+        </template>
+        删除分组「{{ group.name }}」？文章本身不受影响。
+      </n-popconfirm>
     </div>
 
     <div v-if="!groups.length" class="groups-empty">暂无分组，点击 + 新建</div>
@@ -110,5 +127,12 @@ const emit = defineEmits<{
 }
 .group-row:hover .group-more { opacity: 1; }
 .group-more:hover { background: var(--vs-bg); color: var(--vs-text); }
+.group-del {
+  position: absolute; right: 28px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--vs-text-secondary); cursor: pointer; opacity: 0; font-size: 15px; line-height: 1;
+}
+.group-row:hover .group-del { opacity: 1; }
+.group-del:hover { background: #fbe9e7; color: #b45e45; }
 .groups-empty { padding: 8px 4px; font-size: 12px; color: var(--vs-text-muted); }
 </style>

@@ -43,6 +43,33 @@ const {
 const groupForm = reactive({ name: '', color: '#4d7c6f' })
 const DEFAULT_GROUP_COLOR = '#7d967f'
 
+// 移动文章到分组
+const moveModalVisible = ref(false)
+const moveTarget = ref<Article | null>(null)
+const moveGroupIds = ref<string[]>([])
+const moveSaving = ref(false)
+
+function openMoveModal(item: Article) {
+  moveTarget.value = item
+  moveGroupIds.value = item.groupIds ?? []
+  moveModalVisible.value = true
+}
+
+async function submitMoveGroups() {
+  if (!moveTarget.value) return
+  moveSaving.value = true
+  try {
+    await articleApi.setArticleGroups(moveTarget.value.id, moveGroupIds.value)
+    message.success('分组已更新')
+    moveModalVisible.value = false
+    fetchList()
+  } catch (e) {
+    message.error((e as Error).message)
+  } finally {
+    moveSaving.value = false
+  }
+}
+
 watch(groupModalVisible, (visible) => {
   if (visible) {
     groupForm.name = editingGroup.value?.name ?? ''
@@ -170,7 +197,6 @@ onMounted(fetchList)
       </div>
     </div>
 
-    <div class="page-scroll">
     <div class="article-layout">
       <article-groups-sidebar
         :groups="articleGroups"
@@ -180,7 +206,7 @@ onMounted(fetchList)
         @edit="openGroupEdit"
         @remove="onRemoveGroup"
       />
-      <div class="article-content">
+      <div class="page-scroll article-content">
     <n-spin :show="loading">
       <n-empty v-if="!items.length && !loading" description="暂无文章" />
       <div v-else :class="['article-grid', viewMode === 'list' ? 'is-list' : '']">
@@ -233,6 +259,7 @@ onMounted(fetchList)
               </div>
               <div class="toolbar-right">
                 <n-button class="btn-outline" size="small" @click="openWorkbench(item.id)">打开</n-button>
+                <n-button class="btn-outline" size="small" @click="openMoveModal(item)">移动</n-button>
                 <n-button v-if="item.status !== 'archived'" class="btn-outline" size="small" @click="archive(item)">归档</n-button>
                 <n-button v-else class="btn-outline" size="small" @click="restore(item)">恢复</n-button>
                 <n-popconfirm @positive-click="removeItem(item)">
@@ -257,7 +284,6 @@ onMounted(fetchList)
     />
       </div>
     </div>
-    </div>
 
     <n-modal v-model:show="groupModalVisible" preset="card" title="编辑分组" style="width: 360px">
       <n-form>
@@ -272,6 +298,21 @@ onMounted(fetchList)
           <n-button type="primary" :loading="groupSaving" @click="onSubmitGroup">保存</n-button>
         </n-space>
       </n-form>
+    </n-modal>
+
+    <n-modal v-model:show="moveModalVisible" preset="card" title="移动到分组" style="width: 380px">
+      <p class="move-desc">为「{{ moveTarget?.title || moveTarget?.topic || '未命名' }}」设置所属分组（可多选，取消勾选即移出）</p>
+      <n-select
+        v-model:value="moveGroupIds"
+        multiple
+        clearable
+        :options="articleGroups.map((g) => ({ label: g.name, value: g.id }))"
+        placeholder="选择分组"
+      />
+      <n-space justify="end" style="margin-top: 16px">
+        <n-button @click="moveModalVisible = false">取消</n-button>
+        <n-button type="primary" :loading="moveSaving" @click="submitMoveGroups">保存</n-button>
+      </n-space>
     </n-modal>
   </MainLayout>
 </template>
@@ -294,9 +335,22 @@ onMounted(fetchList)
 .article-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; }
 .article-grid.is-list { grid-template-columns: 1fr; }
 
-/* — 分组栏布局 — */
-.article-layout { display: flex; gap: 14px; align-items: flex-start; }
-.article-content { flex: 1; min-width: 0; }
+.move-desc {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--vs-text-secondary);
+  line-height: 1.6;
+}
+
+/* — 分组栏布局：分组栏独立固定，文章列表区独立滚动 — */
+.article-layout {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+  flex: 1;
+  min-height: 0;
+}
+.article-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
 /* — 卡片分组 chip — */
 .card-groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 0; }
