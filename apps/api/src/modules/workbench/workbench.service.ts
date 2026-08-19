@@ -63,13 +63,16 @@ export class WorkbenchService {
   ) {}
 
   /** 打开工作台文章 */
-  async getArticle(articleId: string) {
-    const article = await this.prisma.article.findUnique({
+  async getArticle(
+    articleId: string,
+    prisma: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    const article = await prisma.article.findUnique({
       where: { id: articleId },
       include: workbenchInclude,
     })
     if (!article) throw new NotFoundException('文章不存在')
-    return this.resolveView(article)
+    return this.resolveView(article, prisma)
   }
 
   /** 创建空文章（工作台新建） */
@@ -169,89 +172,92 @@ export class WorkbenchService {
     }
     title = title ?? directMaterials[0]?.title ?? null
 
-    const materialIds = new Set<string>(directMaterials.map((material) => material.id))
-    for (const hotspot of Array.from(new Map(hotspots.map((item) => [item.id, item])).values())) {
-      const existing = await this.prisma.material.findFirst({
-        where: { hotspotId: hotspot.id, status: { not: MaterialStatus.Archived } },
+    // 素材/文章/引用与 AI 生成在同一事务内：AI 失败整体回滚，不留残留文章
+    return this.prisma.$transaction(async (tx) => {
+      const materialIds = new Set<string>(directMaterials.map((material) => material.id))
+      for (const hotspot of Array.from(new Map(hotspots.map((item) => [item.id, item])).values())) {
+        const existing = await tx.material.findFirst({
+          where: { hotspotId: hotspot.id, status: { not: MaterialStatus.Archived } },
+        })
+        const material =
+          existing ??
+          (await tx.material.create({
+            data: {
+              type: MaterialType.Article,
+              title: hotspot.title,
+              keyword: hotspot.keyword ?? hotspot.title,
+              keywords: Array.isArray(hotspot.keywords)
+                ? hotspot.keywords
+                : [hotspot.keyword ?? hotspot.title],
+              body: hotspot.content,
+              aiSummary: hotspot.summary,
+              sourceType: MaterialSourceType.HotspotRadar,
+              hotspotId: hotspot.id,
+              sourceId: hotspot.sourceId,
+              sourceText: hotspot.sourceText,
+              originalUrl: hotspot.sourceUrl,
+              collectedAt: hotspot.collectedAt,
+              status: MaterialStatus.Active,
+            },
+          }))
+        materialIds.add(material.id)
+      }
+
+      const article = await tx.article.create({
+        data: {
+          title,
+          topic: title,
+          angle,
+          summary,
+          strategyId,
+          styleId: style.id,
+          sourceMode,
+          status: ArticleStatus.Idea,
+        },
       })
-      const material =
-        existing ??
-        (await this.prisma.material.create({
-          data: {
-            type: MaterialType.Article,
-            title: hotspot.title,
-            keyword: hotspot.keyword ?? hotspot.title,
-            keywords: Array.isArray(hotspot.keywords)
-              ? hotspot.keywords
-              : [hotspot.keyword ?? hotspot.title],
-            body: hotspot.content,
-            aiSummary: hotspot.summary,
-            sourceType: MaterialSourceType.HotspotRadar,
-            hotspotId: hotspot.id,
-            sourceId: hotspot.sourceId,
-            sourceText: hotspot.sourceText,
-            originalUrl: hotspot.sourceUrl,
-            collectedAt: hotspot.collectedAt,
-            status: MaterialStatus.Active,
+
+      for (const materialId of materialIds) {
+        await tx.articleMaterial.upsert({
+          where: {
+            articleId_materialId_usageType: {
+              articleId: article.id,
+              materialId,
+              usageType: 'reference',
+            },
           },
-        }))
-      materialIds.add(material.id)
-    }
-
-    const article = await this.prisma.article.create({
-      data: {
-        title,
-        topic: title,
-        angle,
-        summary,
-        strategyId,
-        styleId: style.id,
-        sourceMode,
-        status: ArticleStatus.Idea,
-      },
-    })
-
-    for (const materialId of materialIds) {
-      await this.prisma.articleMaterial.upsert({
-        where: {
-          articleId_materialId_usageType: {
+          update: {},
+          create: {
             articleId: article.id,
             materialId,
             usageType: 'reference',
+            addedBy: 'user',
           },
-        },
-        update: {},
-        create: {
-          articleId: article.id,
-          materialId,
-          usageType: 'reference',
-          addedBy: 'user',
+        })
+      }
+
+      const generated = await this.generateDraft(article.id, {
+        styleId: style.id,
+        modelId: model.id,
+        instruction: dto.instruction,
+      }, tx)
+      await tx.article.update({
+        where: { id: article.id },
+        data: {
+          title: generated.title,
+          body: generated.body,
+          summary: generated.summary,
+          tags: generated.keywords,
+          styleId: style.id,
+          status: ArticleStatus.Draft,
         },
       })
-    }
 
-    const generated = await this.generateDraft(article.id, {
-      styleId: style.id,
-      modelId: model.id,
-      instruction: dto.instruction,
+      return {
+        articleId: article.id,
+        materialIds: [...materialIds],
+        generationTraceId: generated.generationTraceId,
+      }
     })
-    await this.prisma.article.update({
-      where: { id: article.id },
-      data: {
-        title: generated.title,
-        body: generated.body,
-        summary: generated.summary,
-        tags: generated.keywords,
-        styleId: style.id,
-        status: ArticleStatus.Draft,
-      },
-    })
-
-    return {
-      articleId: article.id,
-      materialIds: [...materialIds],
-      generationTraceId: generated.generationTraceId,
-    }
   }
 
   /** 自动保存：按状态机推进状态 */
@@ -425,8 +431,12 @@ export class WorkbenchService {
    * AI 根据素材生成初稿（Phase 3 前为 mock）：
    * 返回标题/正文/摘要/关键词，写入 GenerationTrace，不覆盖用户未确认内容
    */
-  async generateDraft(articleId: string, dto: GenerateDraftDto) {
-    const view = await this.getArticle(articleId)
+  async generateDraft(
+    articleId: string,
+    dto: GenerateDraftDto,
+    prisma: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    const view = await this.getArticle(articleId, prisma)
     const article = view.article as unknown as {
       title?: string | null
       status: ArticleStatus
@@ -439,7 +449,7 @@ export class WorkbenchService {
       | { title: string }[]
       | undefined
     const materialRows =
-      (await this.prisma.articleMaterial.findMany({
+      (await prisma.articleMaterial.findMany({
         where: { articleId, usageType: 'reference' },
         include: { material: true },
       })) ?? []
@@ -464,12 +474,12 @@ export class WorkbenchService {
 
     // 策略与风格上下文（可选）
     const strategy = article.strategyId
-      ? await this.prisma.contentStrategy.findUnique({
+      ? await prisma.contentStrategy.findUnique({
           where: { id: article.strategyId },
         })
       : null
     const style = article.styleId
-      ? await this.prisma.styleProfile.findUnique({
+      ? await prisma.styleProfile.findUnique({
           where: { id: article.styleId },
         })
       : null
@@ -493,7 +503,7 @@ export class WorkbenchService {
     })
     const canonicalTitle = article.title?.trim() ? article.title : generated.title
 
-    const trace = await this.prisma.generationTrace.create({
+    const trace = await prisma.generationTrace.create({
       data: {
         targetType: GenerationTargetType.Article,
         targetId: articleId,
@@ -512,7 +522,7 @@ export class WorkbenchService {
     })
 
     // 记录版本
-    const version = await this.prisma.articleVersion.create({
+    const version = await prisma.articleVersion.create({
       data: {
         articleId,
         title: canonicalTitle,
@@ -524,7 +534,7 @@ export class WorkbenchService {
 
     // AI 生成成功后进入草稿（正文非空）
     if (article.status === ArticleStatus.Idea || article.status === ArticleStatus.ReadyToDraft) {
-      await this.prisma.article.update({
+      await prisma.article.update({
         where: { id: articleId },
         data: { status: ArticleStatus.Draft, title: canonicalTitle },
       })
@@ -771,12 +781,13 @@ export class WorkbenchService {
   /** 填充封面图片详情（coverImageIds → media_files 记录）后再转视图 */
   private async resolveView(
     record: Record<string, unknown> & { coverImageIds?: unknown },
+    prisma: Prisma.TransactionClient | PrismaService = this.prisma,
   ) {
     const ids = (Array.isArray(record.coverImageIds)
       ? record.coverImageIds
       : []) as string[]
     const files = ids.length
-      ? await this.prisma.mediaFile.findMany({ where: { id: { in: ids } } })
+      ? await prisma.mediaFile.findMany({ where: { id: { in: ids } } })
       : []
     // Prisma findMany 不保证按 `in` 参数顺序返回，需按 coverImageIds 顺序重排，
     // 否则封面拖拽排序后视图会回到数据库原生顺序（表现为「拖过去又恢复了」）

@@ -4,6 +4,7 @@ import { WorkbenchService } from './workbench.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AIService } from '../ai/ai.service'
 import { OperationLogsService } from '../operation-logs/operation-logs.service'
+import { AiServiceException } from '../../common/errors/ai-service.exception'
 import { ArticleStatus, ArticleVersionSource, GenerationStatus } from '@vibe-scribe/shared'
 import { buildRewriteBlocks, hashMarkdown } from './markdown-rewrite'
 
@@ -290,6 +291,48 @@ describe('WorkbenchService', () => {
     expect(result).toEqual(
       expect.objectContaining({ articleId: 'article-1' }),
     )
+  })
+
+  it('AI 生成失败时 createAiDraft 抛错，不返回文章结果', async () => {
+    prisma.styleProfile.findUnique.mockResolvedValue({
+      id: 'style-1',
+      status: 'active',
+      prompt: '结论先行，像同事交流',
+    })
+    prisma.modelConfig.findUnique.mockResolvedValue({
+      id: 'model-1',
+      status: 'active',
+      purposes: ['generate_draft'],
+    })
+    prisma.creationOpportunity.findUnique.mockResolvedValue({
+      id: 'opp-1',
+      title: '推荐标题',
+      angle: '实操角度',
+      reason: '推荐理由',
+      strategyId: 'strategy-1',
+      strategy: { id: 'strategy-1', name: '开发者策略', audience: '初级开发者', angles: '实操' },
+      hotspots: [],
+    })
+    prisma.material.findFirst.mockResolvedValue(null)
+    prisma.material.create.mockResolvedValue({ id: 'material-1' })
+    prisma.article.create.mockResolvedValue(article({ id: 'article-1' }))
+    prisma.article.findUnique.mockResolvedValue(
+      article({ id: 'article-1', styleId: 'style-1' }),
+    )
+    prisma.articleMaterial.create.mockResolvedValue({})
+    aiMock.generateArticle.mockRejectedValueOnce(
+      new AiServiceException('生成初稿失败：模型调用失败: 529'),
+    )
+
+    await expect(
+      service.createAiDraft({
+        recommendationId: 'opp-1',
+        styleId: 'style-1',
+        modelId: 'model-1',
+      }),
+    ).rejects.toThrow('生成初稿失败：模型调用失败: 529')
+    // 事务包裹：AI 失败时整条写路径（素材/文章/引用/生成）回滚，不残留文章
+    expect(prisma.$transaction).toHaveBeenCalled()
   })
 
   it('restores messages and the latest pending proposal', async () => {
