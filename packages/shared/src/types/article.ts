@@ -25,6 +25,8 @@ export interface Article {
   referencedMaterials?: ArticleMaterialView[]
   /** 下一步建议（列表展示） */
   nextAction?: string | null
+  /** 所属分组 id（列表/详情返回） */
+  groupIds?: string[]
 }
 
 /** 文章-素材引用视图 */
@@ -47,6 +49,7 @@ export interface ArticleQuery {
   keyword?: string
   status?: ArticleStatus
   timeRange?: string
+  groupId?: string
 }
 
 /** 创建文章载荷 */
@@ -58,4 +61,21 @@ export interface CreateArticlePayload {
   tags?: string[]
   strategyId?: string
   styleId?: string
+}
+
+/** 文章分组 */
+export interface ArticleGroup {
+  id: string
+  name: string
+  color?: string | null
+  createdAt: string
+  updatedAt: string
+  /** 分组内文章数（列表接口返回） */
+  articleCount?: number
+}
+
+/** 创建/更新分组载荷 */
+export interface ArticleGroupPayload {
+  name: string
+  color?: string
 }

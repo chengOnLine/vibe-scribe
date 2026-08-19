@@ -187,10 +187,36 @@ model Article {
   variants           ArticleVariant[]
   aiConversation     ArticleAiConversation?
   rewriteProposals   ArticleRewriteProposal[]
+  groupMembers      ArticleGroupMember[]
 
   @@index([status])
   @@index([updatedAt])
   @@map("articles")
+}
+
+model ArticleGroup {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(64)
+  color     String?  @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  members   ArticleGroupMember[]
+
+  @@map("article_groups")
+}
+
+model ArticleGroupMember {
+  articleId String       @map("article_id")
+  groupId   String       @map("group_id")
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  article   Article      @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  group     ArticleGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, groupId])
+  @@index([groupId])
+  @@map("article_group_members")
 }
 
 model Material {
