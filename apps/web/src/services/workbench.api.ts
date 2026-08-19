@@ -16,7 +16,11 @@ export const workbenchApi = {
   create: (payload: { title?: string; summary?: string }) =>
     http.post<{ articleId: string }>('/workbench/articles', payload ?? {}),
   createAiDraft: (payload: CreateAiDraftPayload) =>
-    http.post<AiDraftResult>('/workbench/articles/ai-draft', payload),
+    http.post<AiDraftResult>(
+      '/workbench/articles/ai-draft',
+      payload,
+      { timeout: 5 * 60 * 1000 },
+    ),
   get: (articleId: string) =>
     http.get<WorkbenchArticle>(`/workbench/articles/${articleId}`),
   save: (articleId: string, payload: SaveWorkbenchPayload) =>

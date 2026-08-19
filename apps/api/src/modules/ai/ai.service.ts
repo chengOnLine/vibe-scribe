@@ -659,8 +659,8 @@ export class AIService {
         method: 'POST',
         headers,
         body: requestBodyText,
-        // 本地代理网关转发较慢，且结构化推荐输出较长（5 条 JSON）：30s 实测不足，放宽到 90s
-        signal: AbortSignal.timeout(90000),
+        // 本地代理网关转发较慢，且结构化推荐输出较长（5 条 JSON）：30s 实测不足，放宽到 180s
+        signal: AbortSignal.timeout(180000),
       })
       responseStatus = res.status ?? null
       responseStatusText = res.statusText ?? null
