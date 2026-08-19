@@ -448,6 +448,18 @@ async function main() {
     },
   })
 
+  // 9. 文章分组演示数据
+  for (const group of [
+    { name: '选题储备', color: '#4d7c6f' },
+    { name: '待发布', color: '#b45e45' },
+    { name: '归档灵感', color: '#8a6d3b' },
+  ]) {
+    const existing = await prisma.articleGroup.findFirst({ where: { name: group.name } })
+    if (!existing) {
+      await prisma.articleGroup.create({ data: group })
+    }
+  }
+
   console.log('✅ 种子数据写入完成')
 }
 
