@@ -49,6 +49,6 @@ export class UpdateModelDto {
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(131072)
+  @Max(384000)
   maxTokens?: number
 }

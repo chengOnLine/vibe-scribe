@@ -254,7 +254,7 @@ onMounted(() => mod.fetchList())
           <n-input-number
             v-model:value="form.maxTokens"
             :min="1"
-            :max="131072"
+            :max="384000"
             placeholder="留空使用默认 4000"
             style="width: 100%"
           />
