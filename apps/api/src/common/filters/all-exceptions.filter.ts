@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common'
 import { Response } from 'express'
 import { ApiCode, fail } from '../response'
+import { AiServiceException } from '../errors/ai-service.exception'
 
 /**
  * 全局兜底过滤器：
@@ -24,6 +25,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp()
     const response = ctx.getResponse<Response>()
+
+    if (exception instanceof AiServiceException) {
+      response
+        .status(500)
+        .json(fail(exception.errorCode, exception.message))
+      return
+    }
 
     if (exception instanceof HttpException) {
       const status = exception.getStatus()

@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common'
 import { AllExceptionsFilter } from './all-exceptions.filter'
+import { AiServiceException } from '../errors/ai-service.exception'
 
 function mockHost(body: { message?: unknown }) {
   const json = jest.fn()
@@ -55,5 +56,15 @@ describe('AllExceptionsFilter 统一错误结构', () => {
     expect(ctx.status).toHaveBeenCalledWith(500)
     const body = ctx.json.mock.calls[0][0]
     expect(body.code).toBe(50000)
+  })
+
+  it('AiServiceException → code=50010，message 透出具体原因', () => {
+    const ctx = mockHost({})
+    const exception = new AiServiceException('生成初稿失败：模型调用失败: 529')
+    filter.catch(exception, ctx as never)
+    expect(ctx.status).toHaveBeenCalledWith(500)
+    const body = ctx.json.mock.calls[0][0]
+    expect(body.code).toBe(50010)
+    expect(body.message).toBe('生成初稿失败：模型调用失败: 529')
   })
 })
