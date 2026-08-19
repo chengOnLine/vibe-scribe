@@ -142,7 +142,7 @@ onMounted(fetchDashboard)
                     <span class="rec-title">{{ rec.title }}</span>
                     <div class="rec-badges">
                       <n-tag size="small" type="primary">推荐分 {{ rec.score }}</n-tag>
-                      <n-tag size="small" :type="rec.degraded ? 'default' : 'success'">
+                      <n-tag size="small" type="success">
                         {{ opportunitySourceSummary(rec).label }}
                       </n-tag>
                       <n-tag

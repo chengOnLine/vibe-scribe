@@ -91,7 +91,7 @@ async function submit() {
     if (instruction.value.trim()) payload.instruction = instruction.value.trim()
 
     const response = await workbenchApi.createAiDraft(payload as never)
-    message.success(response.data.degraded ? '已生成初稿（当前为降级内容）' : 'AI 初稿已生成')
+    message.success('AI 初稿已生成')
     emit('created', { articleId: response.data.articleId })
     emit('update:show', false)
   } catch (error) {

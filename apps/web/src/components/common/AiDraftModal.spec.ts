@@ -57,7 +57,7 @@ describe('AiDraftModal', () => {
       },
     } as never)
     vi.mocked(workbenchApi.createAiDraft).mockResolvedValue({
-      data: { articleId: 'article-1', materialIds: ['material-1'], generationTraceId: 'trace-1', degraded: false },
+      data: { articleId: 'article-1', materialIds: ['material-1'], generationTraceId: 'trace-1' },
     } as never)
   })
 

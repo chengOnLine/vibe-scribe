@@ -23,9 +23,9 @@ export function opportunitySourceSummary(
 }
 
 export function opportunityStatusHint(
-  opportunity: Pick<Opportunity, 'degraded' | 'warnings'>,
+  opportunity: Pick<Opportunity, 'warnings'>,
 ) {
-  if (!opportunity.degraded && !opportunity.warnings.length) return null
+  if (!opportunity.warnings.length) return null
 
   const technicalDetails = opportunity.warnings
     .map((warning) => {
@@ -35,16 +35,14 @@ export function opportunityStatusHint(
     .filter((item): item is string => Boolean(item))
 
   const detail = [
-    opportunity.degraded
-      ? 'AI 暂不可用，已按你的内容策略和热点规则生成。'
-      : '推荐生成时有提示信息。',
+    '推荐生成时有提示信息。',
     technicalDetails.length ? `技术信息：${technicalDetails.join('；')}` : '',
   ]
     .filter(Boolean)
     .join('')
 
   return {
-    label: opportunity.degraded ? '规则生成' : '需留意',
+    label: '需留意',
     detail,
   }
 }

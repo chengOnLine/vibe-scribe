@@ -15,22 +15,20 @@ describe('opportunitySourceSummary', () => {
     ).toEqual({ sourceCount: 2, label: '待核验' })
   })
 
-  it('turns degraded technical warnings into a compact status hint', () => {
+  it('turns technical warnings into a compact status hint', () => {
     expect(
       opportunityStatusHint({
-        degraded: true,
         warnings: [
-          'AI 服务或信源不足，已降级推荐，请人工校验后再发布。',
-          'AI 推荐解析失败，已降级为规则推荐：模型调用失败: 529',
+          'AI 推荐解析失败：模型调用失败: 529',
         ],
       }),
     ).toEqual({
-      label: '规则生成',
-      detail: 'AI 暂不可用，已按你的内容策略和热点规则生成。技术信息：模型调用失败: 529',
+      label: '需留意',
+      detail: '推荐生成时有提示信息。技术信息：模型调用失败: 529',
     })
   })
 
-  it('does not show a status hint for verified AI opportunities', () => {
-    expect(opportunityStatusHint({ degraded: false, warnings: [] })).toBeNull()
+  it('does not show a status hint without warnings', () => {
+    expect(opportunityStatusHint({ warnings: [] })).toBeNull()
   })
 })
