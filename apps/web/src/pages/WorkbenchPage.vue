@@ -58,6 +58,7 @@ const materialModalOpen = ref(false)
 const coverLibraryOpen = ref(false)
 const assistantCollapsed = ref(localStorage.getItem('workbench.ai.collapsed') === '1')
 const previewCollapsed = ref(localStorage.getItem('workbench.preview.collapsed') === '1')
+const headerCollapsed = ref(localStorage.getItem('workbench.header.collapsed') === '1')
 const reviewDecisions = ref<ReviewDecisionMap>({})
 const reviewOpen = ref(false)
 
@@ -105,6 +106,10 @@ watch(assistantCollapsed, (value) => {
 
 watch(previewCollapsed, (value) => {
   localStorage.setItem('workbench.preview.collapsed', value ? '1' : '0')
+})
+
+watch(headerCollapsed, (value) => {
+  localStorage.setItem('workbench.header.collapsed', value ? '1' : '0')
 })
 
 async function createNew() {
@@ -436,11 +441,13 @@ onBeforeUnmount(() => {
     <template v-else-if="article">
       <workbench-header
         v-bind="headerProps"
+        :collapsed="headerCollapsed"
         v-model:title="form.title"
         @complete="complete"
         @save-draft="saveDraft"
         @archive="archive"
         @restore="restore"
+        @toggle-collapsed="headerCollapsed = !headerCollapsed"
       />
 
       <div class="workbench-shell">

@@ -12,6 +12,7 @@ const props = defineProps<{
   referenceCount: number
   saveStatus: AutosaveStatus
   archived: boolean
+  collapsed?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -20,6 +21,7 @@ const emit = defineEmits<{
   saveDraft: []
   archive: []
   restore: []
+  toggleCollapsed: []
 }>()
 
 const saveLabel = computed(() => {
@@ -49,31 +51,54 @@ function selectAction(key: string) {
 </script>
 
 <template>
-  <header class="workbench-header">
-    <div class="title-zone">
-      <input
-        :value="title"
-        aria-label="文章标题"
-        class="title-input"
-        placeholder="给这篇文章起个标题"
-        :disabled="archived"
-        @input="emit('update:title', ($event.target as HTMLInputElement).value)"
-      />
-      <div class="header-meta">
-        <status-badge :status="status" />
-        <span>{{ characterCount }} 字符</span>
-        <span>引用素材 {{ referenceCount }} 条</span>
-        <span :class="['save-status', saveStatus]">{{ saveLabel }}</span>
+  <header class="workbench-header" :class="{ collapsed }">
+    <template v-if="!collapsed">
+      <div class="title-zone">
+        <input
+          :value="title"
+          aria-label="文章标题"
+          class="title-input"
+          placeholder="给这篇文章起个标题"
+          :disabled="archived"
+          @input="emit('update:title', ($event.target as HTMLInputElement).value)"
+        />
+        <div class="header-meta">
+          <status-badge :status="status" />
+          <span>{{ characterCount }} 字符</span>
+          <span>引用素材 {{ referenceCount }} 条</span>
+          <span :class="['save-status', saveStatus]">{{ saveLabel }}</span>
+        </div>
       </div>
-    </div>
 
-    <div class="header-actions">
-      <n-button v-if="!archived" type="primary" @click="emit('complete')">标记已完成</n-button>
-      <n-button v-else type="primary" @click="emit('restore')">恢复</n-button>
-      <n-dropdown :options="moreOptions" trigger="click" @select="selectAction">
-        <n-button>更多</n-button>
-      </n-dropdown>
-    </div>
+      <div class="header-actions">
+        <n-button v-if="!archived" type="primary" @click="emit('complete')">标记已完成</n-button>
+        <n-button v-else type="primary" @click="emit('restore')">恢复</n-button>
+        <n-dropdown :options="moreOptions" trigger="click" @select="selectAction">
+          <n-button>更多</n-button>
+        </n-dropdown>
+        <button
+          type="button"
+          class="header-toggle-btn"
+          aria-label="收起顶部栏"
+          :title="collapsed ? '展开顶部栏' : '收起顶部栏'"
+          @click="emit('toggleCollapsed')"
+        >
+          <span class="chevron-icon" aria-hidden="true">▲</span>
+        </button>
+      </div>
+    </template>
+
+    <button
+      v-else
+      type="button"
+      class="header-expand-btn"
+      aria-label="展开顶部栏"
+      title="展开顶部栏"
+      @click="emit('toggleCollapsed')"
+    >
+      <span class="chevron-icon" aria-hidden="true">▼</span>
+      <span>展开顶部栏</span>
+    </button>
   </header>
 </template>
 
@@ -142,9 +167,64 @@ function selectAction(key: string) {
   flex-shrink: 0;
 }
 
+.header-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--vs-border);
+  border-radius: var(--vs-radius);
+  background: transparent;
+  color: var(--vs-text-secondary);
+  cursor: pointer;
+}
+
+.header-toggle-btn:hover {
+  border-color: var(--vs-primary);
+  color: var(--vs-primary);
+}
+
+.chevron-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.workbench-header.collapsed {
+  justify-content: center;
+  padding: 8px;
+}
+
+.header-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 16px;
+  border: 1px dashed var(--vs-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vs-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.header-expand-btn:hover {
+  border-color: var(--vs-primary);
+  color: var(--vs-primary);
+}
+
 @media (max-width: 720px) {
   .workbench-header {
     flex-direction: column;
+  }
+
+  .workbench-header.collapsed {
+    flex-direction: row;
   }
 
   .header-actions {

@@ -20,10 +20,52 @@ const mobileTab = ref<'edit' | 'preview'>('edit')
 const previewMarkdown = computed(() => props.reviewMarkdown ?? props.modelValue)
 const editorPane = ref<HTMLElement | null>(null)
 const previewPane = ref<HTMLElement | null>(null)
+const panesEl = ref<HTMLElement | null>(null)
 let editorScroller: HTMLElement | null = null
 let syncing = false
 let bindAttempts = 0
 let syncFrame: number | null = null
+
+/** 编辑区占宽比例（0.15~0.85），拖动分隔条时更新 */
+const editorRatio = ref(0.5)
+const MIN_EDITOR_RATIO = 0.15
+const MAX_EDITOR_RATIO = 0.85
+let resizing = false
+
+/** 两栏 grid 宽度：通过 CSS 变量控制编辑区比例，预览区自动占余量 */
+const panesStyle = computed(() => ({
+  '--vs-editor-width': `${editorRatio.value * 100}%`,
+} as Record<string, string>))
+
+function onDividerMouseDown(event: MouseEvent) {
+  if (props.collapsed) return
+  resizing = true
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+  window.addEventListener('mousemove', onDividerMouseMove)
+  window.addEventListener('mouseup', onDividerMouseUp)
+  event.preventDefault()
+}
+
+function onDividerMouseMove(event: MouseEvent) {
+  if (!resizing || !panesEl.value) return
+  const rect = panesEl.value.getBoundingClientRect()
+  if (rect.width <= 0) return
+  const ratio = (event.clientX - rect.left) / rect.width
+  editorRatio.value = Math.min(
+    MAX_EDITOR_RATIO,
+    Math.max(MIN_EDITOR_RATIO, ratio),
+  )
+}
+
+function onDividerMouseUp() {
+  if (!resizing) return
+  resizing = false
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  window.removeEventListener('mousemove', onDividerMouseMove)
+  window.removeEventListener('mouseup', onDividerMouseUp)
+}
 
 function syncScroll(source: HTMLElement, target: HTMLElement) {
   if (syncing) return
@@ -109,7 +151,7 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <div class="markdown-panes">
+    <div ref="panesEl" class="markdown-panes" :style="panesStyle">
       <div
         ref="editorPane"
         class="markdown-editor-pane"
@@ -125,6 +167,17 @@ onBeforeUnmount(() => {
             @on-upload-img="(files, callback) => emit('uploadImages', files, callback)"
           />
         </slot>
+      </div>
+
+      <div
+        class="pane-divider"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调整编辑区与预览区宽度"
+        title="拖动调整编辑区与预览区宽度"
+        @mousedown="onDividerMouseDown"
+      >
+        <span class="pane-divider-grip" aria-hidden="true"></span>
       </div>
 
       <div
@@ -178,10 +231,30 @@ onBeforeUnmount(() => {
 
 .markdown-panes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: minmax(0, var(--vs-editor-width, 50%)) 12px minmax(0, calc(100% - var(--vs-editor-width, 50%) - 12px));
   overflow: hidden;
   background: transparent;
+}
+
+.pane-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.pane-divider-grip {
+  width: 3px;
+  height: 44px;
+  border-radius: 2px;
+  background: var(--workspace-border);
+  transition: background 0.15s ease;
+}
+
+.pane-divider:hover .pane-divider-grip {
+  background: #4d7c6f;
 }
 
 .markdown-editor-pane {
@@ -254,6 +327,10 @@ onBeforeUnmount(() => {
 .preview-collapsed .markdown-panes {
   grid-template-columns: minmax(0, 1fr) 48px;
   gap: 8px;
+}
+
+.preview-collapsed .pane-divider {
+  display: none;
 }
 
 .preview-collapsed .markdown-preview-pane :deep(.md-editor-preview) {
@@ -353,6 +430,10 @@ onBeforeUnmount(() => {
 
   .markdown-panes {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pane-divider {
+    display: none;
   }
 
   :deep(.md-editor-preview-wrapper) {

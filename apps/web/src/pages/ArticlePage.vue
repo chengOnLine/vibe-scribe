@@ -532,6 +532,7 @@ onMounted(fetchList)
 
 /* — 卡片 — */
 .record-card {
+  position: relative;
   background: var(--vs-surface);
   border: 1px solid var(--vs-border-card);
   border-radius: var(--vs-radius-lg);
