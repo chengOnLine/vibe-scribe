@@ -18,4 +18,13 @@ export const articleApi = {
   deleteGroup: (id: string) => http.delete<{ deleted: boolean }>(`/articles/groups/${id}`),
   setArticleGroups: (id: string, groupIds: string[]) =>
     http.post<{ articleId: string; groupIds: string[] }>(`/articles/${id}/groups`, { groupIds }),
+  batchDelete: (ids: string[]) =>
+    http.post<{ deleted: number }>('/articles/batch-delete', { ids }),
+  batchSetGroups: (ids: string[], groupIds: string[]) =>
+    http.post<{ affected: number }>('/articles/batch-set-groups', { ids, groupIds }),
+  importMarkdown: (files: File[]) => {
+    const form = new FormData()
+    files.forEach((file) => form.append('files', file))
+    return http.post<{ imported: number }>('/articles/import-md', form)
+  },
 }

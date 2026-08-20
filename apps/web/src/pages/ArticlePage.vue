@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import {
   NButton,
@@ -24,6 +24,8 @@ const message = useMessage()
 const items = ref<Article[]>([])
 const loading = ref(false)
 const total = ref(0)
+const importLoading = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
 const viewMode = ref<'grid' | 'list'>('list')
 const query = reactive({ page: 1, pageSize: 12, keyword: '', status: undefined as ArticleStatus | undefined, groupId: undefined as string | undefined })
 
@@ -48,6 +50,73 @@ const moveModalVisible = ref(false)
 const moveTarget = ref<Article | null>(null)
 const moveGroupIds = ref<string[]>([])
 const moveSaving = ref(false)
+
+// 批量操作
+const selectedIds = ref<string[]>([])
+const batchMoveVisible = ref(false)
+const batchMoveGroupIds = ref<string[]>([])
+const batchSaving = ref(false)
+
+const selectedCount = computed(() => selectedIds.value.length)
+
+function toggleSelect(id: string) {
+  const index = selectedIds.value.indexOf(id)
+  if (index >= 0) {
+    selectedIds.value.splice(index, 1)
+  } else {
+    selectedIds.value.push(id)
+  }
+}
+
+function toggleSelectAll() {
+  const pageIds = items.value.map((item) => item.id)
+  const allSelected = pageIds.every((id) => selectedIds.value.includes(id))
+  if (allSelected) {
+    selectedIds.value = selectedIds.value.filter((id) => !pageIds.includes(id))
+  } else {
+    selectedIds.value = Array.from(new Set([...selectedIds.value, ...pageIds]))
+  }
+}
+
+function isSelected(id: string): boolean {
+  return selectedIds.value.includes(id)
+}
+
+async function batchDelete() {
+  if (!selectedIds.value.length) return
+  batchSaving.value = true
+  try {
+    const res = await articleApi.batchDelete(selectedIds.value)
+    message.success(`已删除 ${res.data.deleted} 篇文章`)
+    selectedIds.value = []
+    fetchList()
+  } catch (e) {
+    message.error((e as Error).message)
+  } finally {
+    batchSaving.value = false
+  }
+}
+
+function openBatchMove() {
+  batchMoveGroupIds.value = []
+  batchMoveVisible.value = true
+}
+
+async function submitBatchMove() {
+  if (!selectedIds.value.length) return
+  batchSaving.value = true
+  try {
+    await articleApi.batchSetGroups(selectedIds.value, batchMoveGroupIds.value)
+    message.success('批量分组已更新')
+    batchMoveVisible.value = false
+    selectedIds.value = []
+    fetchList()
+  } catch (e) {
+    message.error((e as Error).message)
+  } finally {
+    batchSaving.value = false
+  }
+}
 
 function openMoveModal(item: Article) {
   moveTarget.value = item
@@ -164,6 +233,23 @@ async function removeItem(item: Article) {
   }
 }
 
+async function onImportFiles(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+  input.value = ''
+  if (!files.length) return
+  importLoading.value = true
+  try {
+    const res = await articleApi.importMarkdown(files)
+    message.success(`已导入 ${res.data.imported} 篇 Markdown 文章`)
+    fetchList()
+  } catch (e) {
+    message.error((e as Error).message)
+  } finally {
+    importLoading.value = false
+  }
+}
+
 onMounted(fetchList)
 </script>
 
@@ -172,7 +258,16 @@ onMounted(fetchList)
     <div class="page-top">
       <ModuleHeader index="01" title="文章管理" description="统一管理灵感、待起稿、草稿、已完成、已归档文章">
         <template #actions>
+          <n-button :loading="importLoading" @click="fileInput?.click()">导入 md</n-button>
           <n-button type="primary" @click="createArticle">新建文章</n-button>
+          <input
+            ref="fileInput"
+            type="file"
+            accept=".md,.markdown"
+            multiple
+            style="display: none"
+            @change="onImportFiles"
+          />
         </template>
       </ModuleHeader>
 
@@ -181,6 +276,18 @@ onMounted(fetchList)
           <n-input v-model:value="query.keyword" placeholder="搜索标题 / 摘要 / 正文" clearable style="width: 240px" @keydown.enter="search" />
           <view-toggle v-model:model-value="viewMode" />
           <n-button size="small" @click="search">搜索</n-button>
+          <n-button v-if="items.length" size="small" text @click="toggleSelectAll">全选本页</n-button>
+        </div>
+        <div class="batch-bar" v-if="selectedCount > 0">
+          <span class="batch-info">已选 {{ selectedCount }} 篇</span>
+          <n-button size="small" class="btn-outline" @click="openBatchMove">移动分组</n-button>
+          <n-popconfirm @positive-click="batchDelete">
+            <template #trigger>
+              <n-button size="small" class="btn-danger" :loading="batchSaving">批量删除</n-button>
+            </template>
+            确定删除选中的 {{ selectedCount }} 篇文章？删除后不可恢复。
+          </n-popconfirm>
+          <n-button size="small" text @click="selectedIds = []">取消选择</n-button>
         </div>
         <div class="status-tabs">
           <button
@@ -210,7 +317,15 @@ onMounted(fetchList)
     <n-spin :show="loading">
       <n-empty v-if="!items.length && !loading" description="暂无文章" />
       <div v-else :class="['article-grid', viewMode === 'list' ? 'is-list' : '']">
-        <article v-for="item in items" :key="item.id" class="record-card" @click="openWorkbench(item.id)">
+        <article v-for="item in items" :key="item.id" class="record-card" :class="{ 'is-selected': isSelected(item.id) }" @click="openWorkbench(item.id)">
+          <div class="card-select" @click.stop>
+            <input
+              type="checkbox"
+              :checked="isSelected(item.id)"
+              aria-label="选择文章"
+              @change="toggleSelect(item.id)"
+            />
+          </div>
           <!-- 封面区（网格模式占卡片大部分空间；列表模式为左侧缩略图） -->
           <div class="card-cover">
             <n-image
@@ -314,12 +429,63 @@ onMounted(fetchList)
         <n-button type="primary" :loading="moveSaving" @click="submitMoveGroups">保存</n-button>
       </n-space>
     </n-modal>
+
+    <n-modal v-model:show="batchMoveVisible" preset="card" title="批量移动分组" style="width: 380px">
+      <p class="move-desc">为选中的 {{ selectedCount }} 篇文章设置所属分组（可多选，清空即移出所有分组）</p>
+      <n-select
+        v-model:value="batchMoveGroupIds"
+        multiple
+        clearable
+        :options="articleGroups.map((g) => ({ label: g.name, value: g.id }))"
+        placeholder="选择分组"
+      />
+      <n-space justify="end" style="margin-top: 16px">
+        <n-button @click="batchMoveVisible = false">取消</n-button>
+        <n-button type="primary" :loading="batchSaving" @click="submitBatchMove">保存</n-button>
+      </n-space>
+    </n-modal>
   </MainLayout>
 </template>
 
 <style scoped>
 .toolbar { margin-bottom: 16px; }
 .toolbar-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+
+/* — 批量操作条 — */
+.batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--vs-primary);
+  border-radius: var(--vs-radius);
+  background: color-mix(in srgb, var(--vs-primary) 8%, #fff);
+}
+.batch-info {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vs-primary);
+}
+
+/* — 卡片勾选 — */
+.card-select {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+}
+.card-select input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: var(--vs-primary);
+}
+.record-card.is-selected {
+  border-color: var(--vs-primary);
+  box-shadow: 0 0 0 1px var(--vs-primary);
+}
 
 /* 状态标签切换 */
 .status-tabs { display: flex; gap: 6px; flex-wrap: wrap; }

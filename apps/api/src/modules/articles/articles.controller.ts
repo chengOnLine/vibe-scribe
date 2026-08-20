@@ -1,13 +1,19 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
+  FileValidator,
   Get,
   Param,
+  ParseFilePipe,
   Patch,
   Post,
   Query,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common'
+import { FilesInterceptor } from '@nestjs/platform-express'
 import { ArticlesService } from './articles.service'
 import { CreateArticleDto } from './dto/create-article.dto'
 import { UpdateArticleDto } from './dto/update-article.dto'
@@ -15,6 +21,25 @@ import { ArticleQueryDto } from './dto/article-query.dto'
 import { CreateArticleGroupDto } from './dto/article-group.dto'
 import { UpdateArticleGroupDto } from './dto/article-group.dto'
 import { SetArticleGroupsDto } from './dto/article-group.dto'
+import { BatchDeleteDto, BatchSetGroupsDto } from './dto/batch-article.dto'
+
+/** md 文件校验：仅接受 .md/.markdown，≤5MB */
+class MarkdownFileValidator extends FileValidator {
+  constructor() {
+    super({})
+  }
+
+  isValid(file?: Express.Multer.File): boolean {
+    if (!file) return false
+    const name = file.originalname.toLowerCase()
+    if (!name.endsWith('.md') && !name.endsWith('.markdown')) return false
+    return file.size <= 5 * 1024 * 1024
+  }
+
+  buildErrorMessage(file: Express.Multer.File): string {
+    return `仅支持不超过 5MB 的 md 文件：${file?.originalname ?? ''}`
+  }
+}
 
 @Controller('articles')
 export class ArticlesController {
@@ -53,6 +78,32 @@ export class ArticlesController {
   @Post(':id/groups')
   setArticleGroups(@Param('id') id: string, @Body() dto: SetArticleGroupsDto) {
     return this.service.setArticleGroups(id, dto)
+  }
+
+  @Post('batch-delete')
+  batchDelete(@Body() dto: BatchDeleteDto) {
+    return this.service.batchDelete(dto)
+  }
+
+  @Post('batch-set-groups')
+  batchSetGroups(@Body() dto: BatchSetGroupsDto) {
+    return this.service.batchSetGroups(dto)
+  }
+
+  @Post('import-md')
+  @UseInterceptors(FilesInterceptor('files', 20))
+  importMarkdown(
+    @UploadedFiles(
+      new ParseFilePipe({
+        validators: [new MarkdownFileValidator()],
+      }),
+    )
+    files: Express.Multer.File[],
+  ) {
+    if (!files || files.length === 0) {
+      throw new BadRequestException('files 不能为空')
+    }
+    return this.service.importMarkdownFiles(files)
   }
 
   @Get(':id')

@@ -13,6 +13,8 @@ import type { ArticleQueryDto } from './dto/article-query.dto'
 import type { CreateArticleGroupDto } from './dto/article-group.dto'
 import type { UpdateArticleGroupDto } from './dto/article-group.dto'
 import type { SetArticleGroupsDto } from './dto/article-group.dto'
+import type { BatchDeleteDto } from './dto/batch-article.dto'
+import type { BatchSetGroupsDto } from './dto/batch-article.dto'
 
 /** 文章关联数据 */
 const articleInclude = {
@@ -318,6 +320,93 @@ export class ArticlesService {
       summary: `设置文章分组（${groupIds.length} 个）`,
     })
     return { articleId, groupIds }
+  }
+
+  async batchDelete(dto: BatchDeleteDto) {
+    const ids = Array.from(new Set(dto.ids))
+    if (!ids.length) throw new BadRequestException('至少选择一个文章')
+    const result = await this.prisma.article.deleteMany({
+      where: { id: { in: ids } },
+    })
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'batch_delete',
+      targetType: 'article',
+      metadata: { ids },
+      summary: `批量删除文章（${result.count} 篇）`,
+    })
+    return { deleted: result.count }
+  }
+
+  async batchSetGroups(dto: BatchSetGroupsDto) {
+    const ids = Array.from(new Set(dto.ids))
+    if (!ids.length) throw new BadRequestException('至少选择一个文章')
+    const groupIds = Array.from(new Set(dto.groupIds))
+    if (groupIds.length) {
+      const found = await this.prisma.articleGroup.count({ where: { id: { in: groupIds } } })
+      if (found !== groupIds.length) throw new BadRequestException('包含不存在的分组')
+    }
+    await this.prisma.$transaction([
+      this.prisma.articleGroupMember.deleteMany({
+        where: { articleId: { in: ids } },
+      }),
+      this.prisma.articleGroupMember.createMany({
+        data: ids.flatMap((articleId) =>
+          groupIds.map((groupId) => ({ articleId, groupId })),
+        ),
+      }),
+    ])
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'batch_set_groups',
+      targetType: 'article',
+      metadata: { ids, groupIds },
+      summary: `批量设置文章分组（${ids.length} 篇，${groupIds.length} 组）`,
+    })
+    return { affected: ids.length }
+  }
+
+  /**
+   * 批量导入 Markdown 文档为文章：
+   * - 首个 `# ` 标题行作为文章标题与话题，正文保留完整 Markdown
+   * - 无标题行时用文件名（去扩展名）作标题
+   */
+  async importMarkdownFiles(files: Express.Multer.File[]) {
+    if (!files.length) throw new BadRequestException('请至少选择一个 md 文件')
+    let imported = 0
+    for (const file of files) {
+      const content = file.buffer.toString('utf-8')
+      const title = this.parseMarkdownTitle(content, file.originalname)
+      await this.prisma.article.create({
+        data: {
+          title,
+          topic: title,
+          body: content,
+          status: ArticleStatus.Idea,
+          sourceMode: ArticleSourceMode.Manual,
+        },
+      })
+      imported += 1
+    }
+    await this.operationLogs.record({
+      actorType: OperationActorType.User,
+      module: 'articles',
+      action: 'import_md',
+      targetType: 'article',
+      metadata: { count: imported },
+      summary: `导入 Markdown 文章（${imported} 篇）`,
+    })
+    return { imported }
+  }
+
+  /** 从 md 内容提取首个 `# ` 标题；无则用文件名（去扩展名） */
+  private parseMarkdownTitle(content: string, fallback: string): string {
+    const heading = content.match(/^#\s+(.+?)\s*$/m)?.[1]?.trim()
+    if (heading) return heading.slice(0, 255)
+    const baseName = fallback.replace(/\.(md|markdown)$/i, '')
+    return baseName.slice(0, 255) || '未命名文章'
   }
 
   private async assertGroupNameAvailable(name: string, excludeId?: string) {
